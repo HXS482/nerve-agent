@@ -53,9 +53,18 @@ export function BotAvatar({
       size={size}
       color={ink}
       material={bot.avatarMaterial === 'fluffy' ? 'fluffy' : 'flat'}
+      mood={bot.avatarMood === 'happy' ? 'happy' : 'neutral'}
       status={status}
       animate={animate}
       followPointer={followPointer}
+      /*
+       * 列表里同时挂着十几个头像，如果每个都按满细节渲染毛绒，
+       * 光是壳层和毛发 pass 就能把帧时间推上去。这里按是否在动画分级：
+       *   正在动的（当前 Bot / 在干活的）—— 吃满细节，它是视觉焦点；
+       *   其余静帧 —— 只补到一半，绒毛轮廓仍在，但省掉一半壳层。
+       * 静帧本来就只画一次，降级只影响「看起来多毛」，不影响流畅度。
+       */
+      furScale={animate ? 4 : 2}
     />
   )
 }

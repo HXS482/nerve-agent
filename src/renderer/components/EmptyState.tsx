@@ -14,7 +14,7 @@ import { useCurrentBot } from '../hooks/useCurrentBot'
  * 光晕用 Bot 的墨色做一圈极淡的径向渐变。不加边框、不画卡片 —— 空会话的留白
  * 本身就是设计，任何方框都会把它变成「一块面板」。
  */
-export function EmptyState() {
+export function EmptyState({ onActivate, activateTitle }: { onActivate?: () => void; activateTitle?: string }) {
   const { name, shape, ink, status, material } = useCurrentBot()
   const theme = useChatStore((s) => s.theme)
   const color = ink ?? (theme === 'light' ? '#0a0a0c' : '#f1efe9')
@@ -25,22 +25,45 @@ export function EmptyState() {
         {/* 光晕：把 Bot 的墨色稀释成一层雾。用 opacity 而不是 rgba 换算，
             Bot 的颜色来自任意 hex，省得为每个色值手算一份 alpha */}
         <div className="empty-state-glow" style={{ background: `radial-gradient(circle, ${color} 0%, transparent 70%)` }} />
-        {/* data-empty-avatar 是飞行动画的起点标记：beginAvatarFlight 靠它量位置。
-            量的是 96px 的头像本体，不是外面那层带 padding 的容器 —— 否则起点矩形
-            会比实际图形大一圈，替身飞起来会「从虚空中浮出」 */}
+        {/* 头像本体可点：chat 空态点它进 Stage，Stage 空态点它回 chat。
+            onActivate 由宿主注入目标；没传就是纯装饰，不拦交互。
+            data-empty-avatar 仍挂在最内层 —— 飞行起点量的是 96px 的头像本体。 */}
         <div className="empty-state-avatar">
-          <div data-empty-avatar style={{ display: 'flex' }}>
-            <BotAvatar
-              shape={shape}
-              size={96}
-              status={status}
-              color={color}
-              material={material}
-              animate
-              followPointer
-              label={name}
-            />
-          </div>
+          {onActivate ? (
+            <button
+              type="button"
+              className="empty-state-avatar-btn"
+              onClick={onActivate}
+              title={activateTitle}
+              aria-label={activateTitle ?? name}
+            >
+              <div data-empty-avatar style={{ display: 'flex' }}>
+                <BotAvatar
+                  shape={shape}
+                  size={96}
+                  status={status}
+                  color={color}
+                  material={material}
+                  animate
+                  followPointer
+                  label={name}
+                />
+              </div>
+            </button>
+          ) : (
+            <div data-empty-avatar style={{ display: 'flex' }}>
+              <BotAvatar
+                shape={shape}
+                size={96}
+                status={status}
+                color={color}
+                material={material}
+                animate
+                followPointer
+                label={name}
+              />
+            </div>
+          )}
         </div>
         <div className="empty-state-name" title={name}>{name}</div>
       </div>

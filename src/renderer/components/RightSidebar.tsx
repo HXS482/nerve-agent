@@ -536,11 +536,14 @@ export function RightSidebar() {
           animate={{ x: 0, opacity: 1 }}
           exit={{ x: width + 8, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-          className="fixed top-0.5 bottom-0.5 right-0.5 z-[var(--z-panel)] flex flex-col overflow-hidden"
+          className="fixed z-[var(--z-panel)] flex flex-col overflow-hidden"
           style={{
+            top: 'calc(var(--chat-frame-border-w) + 2px)',
+            bottom: 'calc(var(--chat-frame-border-w) + 2px)',
+            right: 'calc(var(--chat-frame-border-w) + 2px)',
             width,
             background: 'var(--bg-surface)',
-            border: '1px solid var(--border-subtle)',
+            border: 'var(--chat-frame-border-w) solid var(--border-default)',
             borderRadius: 'var(--app-shell-radius)',
           }}
         >

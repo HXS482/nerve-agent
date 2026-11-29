@@ -32,6 +32,8 @@ export function StageShell({ claude, onOpenSettings }: Props) {
   const flying = useAvatarFlightStore((s) => s.flight !== null)
   const [sessionsOpen, setSessionsOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  // 空会话：Stage 中间有 EmptyState 的 Bot，顶栏中央这只就隐身 —— 否则两个头像叠在一起
+  const [stageEmpty, setStageEmpty] = useState(false)
   const stageBg = useChatStore((s) => s.stageBg)
   const isLight = useChatStore((s) => s.theme) === 'light'
   // 小球跟着本轮任务状态走：转环=真在干活，脉动=等模型，眨眼=刚收尾，红点=挂了
@@ -108,7 +110,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
         {/* 居中 Bot 头像：点击返回 chat 模式（挂在 stage-shell 上，不进拖拽区） */}
         <button
           className="bot-switch-btn"
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          style={{ WebkitAppRegion: 'no-drag', visibility: stageEmpty ? 'hidden' : 'visible' } as React.CSSProperties}
           onClick={() => setViewMode('chat')}
           title="返回聊天模式"
         >
@@ -124,6 +126,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
               status={botStatus}
               color={isLight ? '#0a0a0c' : '#f1efe9'}
               material={stageMaterial}
+              mood={stageBot?.avatarMood === 'happy' ? 'happy' : 'neutral'}
               animate
               followPointer
               label="Bot"
@@ -161,7 +164,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
 
       {/* 主体：产物空间 + 固定状态点 */}
       <div className="stage-main">
-        <Stage messages={claude.messages} onSend={claude.send} />
+        <Stage messages={claude.messages} onSend={claude.send} onEmptyChange={setStageEmpty} />
         <ThinkSpot messages={claude.messages} />
         <ToolSpot messages={claude.messages} />
         <UserLogTerminal messages={claude.messages} />

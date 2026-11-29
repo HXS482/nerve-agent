@@ -150,7 +150,7 @@ function DraggableCard({ card, isNew, annotations, onClose }: { card: StageCardD
 
 // ─── Stage 空间 ───
 
-export function Stage({ messages, onSend }: { messages: ChatMessage[]; onSend?: (prompt: string) => void }) {
+export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessage[]; onSend?: (prompt: string) => void; onEmptyChange?: (empty: boolean) => void }) {
   // 写作重生成占位态：提交指令的瞬间置位（卡片原地清空重写，不卸载）
   const [regenerating, setRegenerating] = useState(false)
   const regenTextRef = useRef('')
@@ -241,6 +241,8 @@ export function Stage({ messages, onSend }: { messages: ChatMessage[]; onSend?: 
 
   // 生成中（等回复期间）不走空态：否则旁白清空后壁纸会随 .stage-bg 一起消失
   const showEmptyState = allCards.length === 0 && !narrationText && !writingText && !isLoading
+  // 把空态上报给 StageShell：空会话时顶栏中央那只 Bot 要隐身，否则和中央这只叠成两个
+  useEffect(() => { onEmptyChange?.(showEmptyState) }, [showEmptyState, onEmptyChange])
 
   return (
     <div className="stage-root">
@@ -253,7 +255,7 @@ export function Stage({ messages, onSend }: { messages: ChatMessage[]; onSend?: 
         </div>
       )}
       {showEmptyState ? (
-        <EmptyState />
+        <EmptyState onActivate={() => useStageStore.getState().setViewMode('chat')} activateTitle="返回聊天模式" />
       ) : (
         <div ref={canvasRef} className="stage-canvas flex-1 overflow-y-auto w-full" data-chat-scroll>
           <div className="stage-masonry">

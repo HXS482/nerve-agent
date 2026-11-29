@@ -164,7 +164,7 @@ export default function App() {
         style={{
           margin: '2px',
           marginLeft: sidebarOpen ? `${sidebarWidth + 2}px` : '2px',
-          marginRight: rightSidebarOpen ? `${rightSidebarWidth + 4}px` : '2px',
+          marginRight: rightSidebarOpen ? `calc(${rightSidebarWidth}px + 2px + var(--panel-gap))` : '2px',
           background: 'var(--bg-chat-surface)',
           border: 'var(--chat-frame-border-w) solid var(--chat-frame-border)',
           borderRadius: 'var(--app-shell-radius)',
@@ -271,6 +271,7 @@ export default function App() {
               color={topInk ?? (theme === 'light' ? '#0a0a0c' : '#f1efe9')}
               /* 材质跟着当前 Bot：顶栏这只和侧栏里那行必须是同一张脸（含毛发） */
               material={currentBot?.avatarMaterial === 'fluffy' ? 'fluffy' : 'flat'}
+              mood={currentBot?.avatarMood === 'happy' ? 'happy' : 'neutral'}
               animate
               followPointer
               label={currentBot ? currentBot.name : 'Bot'}

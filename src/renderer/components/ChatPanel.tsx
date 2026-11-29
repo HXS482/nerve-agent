@@ -3,6 +3,7 @@ import { ChatMessage } from '../../shared/types'
 import { MessageBubble } from './MessageBubble'
 import { MessageScroller } from './agents/message-scroller'
 import { useChatStore } from '../stores/chatStore'
+import { useStageStore } from '../stores/stageStore'
 import { EmptyState } from './EmptyState'
 
 interface Props {
@@ -47,7 +48,7 @@ export function ChatPanel({ messages, isLoading, onSend }: Props) {
   if (filteredMessages.length === 0) {
     return (
       <div ref={containerRef} className="flex-1 flex">
-        <EmptyState />
+        <EmptyState onActivate={() => useStageStore.getState().setViewMode('stage')} activateTitle="进入 Stage 模式" />
       </div>
     )
   }

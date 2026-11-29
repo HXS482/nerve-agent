@@ -6,6 +6,8 @@ import {
 import { ClaudeConfig, GatewayChannel, ChannelPlatform, CHANNEL_FIELDS, CHANNEL_PLATFORM_LABELS } from '../../shared/types'
 import { useChatStore, CONVERSATION_WIDTH_MIN, CONVERSATION_WIDTH_MAX } from '../stores/chatStore'
 import { isVideoBg, isHtmlBg, htmlForIframe } from './Stage/StageBgMedia'
+
+import { Toggle } from './toggle'
 import {
   MCP_PLATFORM_PRESETS,
   MCP_PRESETS_BY_ID,
@@ -276,29 +278,6 @@ function Hint({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** 开关：状态由位置和 On/Off 承担，不用发光点也不用等宽大写 */
-function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
-  return (
-    <button
-      onClick={onChange}
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      className="cursor-pointer transition-colors"
-      style={{
-        width: 40, height: 22, borderRadius: 11, padding: 3,
-        background: on ? 'var(--accent-primary)' : 'var(--bg-surface-container-highest)',
-        border: '1px solid var(--border-subtle)',
-        display: 'flex', alignItems: 'center',
-        justifyContent: on ? 'flex-end' : 'flex-start',
-        flexShrink: 0,
-      }}
-    >
-      <span style={{ width: 14, height: 14, borderRadius: '50%', background: '#fff' }} />
-    </button>
-  )
-}
-
 /** 纯图标按钮：删除、显隐等无文字动作 */
 function IconButton({ onClick, label, children, danger }: {
   onClick: () => void
@@ -398,7 +377,7 @@ function PluginsTab() {
             <div className="flex items-center justify-between">
               <div className="flex items-center" style={{ gap: 10 }}>
                 <Toggle
-                  on={plugin.enabled}
+                  checked={plugin.enabled}
                   onChange={() => handleToggle(plugin.id, !plugin.enabled)}
                   label={`Toggle ${plugin.id}`}
                 />
@@ -453,11 +432,21 @@ export function SettingsPanel({ config, onUpdateConfig, onOpenProjectPicker, onC
           width: 'min(720px, calc(100vw - 48px))',
           height: 'min(560px, calc(100vh - 48px))',
           display: 'flex',
-          background: 'var(--dynamic-island-bg)',
-          backdropFilter: 'var(--dynamic-island-blur)',
-          WebkitBackdropFilter: 'var(--dynamic-island-blur)',
+          background: 'var(--bg-surface-container-low)',
           border: '1px solid var(--dynamic-island-border)',
           borderRadius: 'var(--radius-xl)',
+          // dh-toggle 的配色变量。强调色（--dh-accent）故意不映射，保留组件自带的 #2563ff。
+          // 用展开对象是因为 CSS 自定义属性不在 React.CSSProperties 的已知键里。
+          ...({
+            // 强调色不给，走组件 CSS 自带的 #2563ff —— 项目 --accent-primary 偏淡，实测不正
+            '--dh-fg': 'var(--text-on-surface)',
+            '--dh-bg': 'var(--bg-surface-container-low)',
+            '--dh-muted': 'var(--text-on-surface-variant)',
+            '--dh-faint': 'var(--text-outline)',
+            '--dh-well': 'var(--bg-surface-container)',
+            '--dh-raised': 'var(--bg-surface-container-high)',
+            '--dh-edge': 'var(--bg-surface-container-highest)',
+          } as React.CSSProperties),
           boxShadow: 'var(--shadow-pop)',
           overflow: 'hidden',
         }}
@@ -468,7 +457,7 @@ export function SettingsPanel({ config, onUpdateConfig, onOpenProjectPicker, onC
           style={{
             width: 172,
             borderRight: '1px solid var(--border-subtle)',
-            background: 'var(--bg-mica-sidebar)',
+            background: 'var(--bg-surface-container-lowest)',
           }}
         >
           {/* Sidebar header */}
@@ -1925,7 +1914,7 @@ function SkillsTab() {
       >
         {skills.map((skill) => (
           <div key={skill.id} className="flex items-center" style={{ gap: 12, padding: '10px 14px' }}>
-            <Toggle on={skill.enabled} onChange={() => handleToggle(skill.id)} label={`Toggle ${skill.name}`} />
+            <Toggle checked={skill.enabled} onChange={() => handleToggle(skill.id)} label={`Toggle ${skill.name}`} />
             <div className="flex-1 min-w-0">
               <span className="block truncate" style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-on-surface)' }}>
                 {skill.name}
@@ -2181,7 +2170,7 @@ function ChannelsTab() {
       >
         <Row label="Enabled">
           <Toggle
-            on={proxyEnabled}
+            checked={proxyEnabled}
             onChange={() => setProxyEnabled(!proxyEnabled)}
             label="Enable network proxy"
           />
@@ -2215,7 +2204,7 @@ function ChannelsTab() {
       >
         <Row label="Enabled">
           <Toggle
-            on={publicAccessEnabled}
+            checked={publicAccessEnabled}
             onChange={() => setPublicAccessEnabled(!publicAccessEnabled)}
             label="Enable public access"
           />
@@ -2266,7 +2255,7 @@ function ChannelsTab() {
                 </span>
                 <span onClick={(e) => e.stopPropagation()}>
                   <Toggle
-                    on={ch.enabled}
+                    checked={ch.enabled}
                     onChange={() => handleToggle(ch.id)}
                     label={`Toggle ${ch.name}`}
                   />

@@ -69,7 +69,7 @@
      0.22 是量出来的：暗色下 0.10 的边框亮度只有 38（背景 13、窗口外框 42），
      比窗口那圈 #2A2A2A 还暗，等于「内框比外框还不显眼」——反的。
      0.22 实测亮度 66，落在窗口框之上、正文之下，才是「嵌在窗口里的一块面板」。 */
-  --chat-frame-border: rgba(255, 255, 255, 0.22);
+  --chat-frame-border: var(--border-default);
 
   /* 状态色：成功取全 app 已在用的 #34d399，失败/警告沿用设置面板原有值，仅提到 token */
   --text-success: #34d399;
@@ -206,6 +206,10 @@
      摊成 ~1px 的实际行，再配 --chat-frame-border 那一档略深的颜色，
      细但看得清 —— 想要的是「勾了一条线」，不是「套了个框」。 */
   --chat-frame-border-w: 1.5px;
+  /* 聊天区与右侧边栏之间的间隙。单开变量是为了让 App.tsx 的 marginRight 与
+     右侧边栏自己的定位（top/bottom/right）用同一个来源，改一处两边同步。
+     取 3.5px：与面板顶部距窗口边（根容器 border 1.5px + main margin 2px）对齐。 */
+  --panel-gap: 3.5px;
 
   /*
    * ===== 层级（z-index）=====
@@ -515,6 +519,88 @@ button, a, input, textarea, select {
   align-items: center;
   justify-content: center;
   filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.28));
+}
+
+/* 头像点击区：包住 96px 的头像本体，不带任何自己的视觉 ——
+   空态要的是「人就在那儿」，不该因为能点就长出个按钮框。
+   只把 pointer 和悬停反馈补上，让用户知道它可点。 */
+/* ===== 头像参数选择器（照 open-bot-avatar studio 的分段控件） =====
+ *
+ * 一个胶囊里并排放几项，选中项用一块略亮的底托住。
+ * 尺寸给得比官方小一档（官方是浮在预览上的浮层，这里是面板里的表单行）。
+ * 颜色全部走项目令牌，没有令牌的地方用半透明白，跟随亮暗主题。
+ */
+.apple-segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bg-surface-container-low);
+  border: 1px solid var(--border-subtle);
+  /* Field 是 column flex，子元素默认 stretch 会把胶囊拉满整行 ——
+     撑满之后图标之间就空出一大片，跟官方那种紧贴的胶囊完全不是一回事。
+     flex-start 让它按内容宽度收住。 */
+  align-self: flex-start;
+  width: fit-content;
+}
+
+.apple-segmented-item {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: transparent;
+  border: 0;
+  color: var(--text-outline);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.apple-segmented-item:hover {
+  color: var(--text-on-surface-variant);
+}
+
+.apple-segmented-item.is-on {
+  color: var(--text-on-surface);
+  /* 用 highest 而不是 high：亮色主题下 high(#e8e8e8) 贴着胶囊底(#f5f5f5)
+     几乎看不出选中，highest(#e0e0e0) 才分得开；暗色下同理。 */
+  background: var(--bg-surface-container-highest);
+}
+
+.apple-segmented-item:focus-visible {
+  outline: 2px solid var(--text-outline);
+  outline-offset: 1px;
+}
+
+.avatar-picker-glyph {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.empty-state-avatar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.empty-state-avatar-btn:hover {
+  transform: translateY(-2px);
+}
+.empty-state-avatar-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+.empty-state-avatar-btn:focus-visible {
+  outline: 2px solid var(--text-outline);
+  outline-offset: 6px;
+  border-radius: 50%;
 }
 
 .empty-state-name {

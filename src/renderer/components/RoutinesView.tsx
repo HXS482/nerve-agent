@@ -15,6 +15,8 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { useRoutineStore } from '../stores/routineStore'
 import { UpcomingRuns } from './UpcomingRuns'
 import { BotAvatar, AVATAR_PALETTE } from './BotList'
+import { MaterialPicker, MoodPicker } from './AvatarPickers'
+import { normalizeMaterial } from '../lib/bot-avatar'
 import { ALL_SHAPES, SHAPES_BY_ID } from '../lib/bot-shapes'
 
 function fmtTime(ts: number): string {
@@ -359,6 +361,7 @@ function ShapeRow({
                 avatarColor: ink,
                 avatarShape: shape.id,
                 avatarMaterial: material,
+                avatarMood: 'neutral',
                 instructions: '',
                 isDefault: false,
                 homeSessionId: '',
@@ -420,6 +423,7 @@ export function RoutinesView() {
   const [botAvatarColor, setBotAvatarColor] = useState('')
   const [botAvatarMaterial, setBotAvatarMaterial] = useState<'flat' | 'fluffy'>('flat')
   const [botAvatarShape, setBotAvatarShape] = useState('')
+  const [botAvatarMood, setBotAvatarMood] = useState<'neutral' | 'happy'>('neutral')
   /**
    * 交接授权：这个 Bot 能把活派给谁。
    *
@@ -480,7 +484,8 @@ export function RoutinesView() {
     setBotGroup(activeBot.group ?? '')
     setBotAvatarColor(activeBot.avatarColor ?? '')
     setBotAvatarShape(activeBot.avatarShape ?? '')
-    setBotAvatarMaterial(activeBot.avatarMaterial === 'fluffy' ? 'fluffy' : 'flat')
+    setBotAvatarMaterial(normalizeMaterial(activeBot.avatarMaterial))
+    setBotAvatarMood(activeBot.avatarMood === 'happy' ? 'happy' : 'neutral')
     setBotCanAsk(activeBot.canAskBots ?? null)
     setBotSkills(activeBot.boundSkills ?? [])
     setDirty(false)
@@ -503,7 +508,8 @@ export function RoutinesView() {
     setBotGroup(activeBot.group ?? '')
     setBotAvatarColor(activeBot.avatarColor ?? '')
     setBotAvatarShape(activeBot.avatarShape ?? '')
-    setBotAvatarMaterial(activeBot.avatarMaterial === 'fluffy' ? 'fluffy' : 'flat')
+    setBotAvatarMaterial(normalizeMaterial(activeBot.avatarMaterial))
+    setBotAvatarMood(activeBot.avatarMood === 'happy' ? 'happy' : 'neutral')
     setBotCanAsk(activeBot.canAskBots ?? null)
     setBotSkills(activeBot.boundSkills ?? [])
     setDirty(false)
@@ -775,6 +781,7 @@ export function RoutinesView() {
                     avatarColor: botAvatarColor,
                     avatarShape: botAvatarShape,
                     avatarMaterial: botAvatarMaterial,
+                    avatarMood: botAvatarMood,
                   }}
                   size={38}
                   animate
@@ -818,14 +825,22 @@ export function RoutinesView() {
               </Section>
 
               <Section title="外观">
-                <Field label="材质" hint="毛绒走 WebGL 画毛发；没有 WebGL 的机器会自动退回平涂">
-                  <Segmented
-                    value={botAvatarMaterial}
-                    onChange={(v) => touch(setBotAvatarMaterial)(v === 'fluffy' ? 'fluffy' : 'flat')}
-                    options={[
-                      { value: 'flat', label: '平涂' },
-                      { value: 'fluffy', label: '毛绒' },
-                    ]}
+                <Field
+                  label="材质"
+                  hint="毛绒走 WebGL 画毛发；没有 WebGL 的机器会自动退回平涂"
+                >
+                  <MaterialPicker
+                    material={botAvatarMaterial}
+                    onChange={(m) => touch(setBotAvatarMaterial)(m)}
+                  />
+                </Field>
+                <Field
+                  label="表情"
+                  hint="固定这只 Bot 的脸。不选时按运行状态走 —— 收尾那一刻会笑一下"
+                >
+                  <MoodPicker
+                    mood={botAvatarMood}
+                    onChange={(m) => touch(setBotAvatarMood)(m)}
                   />
                 </Field>
                 <Field
@@ -995,6 +1010,7 @@ export function RoutinesView() {
                       avatarColor: botAvatarColor,
                       avatarShape: botAvatarShape,
                       avatarMaterial: botAvatarMaterial,
+                      avatarMood: botAvatarMood,
                       instructions: botInstructions,
                       canAskBots: botCanAsk,
                       boundSkills: botSkills,

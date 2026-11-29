@@ -36,6 +36,8 @@ export interface Bot {
   avatarShape: string
   /** 头像材质：'flat' 平涂 / 'fluffy' 毛绒 */
   avatarMaterial: 'flat' | 'fluffy'
+  /** 头像表情：'neutral' 平眼 / 'happy' 笑眼。不设时按运行状态走 */
+  avatarMood: 'neutral' | 'happy'
   instructions: string
   isDefault: boolean
   homeSessionId: string
@@ -71,7 +73,7 @@ interface RoutineState {
   setEnabled: (id: string, enabled: boolean) => Promise<void>
   remove: (id: string) => Promise<void>
   selectBot: (id: string) => void
-  saveBot: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarOrb?: boolean; instructions?: string; canAskBots?: string[] | null; boundSkills?: string[] }) => Promise<void>
+  saveBot: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; canAskBots?: string[] | null; boundSkills?: string[] }) => Promise<void>
   createBot: (input: { name: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarOrb?: boolean; instructions?: string }) => Promise<string | null>
   clearError: () => void
 }

@@ -91,6 +91,23 @@ export interface BotAvatarProps {
    * 所以这里不做能力检测 —— 只要知道会退，别把退化当成坏了。
    */
   material?: 'flat' | 'fluffy'
+  /**
+   * 毛绒材质的超采样倍数。默认 2。
+   *
+   * 上游的毛绒细节按「每 viewBox 单位多少设备像素」分级（FULL_DETAIL = 2.56）：
+   * 壳层 5→2、毛发 pass 砍到 1/4。项目里头像小（顶栏 34px、空态 96px），
+   * 如果按实际尺寸渲染，scale 只有 0.6~1.0，最多只能拿到 25~40% 的细节 ——
+   * 远看就是一团平涂，难怪毛绒感出不来。
+   *
+   * 这里让它按 size × furScale 渲染，再用 CSS transform 缩回 size，
+   * 等于把细节层级提上去。代价是画布像素数按 furScale² 增长，只对毛绒开。
+   */
+  furScale?: number
+  /**
+   * 表情。默认跟随状态（done 时笑），传了就固定成这一种 ——
+   * 外观面板里挑表情靠它，别把「挑好的笑脸」被 idle 覆盖掉。
+   */
+  mood?: 'neutral' | 'happy'
 }
 
 function BotAvatarImpl({
@@ -104,6 +121,8 @@ function BotAvatarImpl({
   className = '',
   label,
   material = 'flat',
+  furScale = 4,
+  mood,
 }: BotAvatarProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const mounted = useRef<MountedAvatar | null>(null)
@@ -120,7 +139,7 @@ function BotAvatarImpl({
       color: ink,
       eyeColor: eye,
       state: STATE_OF[status],
-      mood: status === 'done' ? 'happy' : 'neutral',
+      mood: mood ?? (status === 'done' ? 'happy' : 'neutral'),
       followPointer,
       still: !animate,
       material,
@@ -133,7 +152,7 @@ function BotAvatarImpl({
     }
     // 只有换节点/换动画开关才重建：形状与颜色让 update 处理，少闪一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [animate, followPointer, material])
+  }, [animate, followPointer, material, mood])
 
   // 其余全部走 update：上游会 diff，不会丢当前动画进度
   useEffect(() => {
@@ -142,23 +161,45 @@ function BotAvatarImpl({
       color: ink,
       eyeColor: eye,
       state: STATE_OF[status],
-      mood: status === 'done' ? 'happy' : 'neutral',
+      mood: mood ?? (status === 'done' ? 'happy' : 'neutral'),
       material,
       label: label ?? shape.name,
     })
-  }, [shape, size, ink, eye, status, label, material])
+  }, [shape, size, ink, eye, status, label, material, mood])
 
+  // 毛绒细节倍率。上游按「每 viewBox 单位多少设备像素」分级（FULL_DETAIL = 2.56），
+  // 低于这个值就砍壳层数和毛发 pass。而 viewBox 是 100 单位，所以：
+  //     scale ≈ (渲染尺寸 / 100) × devicePixelRatio
+  // 要让 scale 够到 2.56，渲染尺寸得在 256/DPR 以上。项目里头像普遍比这小
+  // （顶栏 44、列表 34、空态 96），如果不补，scale 只有 0.5~1.4，最多拿到一半细节。
+  //
+  // 这里按尺寸反推需要的倍率，让 scale 落在满细节线附近；furScale 是上限，
+  // 避免大尺寸头像把倍率叠成离谱的像素数。
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+  const FULL_DETAIL = 2.56
+  const needed = Math.max(1, Math.ceil((FULL_DETAIL * 100) / (size * dpr)))
+  const ss = material === 'fluffy' ? Math.min(Math.max(1, furScale), needed) : 1
+  const renderSize = Math.round(size * ss)
+
+  // host 必须始终是同一个 DOM 节点：上游在挂载时会 replaceChildren 接管它，
+  // 换结构会让 React 的 diff 和上游的 DOM 操作对不上（removeChild 报错）。
+  // 所以只改样式：放大渲染尺寸 + transform 缩回显示尺寸，节点本身不换。
   return (
     <div
       ref={hostRef}
       className={className}
       style={{
-        width: size,
-        height: size,
-        // 上游会往这里写 color / --avatar-ink，也会自己补 position:relative
+        width: renderSize,
+        height: renderSize,
         display: 'block',
         flexShrink: 0,
-        // 眼睛是画在身体上的，不需要底板；但给一点过渡，颜色切换时不生硬
+        // 超采样时把画布缩回目标尺寸，外面留出 size×size 的占位。
+        // transform 不影响布局，所以父容器看到的仍是放大后的盒子 ——
+        // 用 margin 抵消掉多出来的部分，让视觉占位回到 size。
+        transform: ss > 1 ? `scale(${1 / ss})` : undefined,
+        transformOrigin: '0 0',
+        marginRight: ss > 1 ? -(renderSize - size) : undefined,
+        marginBottom: ss > 1 ? -(renderSize - size) : undefined,
         transition: 'opacity 120ms linear',
       }}
     />
