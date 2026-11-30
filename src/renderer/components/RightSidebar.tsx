@@ -542,7 +542,13 @@ export function RightSidebar() {
             bottom: 'calc(var(--chat-frame-border-w) + 2px)',
             right: 'calc(var(--chat-frame-border-w) + 2px)',
             width,
-            background: 'var(--bg-surface)',
+            /*
+             * 和 chat 面板同一个底：浅色主题下 --bg-surface 是纯白 #fff，
+             * 而 chat 用的是 --bg-chat-surface #f8f9fa —— 两块并排时能看出
+             * 右边亮一档，像贴了一张纸上去。深色主题下两者都是 #0D0D0D，
+             * 所以这行改动只影响浅色，正是要修的那一处。
+             */
+            background: 'var(--bg-chat-surface)',
             border: 'var(--chat-frame-border-w) solid var(--border-default)',
             borderRadius: 'var(--app-shell-radius)',
           }}

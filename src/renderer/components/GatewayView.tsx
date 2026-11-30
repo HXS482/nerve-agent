@@ -220,7 +220,8 @@ export function GatewayView() {
       style={{
         color: 'var(--text-on-surface)',
         fontFamily: 'var(--font-sans)',
-        backgroundColor: 'var(--bg-surface)',
+        // 跟侧栏面板同底（理由见 RightSidebar 的 background）
+        backgroundColor: 'var(--bg-chat-surface)',
       }}
     >
       {/* Background glow */}

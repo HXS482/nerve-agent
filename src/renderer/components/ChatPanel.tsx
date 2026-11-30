@@ -5,6 +5,7 @@ import { MessageScroller } from './agents/message-scroller'
 import { useChatStore } from '../stores/chatStore'
 import { useStageStore } from '../stores/stageStore'
 import { EmptyState } from './EmptyState'
+import { NightSky } from './night-sky'
 
 interface Props {
   messages: ChatMessage[]
@@ -47,8 +48,22 @@ export function ChatPanel({ messages, isLoading, onSend }: Props) {
 
   if (filteredMessages.length === 0) {
     return (
-      <div ref={containerRef} className="flex-1 flex">
-        <EmptyState onActivate={() => useStageStore.getState().setViewMode('stage')} activateTitle="进入 Stage 模式" />
+      /*
+       * 空会话 = 新建会话。这里铺 Night Sky 当背景：
+       * 三层深浅的星在闪、一层薄雾在飘，偶尔划过一颗流星。
+       *
+       * 只在 chat 的空态用它。Stage 有用户自己的壁纸（图片/视频/HTML），
+       * 再叠一层星空会跟壁纸打架 —— 两套「背景」叠在一起没有主次。
+       *
+       * 配色完全走原稿：.dh-night 自己铺 #04060e 的深空底，星光固定
+       * #6f8cff（--dh-accent 的缺省值）。不往上挂项目的主题变量 ——
+       * 这份稿的黑是内容的一部分（星星要黑底才亮），跟着浅色主题变成
+       * 白底就不成立了。
+       */
+      <div ref={containerRef} className="flex-1 flex empty-state-night">
+        <NightSky>
+          <EmptyState onActivate={() => useStageStore.getState().setViewMode('stage')} activateTitle="进入 Stage 模式" />
+        </NightSky>
       </div>
     )
   }
