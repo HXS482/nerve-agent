@@ -210,6 +210,19 @@
      右侧边栏自己的定位（top/bottom/right）用同一个来源，改一处两边同步。
      取 3.5px：与面板顶部距窗口边（根容器 border 1.5px + main margin 2px）对齐。 */
   --panel-gap: 3.5px;
+  /*
+   * 面板开合（左右侧栏）的时长与缓动 —— 只有这一个来源。
+   *
+   * 为什么必须共享：侧栏在动 width，主区在动 margin-left，是两个独立过渡。
+   * 时长或曲线差一点，中间每一帧两者的位移就不相等，肉眼看到的是
+   * 「侧栏先到位、主区慢半拍」，或者主区从侧栏底下钻出来。
+   * 用同一条曲线起步，两条动画的进度函数严格相等，间隙在整段里才恒等于设计值。
+   *
+   * 曲线取 material 的 standard：起步略快、末段收得干净。
+   * 不用 ease —— 它慢起，抽屉打开时会显得迟疑。
+   */
+  --panel-ms: 260ms;
+  --panel-ease: cubic-bezier(0.4, 0, 0.2, 1);
 
   /*
    * ===== 层级（z-index）=====
@@ -484,6 +497,29 @@ button, a, input, textarea, select {
  * 不画卡片、不加边框 —— 空会话的留白本身就是设计，套一个方框它就成了「一块面板」。
  * 只有三样东西：一层极淡的墨色光晕、96px 的头像、下面一行名字。
  */
+/*
+ * 空会话里铺了 Night Sky（见 components/night-sky.css）。
+ * 它的 .dh-night 自带 min-height: 720px —— 那是设计稿整页 demo 的尺寸。
+ * 这里要的是「填满聊天区」，所以把下限归零、让它吃满父级的 flex 高度，
+ * 星空才会从顶栏一直铺到输入框上方。
+ *
+ * 不改 .dh-night 本体：那份 CSS 是与设计稿对得上的，动它以后
+ * 想再对照原稿就难了。覆盖放在调用方，边界清楚。
+ */
+.empty-state-night > .dh-night {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+/* 深空底是不透明纯色，会把 chat 面板的圆角切口糊掉 —— 自己补一次 */
+.empty-state-night {
+  border-radius: calc(var(--app-shell-radius) - var(--chat-frame-border-w));
+  overflow: hidden;
+}
+
 .empty-state {
   position: relative;
   display: flex;
@@ -3145,6 +3181,117 @@ button.tool-spot-all:hover {
 
 .chat-scroll-content {
   min-height: 100%;
+}
+
+/* ===== 侧栏 Bot 卡片 =====
+ *
+ * 版式参考的是主流消息列表：头像在左，右侧两行 ——
+ * 第一行「名字 …… 时间」，第二行「状态词 · 摘要 …… 角标」。
+ *
+ * 为什么状态词要上色、而摘要不上：扫这列卡片时读者只挑「在等我的」
+ * 和「在跑的」，状态词是索引，摘要只是佐证。索引抢眼、佐证退后，
+ * 一列里才扫得动。三种状态用三档语义色，不加图标 —— 图标在这行会
+ * 把摘要挤掉，而摘要才是「点进去能看到什么」的唯一线索。
+ */
+.bot-card {
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.bot-card:hover {
+  background: var(--bg-surface-container);
+}
+
+/* 选中态：实心底 + 一圈描边。底色和悬停同一档，靠边框区分「当前」 */
+.bot-card[data-active='true'] {
+  background: var(--bg-surface-container-high);
+  border-color: var(--border-subtle);
+}
+
+/* 「等你回应」的计数角标。用主题色而不是红色 —— 它不是错误，是待办 */
+.bot-card-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  background: var(--accent-primary-container);
+}
+
+/* ===== 面板开合：侧栏与主区共用同一条过渡 =====
+ *
+ * 之前两边各写各的：侧栏是 Tailwind 的 `transition-[width] duration-300`
+ * （曲线取默认 standard），主区是 `margin-left 0.3s ease`。
+ * 时长一样但**曲线不同** —— ease 起手慢，standard 起手快，于是同一条时间轴上
+ * 两边的位移不相等：中间每一帧主区都落后于侧栏，看起来就是「抽屉在走，
+ * 但里面的东西跟不上」，也就是「逻辑不正常」的观感来源。
+ *
+ * 另外 300ms 对 200px 的位移偏长：每帧只挪 0.6px，在 60Hz 下显得拖沓，
+ * 还会把上面那个不同步放大。260ms 是实测下来「有质感但不拖」的长度。
+ *
+ * 拖动调宽时过渡必须关掉 —— 否则每帧都在补一段 260ms 的动画，
+ * 手感像拉橡皮筋。由 data-panel-resizing 统一切断。
+ */
+.app-sidebar {
+  width: var(--sidebar-w, 208px);
+  /*
+   * 开合走 translateX，不走 width。
+   *
+   * width 是布局属性，动画期间每帧都要重排侧栏里的全部内容
+   * （几十张头像、用量卡片、会话列表）；translate 只走合成层。
+   * 关闭时往左平移整整一个身位，元素仍在 DOM 里 —— 所以再打开时
+   * 有「上一帧的位移」可补间，动画才真的会播。
+   *
+   * 展开态必须写 `transform: none` 而不是 `translateX(0)`：
+   * 只要元素上有非 none 的 transform（哪怕是零位移），它就成为
+   * fixed 后代的包含块 —— 侧栏底部那个主题下拉、用量卡片的悬浮提示
+   * 都是 position: fixed 并按视口坐标算的，会被拽到侧栏内部去。
+   * none ↔ translateX(-100%) 之间的补间，Chromium 按单位矩阵处理，照样平滑。
+   *
+   * 同理不能加 will-change: transform —— 它也会建立包含块。
+   * 现代的 Chromium 在 transform 动画期间自己会提升合成层，不需要手动提示。
+   */
+  transform: none;
+  transition:
+    transform var(--panel-ms) var(--panel-ease),
+    opacity var(--panel-ms) linear;
+}
+
+.app-sidebar[data-open='false'] {
+  transform: translateX(-100%);
+  opacity: 0;
+}
+
+.app-main {
+  transition:
+    margin-left var(--panel-ms) var(--panel-ease),
+    margin-right var(--panel-ms) var(--panel-ease);
+}
+
+/* 拖动调宽期间：所有边都不做过渡，鼠标到哪儿就到哪儿 */
+[data-panel-resizing='true'] .app-sidebar,
+[data-panel-resizing='true'] .app-main {
+  transition: none;
+}
+
+/*
+ * 减少动效偏好：两边一起跳变。
+ *
+ * 这里不能只关一侧 —— 侧栏淡出而主区瞬间归位，会有一瞬间内容叠在一起。
+ * 要么都动，要么都不动。
+ */
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar,
+  .app-main {
+    transition: none;
+  }
 }
 
 /* ===== 消息导航轨的预览卡片 =====

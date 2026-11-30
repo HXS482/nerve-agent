@@ -96,6 +96,15 @@ export default function App() {
     resizing.current = true
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
+    /*
+     * 拖动期间必须关掉 width / margin 的过渡。
+     *
+     * 不关的话，每个 mousemove 都改一次宽度，而每次改动都会启动一段新的
+     * 260ms 补间 —— 动画永远追不上指针，手感就是「拉橡皮筋」：
+     * 松手后还要再飘一段才停。标记打在 <html> 上，由 CSS 统一切断，
+     * 比在每个组件里再传一个 resizing 参数干净。
+     */
+    document.documentElement.setAttribute('data-panel-resizing', 'true')
     const startX = e.clientX
     const startWidth = sidebarWidth
     const onMove = (e: MouseEvent) => {
@@ -106,6 +115,7 @@ export default function App() {
       resizing.current = false
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
+      document.documentElement.removeAttribute('data-panel-resizing')
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
     }
@@ -147,20 +157,27 @@ export default function App() {
       {viewMode === 'chat' && (
         <>
       {/* Floating Sidebar */}
-      {sidebarOpen && (
-        <Sidebar
-          onNewChat={claude.clearMessages}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenGallery={() => setGalleryOpen(true)}
-          onClose={() => setSidebarOpen(false)}
-          onSelectSession={claude.loadSessionMessages}
-          botStatus={botStatus}
-        />
-      )}
+      {/*
+       * 常驻挂载，开合交给 open 属性。
+       *
+       * 原来这里是 `{sidebarOpen && <Sidebar/>}`：展开时才挂载，于是
+       * `transition: width` 没有起点可补间（组件刚出现，浏览器只看到一帧
+       * 208px），宽度是瞬变的，而主区还在 300ms 里慢慢挪 —— 两边不同步。
+       * 收起时更是直接卸载，压根没有退场动画。
+       */}
+      <Sidebar
+        open={sidebarOpen}
+        onNewChat={claude.clearMessages}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenGallery={() => setGalleryOpen(true)}
+        onClose={() => setSidebarOpen(false)}
+        onSelectSession={claude.loadSessionMessages}
+        botStatus={botStatus}
+      />
 
       {/* Main Content Area */}
       <main
-        className="flex-1 flex flex-col overflow-hidden relative"
+        className="app-main flex-1 flex flex-col overflow-hidden relative"
         style={{
           margin: '2px',
           marginLeft: sidebarOpen ? `${sidebarWidth + 2}px` : '2px',
@@ -168,7 +185,8 @@ export default function App() {
           background: 'var(--bg-chat-surface)',
           border: 'var(--chat-frame-border-w) solid var(--chat-frame-border)',
           borderRadius: 'var(--app-shell-radius)',
-          transition: 'margin-left 0.3s ease, margin-right 0.3s ease',
+          // 过渡在 .app-main 里：和侧栏共用 --panel-ms / --panel-ease。
+          // 写在内联样式里的话，曲线只能是字面量，两边永远各说各话。
         }}
       >
         {/* Sidebar resize handle — left edge of main */}

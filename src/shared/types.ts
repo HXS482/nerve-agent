@@ -458,6 +458,13 @@ export interface ToolApprovalRequest {
   toolInput: Record<string, unknown>
   /** 发起审批的 tool_use.id —— 渲染端精确匹配到具体调用（否则同名工具全部误判 pending） */
   toolCallId?: string
+  /**
+   * 发起这次调用的会话。
+   *
+   * 审批队列本身不区分会话（一次只处理队首），但侧栏的 Bot 卡片要显示
+   * 「这只 Bot 在等你」—— 没有 sessionId 就只能全侧栏挂同一个角标。
+   */
+  sessionId?: string
 }
 
 export interface ToolApprovalResponse {
@@ -475,6 +482,8 @@ export interface AskUserQuestion {
 export interface AskUserRequest {
   askId: string
   questions: AskUserQuestion[]
+  /** 提问来自哪个会话。侧栏 Bot 卡片靠它算出角标属于谁（见 ToolApprovalRequest） */
+  sessionId?: string
 }
 
 export type AskUserAnswers = Record<number, { selected: string[]; custom: string }>

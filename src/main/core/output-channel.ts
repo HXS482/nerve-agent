@@ -44,11 +44,20 @@ export interface ElectronOutputChannel extends OutputChannel {
   /** 发送 Git 刷新事件 */
   sendGitRefresh(): void
 
-  /** 发送工具审批请求（toolCallId 用于渲染端精确匹配到具体调用） */
-  sendToolApprovalRequest(approvalId: string, toolName: string, toolInput: unknown, toolCallId?: string): void
+  /**
+   * 发送工具审批请求（toolCallId 用于渲染端精确匹配到具体调用）。
+   * sessionId 让侧栏能把「等你确认」挂到正确的 Bot 卡片上。
+   */
+  sendToolApprovalRequest(
+    approvalId: string,
+    toolName: string,
+    toolInput: unknown,
+    toolCallId?: string,
+    sessionId?: string,
+  ): void
 
   /** 发送 AskUser 结构化提问请求（渲染端弹卡片收集回答） */
-  sendAskUserRequest(askId: string, questions: AskUserQuestion[]): void
+  sendAskUserRequest(askId: string, questions: AskUserQuestion[], sessionId?: string): void
 
   /** 心跳：跑长任务时定期发，渲染层据此区分"跑得久"和"真卡死" */
   sendHeartbeat(): void

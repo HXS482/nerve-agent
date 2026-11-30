@@ -1473,7 +1473,7 @@ export class AgentCore {
       askUser: (questions) => new Promise((resolve) => {
         const askId = `ask-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
         this.pendingAsks.set(askId, { resolve })
-        askChannel.sendAskUserRequest(askId, questions)
+        askChannel.sendAskUserRequest(askId, questions, sessionId)
       }),
       // TodoWrite → FLOW_ITEM('todo')：渲染端 todoStore 消费，Stage TaskRows 卡片展示
       onTodos: (todos) => {
@@ -1679,7 +1679,7 @@ export class AgentCore {
             if (!this.needsApproval(name, cfg.permissionMode)) return true
             const approvalId = `approve-${id}`
             if (isElectronChannel(channel)) {
-              channel.sendToolApprovalRequest(approvalId, name, input, id)
+              channel.sendToolApprovalRequest(approvalId, name, input, id, ctx.sessionId)
             }
             return new Promise<boolean>((resolve) => {
               // 渲染层一直不响应（窗口卡住/人不在）时不能把整轮挂死：超时当拒绝，让模型自己决定下一步

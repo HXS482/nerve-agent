@@ -78,17 +78,24 @@ export class IPCChannel implements OutputChannel {
     this.send(IPC_CHANNELS.GIT_REFRESH, {})
   }
 
-  sendToolApprovalRequest(approvalId: string, toolName: string, toolInput: unknown, toolCallId?: string): void {
+  sendToolApprovalRequest(
+    approvalId: string,
+    toolName: string,
+    toolInput: unknown,
+    toolCallId?: string,
+    sessionId?: string,
+  ): void {
     this.send(IPC_CHANNELS.TOOL_APPROVAL_REQUEST, {
       approvalId,
       toolName,
       toolInput,
       toolCallId,
+      sessionId,
     })
   }
 
-  sendAskUserRequest(askId: string, questions: unknown): void {
-    this.send(IPC_CHANNELS.ASK_USER_REQUEST, { askId, questions })
+  sendAskUserRequest(askId: string, questions: unknown, sessionId?: string): void {
+    this.send(IPC_CHANNELS.ASK_USER_REQUEST, { askId, questions, sessionId })
   }
 
   /** 更新主窗口引用（窗口重建时） */

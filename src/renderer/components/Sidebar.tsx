@@ -7,6 +7,15 @@ import { MemoryBrowser } from './MemoryBrowser'
 import { UsageStatsPanel } from './UsageStatsPanel'
 
 interface SidebarProps {
+  /**
+   * 是否展开。
+   *
+   * 侧栏现在**常驻挂载**，开合靠 transform 平移 —— 见下方 aside 上的注释。
+   * 早先的写法是 `{sidebarOpen && <Sidebar/>}`，打开时组件刚挂载，
+   * 浏览器没有「上一帧的宽度」可补间，`transition: width` 根本不会触发；
+   * 结果就是侧栏瞬间铺满 208px，而主区还在 300ms 里慢慢挪过去。
+   */
+  open: boolean
   onNewChat: () => void
   /** 当前会话的运行状态（与顶部小球同一份派生），喂给侧栏里选中的 Bot */
   botStatus?: 'idle' | 'thinking' | 'busy' | 'done' | 'error'
@@ -16,7 +25,7 @@ interface SidebarProps {
   onSelectSession: (sessionId: string) => void
 }
 
-export function Sidebar({ onNewChat, onOpenSettings, onOpenGallery, onClose, onSelectSession, botStatus = 'idle' }: SidebarProps) {
+export function Sidebar({ open, onNewChat, onOpenSettings, onOpenGallery, onClose, onSelectSession, botStatus = 'idle' }: SidebarProps) {
   const config = useChatStore((s) => s.config)
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   const sidebarWidth = useChatStore((s) => s.sidebarWidth)
@@ -28,10 +37,36 @@ export function Sidebar({ onNewChat, onOpenSettings, onOpenGallery, onClose, onS
     onSelectSession(session.id)
   }
 
+  /*
+   * 为什么用 transform 平移而不是动 width：
+   *
+   * 动 width 又配合 `{sidebarOpen && <Sidebar/>}`，关闭就是卸载 ——
+   * 卸载没有「退场动画」的机会，侧栏在点下去的下一帧直接消失，
+   * 然后主区再花 260ms 慢慢挪进来。观感是「抽屉没了，墙面自己挪过去」，
+   * 这就是「逻辑不正常」的来处。
+   *
+   * 常驻挂载 + translateX 就没有这个问题：元素一直在，开合是同一段时长、
+   * 同一条缓动的位移动画；而且 translate 只走合成层，不触发重排 ——
+   * 侧栏里那几十个头像、用量卡片都不会被重新布局。
+   *
+   * 关闭时做三件事：
+   *   · pointer-events 归零 —— 不拦窗口左缘的拖拽区；
+   *   · inert —— 只挡鼠标不够，Tab 仍能把焦点送进移出屏幕的搜索框，之后整页看起来像「失焦」了；
+   *   · aria-hidden —— 读屏软件不该念一个不在画面里的侧栏。
+   */
   return (
     <aside
-      className="fixed left-0 top-0 bottom-0 flex flex-col z-[var(--z-panel)] transition-[width] duration-300"
-      style={{ width: sidebarWidth, background: 'transparent' }}
+      className="app-sidebar fixed left-0 top-0 bottom-0 flex flex-col z-[var(--z-panel)]"
+      data-open={open ? 'true' : 'false'}
+      inert={!open}
+      aria-hidden={!open}
+      style={{
+        // 宽度走 CSS 变量：.app-sidebar 里 width: var(--sidebar-w)，
+        // 拖动调宽时只改这一个值，不碰 transition 声明
+        ['--sidebar-w' as string]: `${sidebarWidth}px`,
+        background: 'transparent',
+        pointerEvents: open ? undefined : 'none',
+      } as React.CSSProperties}
     >
       {/* Window Controls / Header */}
       {/*
