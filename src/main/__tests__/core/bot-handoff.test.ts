@@ -22,6 +22,7 @@ function bot(id: string, name: string, canAskBots: string[] | null = null): BotI
     avatarColor: '',
     avatarShape: '',
     avatarMaterial: 'flat',
+    avatarMood: 'neutral',
     instructions: '',
     isDefault: false,
     homeSessionId: '',

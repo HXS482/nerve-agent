@@ -869,9 +869,9 @@ export function getBuiltinTools(cwd: string, gitNotify?: { refresh: () => void }
           execute: async ({ todos }: { todos: { content: string; status: string; note?: string }[] }) => {
             // 宽容畸形输入：content 非字符串的项丢弃，status 非法值归一 pending
             const safe: TodoItem[] = (Array.isArray(todos) ? todos : [])
-              .map((t) => ({
+              .map((t): TodoItem => ({
                 content: typeof t?.content === 'string' ? t.content : String(t?.content ?? ''),
-                status: t?.status === 'in_progress' || t?.status === 'completed' ? t.status : 'pending' as const,
+                status: t?.status === 'in_progress' || t?.status === 'completed' ? t.status : 'pending',
                 ...(typeof t?.note === 'string' && t.note.trim() ? { note: t.note.trim() } : {}),
               }))
               .filter((t) => t.content.length > 0)

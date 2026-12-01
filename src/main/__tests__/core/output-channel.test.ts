@@ -7,12 +7,13 @@ import {
   NullOutputChannel,
   CollectingOutputChannel,
   isElectronChannel,
+  type OutputChannel,
 } from '../../core/output-channel'
 
 describe('OutputChannel', () => {
   describe('NullOutputChannel', () => {
     it('should implement all methods', () => {
-      const channel = new NullOutputChannel()
+      const channel: OutputChannel = new NullOutputChannel()
 
       expect(channel.isReady()).toBe(true)
 
@@ -115,6 +116,7 @@ describe('OutputChannel', () => {
         sendToolResult: () => {},
         sendDone: () => {},
         sendError: () => {},
+        sendImage: () => {},
         isReady: () => true,
         sendFlowItem: () => {},
         sendGitRefresh: () => {},

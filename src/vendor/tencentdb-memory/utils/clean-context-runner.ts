@@ -14,6 +14,10 @@ import fsSync from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
+// openclaw is the upstream host this module was vendored from. Nerve never
+// wires this runner (see offload-bridge.ts), so the package is intentionally
+// absent. Replace with the real type if the runner is ever ported in.
+// @ts-expect-error optional upstream host package, not installed in Nerve
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/core";
 import { getEnv } from "./env.js";
 import { report } from "../core/report/reporter.js";

@@ -136,6 +136,7 @@ export function getOrchestratorTools(config: OrchestratorConfig) {
       input_schema: zodToInputSchema(chainSchema),
       execute: async (params: { steps?: Array<string | { task: string }> | string; tasks?: Array<string | { task: string }> | string; steering?: string }) => {
         try {
+          const { steering } = params
           // MiMo confuses chain_subagents(steps) with parallel_subagents(tasks)
           const raw = params.steps ?? params.tasks
           if (raw == null) {

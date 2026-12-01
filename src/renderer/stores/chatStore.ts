@@ -350,8 +350,8 @@ export const useChatStore = create<ChatState>()(
         rightSidebarView: state.rightSidebarView,
         flowItems: state.flowItems.slice(-MAX_FLOW_ITEMS),
       }),
-      onRehydrate: () => {
-        return (state) => {
+      onRehydrateStorage: () => {
+        return (state?: ChatState) => {
           if (state?.theme) {
             // 旧持久化里可能是 'aurora'：主题只剩 dark/light，归入 dark
             const t = state.theme === 'light' ? 'light' : 'dark'

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, memo, useCallback } from 'react'
 import { useImageSrc } from '../hooks/useImageSrc'
-import { ChatMessage, ContentBlock } from '../../shared/types'
+import { ChatMessage, ContentBlock, type MessageRole } from '../../shared/types'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -213,7 +213,7 @@ export const MessageBubble = memo(function MessageBubble({ message, prevRole, on
   }
 
   if (isUser) {
-    const textBlocks = message.content.filter((b) => b.type === 'text' && b.text)
+    const textBlocks = message.content.filter((b): b is ContentBlock & { text: string } => b.type === 'text' && !!b.text)
     const imageBlocks = message.content.filter((b) => b.type === 'image' && b.src)
     const fileBlocks = message.content.filter((b) => b.type === 'file')
     const text = getMessageText(message)

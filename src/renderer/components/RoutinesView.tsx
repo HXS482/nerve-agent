@@ -450,7 +450,7 @@ export function RoutinesView() {
       .getSkills()
       .then((list) =>
         setAllSkills(
-          (list ?? []).map((s) => ({ id: s.id, name: s.name, description: s.description ?? '' })),
+          (list ?? []).map((s: { id: string; name: string; description?: string }) => ({ id: s.id, name: s.name, description: s.description ?? '' })),
         ),
       )
       .catch(() => setAllSkills([]))

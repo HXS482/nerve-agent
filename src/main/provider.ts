@@ -30,7 +30,7 @@ export async function testConnection(baseURL: string, authToken: string): Promis
     messages: [{ role: 'user', content: 'hi' }],
   })
 
-  const authVariants = [
+  const authVariants: Array<Record<string, string>> = [
     { 'x-api-key': authToken, 'anthropic-version': '2023-06-01' },
     { 'Authorization': `Bearer ${authToken}` },
   ]
@@ -87,7 +87,7 @@ export async function fetchModels(baseURL: string, authToken: string): Promise<{
     add(shorter + '/models')
   }
 
-  const authVariants = [
+  const authVariants: Array<Record<string, string>> = [
     { 'Authorization': `Bearer ${authToken}` },
     { 'x-api-key': authToken, 'anthropic-version': '2023-06-01' },
   ]

@@ -1,5 +1,6 @@
 const WebSocket = require('ws');
 const http = require('http');
+const PORT = Number(process.env.CDP_PORT || 9333);
 function listTargets(port) {
   return new Promise((res, rej) => {
     http.get({host:'127.0.0.1',port,path:'/json/list'}, r => {
@@ -8,7 +9,7 @@ function listTargets(port) {
   });
 }
 async function session(fn) {
-  const targets = await listTargets(9333);
+  const targets = await listTargets(PORT);
   const page = targets.find(t => t.type === 'page' && t.title !== 'DevTools');
   const ws = new WebSocket(page.webSocketDebuggerUrl, {perMessageDeflate:false, maxPayload: 200*1024*1024});
   await new Promise((res,rej)=>{ ws.on('open',res); ws.on('error',rej); });

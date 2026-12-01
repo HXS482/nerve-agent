@@ -8,7 +8,15 @@
     "skipLibCheck": true,
     "composite": true,
     "declaration": true,
-    "outDir": "dist/main"
+    "emitDeclarationOnly": true,
+    "outDir": ".cache/types/node",
+    "tsBuildInfoFile": ".cache/tsbuild/node.tsbuildinfo",
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@shared/*": ["src/shared/*"],
+      "@vendor/*": ["src/vendor/tencentdb-memory/*"]
+    }
   },
   "include": ["src/main/**/*", "src/shared/**/*", "src/vendor/**/*", "electron.vite.config.ts"]
 }

@@ -332,7 +332,13 @@ export class AgentCore {
 
     const messages: Array<{ role: string; content: unknown }> = []
 
-    for (const e of entries) {
+    for (const entry of entries) {
+      // entries 是 unknown[]（存储层不认识消息形状），这里一次性收窄成本地视图。
+      const e = entry as {
+        type?: string
+        summary?: unknown
+        message?: { content?: unknown; answeredBy?: unknown; answeredByName?: unknown; speakerIsAsker?: unknown }
+      }
       if (e.type === 'summary') {
         messages.push({ role: 'user', content: `[Context Summary] ${e.summary}` })
         continue
@@ -368,11 +374,7 @@ export class AgentCore {
           }
         }
       } else if (e.type === 'assistant') {
-        // entries 是 unknown[]（存储层不认识消息形状），这里一次性收窄成本地视图，
-        // 免得每读一个字段都要 as 一遍（也免得 e.message 直接取字段时报 unknown）。
-        const msg = e.message as
-          | { content?: unknown; answeredBy?: unknown; answeredByName?: unknown; speakerIsAsker?: unknown }
-          | undefined
+        const msg = e.message
         const content = msg?.content
         const answeredBy = msg?.answeredBy
         const speakerIsAsker = msg?.speakerIsAsker
@@ -821,7 +823,8 @@ export class AgentCore {
       const byServer = new Map<string, string[]>()
       for (const t of mcpTools) {
         const list = byServer.get(t.serverName) ?? []
-        list.push(t.finalName ?? t.toolName)
+        // 这里是 resolveMcpToolNames 之前的原始条目：只有 toolName，finalName 由 buildTools 生成
+        list.push(t.toolName)
         byServer.set(t.serverName, list)
       }
 
@@ -1435,7 +1438,7 @@ export class AgentCore {
   private async buildTools(
     client: any,
     modelId: string,
-    providerType: string,
+    providerType: 'anthropic' | 'openai',
     mcpTools: McpToolEntry[],
     channel: OutputChannel,
     pendingToolCalls: Map<string, { name: string; input: any }>,
@@ -1619,7 +1622,7 @@ export class AgentCore {
   private async runAgentLoop(
     client: any,
     modelId: string,
-    providerType: string,
+    providerType: 'anthropic' | 'openai',
     messages: Array<{ role: string; content: unknown }>,
     systemPrompt: string,
     allToolDefs: any[],

@@ -2,16 +2,22 @@
   "name": "nerve",
   "version": "0.1.0",
   "description": "Nerve — LLM agent desktop",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "typecheck": "tsc -b",
     "preview": "electron-vite preview",
     "package": "electron-vite build && electron-builder",
     "rebuild": "electron-rebuild -f -w sqlite-vec better-sqlite3",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "restore:native": "node scripts/restore-better-sqlite3.cjs",
+    "test": "node scripts/run-vitest.cjs run",
+    "test:watch": "node scripts/run-vitest.cjs",
+    "test:coverage": "node scripts/run-vitest.cjs run --coverage"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.96.0",
@@ -38,7 +44,6 @@
     "sharp": "^0.34.5",
     "simple-git": "^3.36.0",
     "sqlite-vec": "0.1.7-alpha.2",
-    "three": "^0.167.1",
     "ws": "^8.21.0",
     "yaml": "^2.8.3",
     "zod": "^3.23.0",

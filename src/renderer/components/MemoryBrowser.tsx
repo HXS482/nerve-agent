@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useBrainStore } from '../stores/brainStore'
 import { useChatStore } from '../stores/chatStore'
-import type { MemoryAtom, SceneBlock, ConvEntry } from '../../shared/types'
+import type { MemoryAtom, SceneBlock, PersonaCard, ConvEntry } from '../../shared/types'
 
 const LAYER_CONFIG = {
   L0: { label: 'Conversations', icon: '💬', color: '#3b82f6', desc: 'Raw conversation history' },
@@ -13,6 +13,13 @@ const LAYER_CONFIG = {
 interface MemoryBrowserProps {
   open: boolean
   onClose: () => void
+}
+
+function itemKey(item: MemoryAtom | SceneBlock | PersonaCard | ConvEntry | null): string | null {
+  if (!item) return null
+  if ('id' in item) return item.id
+  if ('filename' in item) return item.filename
+  return null
 }
 
 export function MemoryBrowser({ open, onClose }: MemoryBrowserProps) {
@@ -143,11 +150,11 @@ export function MemoryBrowser({ open, onClose }: MemoryBrowserProps) {
                     onClick={() => selectItem(item, 'L1')}
                     className="flex flex-col gap-1 px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer"
                     style={{
-                      background: selectedItem?.id === item.id ? (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)') : 'transparent',
+                      background: itemKey(selectedItem) === item.id ? (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)') : 'transparent',
                       border: 'none',
                     }}
-                    onMouseEnter={e => { if (selectedItem?.id !== item.id) e.currentTarget.style.background = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}
-                    onMouseLeave={e => { if (selectedItem?.id !== item.id) e.currentTarget.style.background = 'transparent' }}
+                    onMouseEnter={e => { if (itemKey(selectedItem) !== item.id) e.currentTarget.style.background = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}
+                    onMouseLeave={e => { if (itemKey(selectedItem) !== item.id) e.currentTarget.style.background = 'transparent' }}
                   >
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] px-1.5 py-0.5 rounded" style={{ background: LAYER_CONFIG.L1.color + '20', color: LAYER_CONFIG.L1.color }}>{item.type}</span>
@@ -172,11 +179,11 @@ export function MemoryBrowser({ open, onClose }: MemoryBrowserProps) {
                     onClick={() => selectItem(item, 'L0')}
                     className="flex flex-col gap-1 px-3 py-2 rounded-lg text-left transition-colors cursor-pointer"
                     style={{
-                      background: selectedItem?.id === item.id ? (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)') : 'transparent',
+                      background: itemKey(selectedItem) === item.id ? (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)') : 'transparent',
                       border: 'none',
                     }}
-                    onMouseEnter={e => { if (selectedItem?.id !== item.id) e.currentTarget.style.background = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}
-                    onMouseLeave={e => { if (selectedItem?.id !== item.id) e.currentTarget.style.background = 'transparent' }}
+                    onMouseEnter={e => { if (itemKey(selectedItem) !== item.id) e.currentTarget.style.background = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}
+                    onMouseLeave={e => { if (itemKey(selectedItem) !== item.id) e.currentTarget.style.background = 'transparent' }}
                   >
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] px-1.5 py-0.5 rounded" style={{

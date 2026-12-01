@@ -191,6 +191,8 @@ export class NerveLLMRunner implements LLMRunner {
 
         // Execute tool calls
         for (const tc of assistantMsg.tool_calls) {
+          // Custom (non-function) tool calls have no arguments/name to execute
+          if (tc.type !== 'function') continue
           let args: Record<string, string> = {}
           try {
             args = JSON.parse(tc.function.arguments)

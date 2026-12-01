@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useMemo, useCallback, Fragment } from 'react'
-import { ChatMessage } from '../../shared/types'
+import { ChatMessage, type ToolApprovalRequest } from '../../shared/types'
 import { MessageBubble } from './MessageBubble'
 import { MessageScroller } from './agents/message-scroller'
 import { useChatStore } from '../stores/chatStore'

@@ -403,6 +403,45 @@ export class TelegramClient extends EventEmitter {
 // ─── 工具函数 ─────────────────────────────────────────
 
 /**
+ * 解码 HTTP/1.1 chunked transfer-encoding 的 body。
+ * 全程按 latin1/binary 处理，保证任意字节往返不变。
+ */
+function decodeChunked(body: string | Buffer): string {
+  const input = Buffer.isBuffer(body) ? body : Buffer.from(body, 'binary')
+  const chunks: Buffer[] = []
+  let offset = 0
+
+  while (offset < input.length) {
+    const lineEnd = input.indexOf('\r\n', offset)
+    if (lineEnd === -1) {
+      throw new Error('Invalid chunked encoding: missing chunk size line')
+    }
+
+    const sizeText = input.subarray(offset, lineEnd).toString('ascii').split(';', 1)[0].trim()
+    const size = parseInt(sizeText, 16)
+    if (Number.isNaN(size) || size < 0) {
+      throw new Error('Invalid chunked encoding: invalid chunk size')
+    }
+    offset = lineEnd + 2
+
+    if (size === 0) break
+    if (offset + size > input.length) {
+      throw new Error('Invalid chunked encoding: truncated chunk')
+    }
+
+    chunks.push(input.subarray(offset, offset + size))
+    offset += size
+
+    if (input.subarray(offset, offset + 2).toString('binary') !== '\r\n') {
+      throw new Error('Invalid chunked encoding: missing chunk terminator')
+    }
+    offset += 2
+  }
+
+  return Buffer.concat(chunks).toString('binary')
+}
+
+/**
  * 从 TLS socket 读取完整 HTTP 响应，返回 body 字符串
  */
 function readTlsResponse(socket: tls.TLSSocket): Promise<string> {
@@ -468,7 +507,7 @@ function readTlsResponseRaw(socket: tls.TLSSocket): Promise<Buffer> {
       let bodyPart = raw.slice(headerEnd + 4)
 
       if (/transfer-encoding:\s*chunked/i.test(headerPart)) {
-        bodyPart = Buffer.from(decodeChunked(bodyPart.toString('binary')), 'binary')
+        bodyPart = Buffer.from(decodeChunked(bodyPart), 'binary')
       }
 
       const encoding = (headerPart.match(/content-encoding:\s*(\S+)/i) || [])[1]?.toLowerCase()

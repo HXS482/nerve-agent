@@ -18,6 +18,9 @@ vi.mock('electron', () => ({
     handle: (channel: string, fn: (...args: any[]) => any) => {
       handlers.set(channel, fn)
     },
+    removeHandler: (channel: string) => {
+      handlers.delete(channel)
+    },
   },
   dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
   BrowserWindow: class {},
@@ -36,9 +39,18 @@ const claude = {
   setCwd: vi.fn(async () => {}),
   cancel: vi.fn(),
   sendMessage: vi.fn(async () => {}),
+  getAgentCore: vi.fn(() => ({
+    onSessionUpdated: vi.fn(() => () => {}),
+    onBotActivity: vi.fn(() => () => {}),
+    onRoutineChanged: vi.fn(() => () => {}),
+  })),
 }
 
-const fakeWindow = { isDestroyed: () => false, webContents: { send: vi.fn() } }
+const fakeWindow = {
+  isDestroyed: () => false,
+  webContents: { send: vi.fn() },
+  on: vi.fn(),
+}
 
 const call = (channel: string, ...args: any[]) => handlers.get(channel)!({}, ...args)
 
@@ -46,8 +58,8 @@ beforeAll(() => {
   setupIPC(
     fakeWindow as any,
     claude as any,
-    {} as any,
-    {} as any,
+    { on: vi.fn() } as any,
+    { on: vi.fn() } as any,
   )
 })
 

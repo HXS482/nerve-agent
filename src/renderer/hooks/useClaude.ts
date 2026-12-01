@@ -4,7 +4,8 @@ import { useStageStore } from '../stores/stageStore'
 import { useSubagentTracker } from '../stores/subagentTracker'
 import { useTodoStore } from '../stores/todoStore'
 import { resolveConfigSessionId } from '../utils/sessionConfigId'
-import { ContentBlock, ClaudeConfig, ChatMessage, FileAttachment, ToolApprovalRequest, ToolApprovalResponse, TodoItem } from '../../shared/types'
+import { ContentBlock, ClaudeConfig, ChatMessage, FileAttachment, TodoItem } from '../../shared/types'
+import type { SubagentTask } from '../stores/subagentTracker'
 
 const SUBAGENT_TOOLS = new Set(['spawn_subagent', 'parallel_subagents', 'chain_subagents'])
 type Workspace = 'chat' | 'stage'
@@ -12,71 +13,6 @@ type Workspace = 'chat' | 'stage'
 // 主进程心跳每 5s 一次；连续 STALL_MS 收不到才算卡死（12 次心跳的余量，跑得久不会被误杀）
 const HEARTBEAT_CHECK_MS = 5000
 const STALL_MS = 60000
-
-declare global {
-  interface Window {
-    claude: {
-      sendMessage: (prompt: string, sessionId?: string, files?: FileAttachment[], runId?: string, cwd?: string) => Promise<void>
-      cancel: (sessionId?: string) => Promise<void>
-      getConfig: () => Promise<ClaudeConfig>
-      setModel: (model: string, sessionId?: string) => Promise<void>
-      setEffort: (effort: string, sessionId?: string) => Promise<void>
-      setProvider: (providerId: string, sessionId?: string) => Promise<void>
-      setCwd: (cwd: string) => Promise<void>
-      setPermissionMode: (mode: string, sessionId?: string) => Promise<void>
-      // Tickets（右侧栏 Tasks 视图）
-      listTickets: (opts?: { includeEnded?: boolean }) => Promise<unknown[]>
-      getTicket: (id: string) => Promise<unknown>
-      stopTicket: (id: string) => Promise<{ success: boolean; error?: string }>
-      onTicketChanged: (cb: (ticket: unknown) => void) => () => void
-      respondToolApproval: (response: ToolApprovalResponse) => Promise<void>
-      onToolApprovalRequest: (callback: (data: ToolApprovalRequest) => void) => () => void
-      respondAskUser: (response: import('../../shared/types').AskUserResponse) => Promise<void>
-      onAskUserRequest: (callback: (data: import('../../shared/types').AskUserRequest) => void) => () => void
-      getHostname: () => Promise<string>
-      listDir: (dirPath: string) => Promise<import('../../shared/types').DirListResult>
-      listRoots: () => Promise<string[]>
-      getRecentProjects: () => Promise<string[]>
-      gitCurrentBranches: (cwds: string[]) => Promise<Record<string, string>>
-      pickAndReadFiles: () => Promise<FileAttachment[]>
-      getModels: () => Promise<{ alias: string; name: string }[]>
-      listSessions: () => Promise<any[]>
-      getSessionMessages: (sessionId: string) => Promise<any[]>
-      deleteSessionRemote: (sessionId: string) => Promise<void>
-      windowMinimize: () => void
-      windowMaximize: () => void
-      windowClose: () => void
-      onMessage: (callback: (data: any) => void) => () => void
-      onError: (callback: (data: { message: string; runId?: string }) => void) => () => void
-      onDone: (callback: (data: { sessionId: string; cost: number; maxContextTokens: number; reason: import('../../shared/types').DoneReason; runId?: string }) => void) => () => void
-      onHeartbeat: (callback: () => void) => () => void
-      /** 某个会话的内容被别的 Bot 写入了（交接答复落地） */
-      onSessionUpdated: (callback: (sessionId: string) => void) => () => void
-      /** 某个 Bot 正在/不再跑交接的一跳 */
-      onBotActivity: (callback: (activity: import('../../shared/types').BotActivity) => void) => () => void
-      getNerveSettings: () => Promise<any>
-      saveNerveSettings: (settings: any) => Promise<{ ok: boolean; error?: string; models?: { alias: string; name: string }[] }>
-      testConnection: (baseURL: string, authToken: string) => Promise<{ ok: boolean; error?: string }>
-      fetchModels: (baseURL: string, authToken: string) => Promise<{ ok: boolean; models?: string[]; error?: string }>
-      getMcpServers: () => Promise<Record<string, any>>
-      saveMcpServers: (servers: Record<string, any>) => Promise<void>
-      getMcpStatus: () => Promise<Record<string, { status: 'connected' | 'connecting' | 'failed'; toolCount: number; error?: string }>>
-      authorizeMcpServer: (name: string) => Promise<{ ok: boolean; error?: string; authUrl?: string }>
-      getMcpOAuthStatus: () => Promise<Record<string, boolean>>
-      getSkills: () => Promise<any[]>
-      toggleSkill: (id: string, enabled: boolean) => Promise<void>
-      transcribeAudio: (audioData: Uint8Array, mimeType: string) => Promise<{ ok: boolean; text?: string; error?: string }>
-      branchSession: (sessionId: string, fromEntryId: string, branchName?: string) => Promise<string>
-      switchBranch: (sessionId: string, branchName: string) => Promise<void>
-      listBranches: (sessionId: string) => Promise<Array<{ name: string; head: string; active: boolean }>>
-      getProviders: () => Promise<Array<{ id: string; type: string; baseURL: string }>>
-      getSessionUsage: (sessionId: string) => Promise<{ inputTokens: number; outputTokens: number; totalTokens: number; maxContextTokens: number }>
-      saveStageBg: (buffer: ArrayBuffer, ext: string) => Promise<string>
-      onFlowItem: (callback: (data: { type: string; content: string; meta?: Record<string, any> }) => void) => () => void
-      pushFlowItem: (type: string, content: string, meta?: Record<string, any>) => void
-    }
-  }
-}
 
 export function useClaude() {
   const {
@@ -380,10 +316,10 @@ export function useClaude() {
         // --- Subagent tracking ---
         const tracker = useSubagentTracker.getState()
         for (const b of blocks) {
-          if (b.type === 'tool_use' && b.name && SUBAGENT_TOOLS.has(b.name)) {
+          if (b.type === 'tool_use' && b.id && b.name && SUBAGENT_TOOLS.has(b.name)) {
             const input = b.input || {}
             const type = b.name === 'spawn_subagent' ? 'spawn' : b.name === 'parallel_subagents' ? 'parallel' : 'chain'
-            const tasks = type === 'parallel'
+            const tasks: SubagentTask[] = type === 'parallel'
               ? ((input as any).tasks || []).map((t: any, i: number) => ({
                   id: `${b.id}-t${i}`,
                   toolCallId: `${b.id}-t${i}`,
@@ -402,7 +338,7 @@ export function useClaude() {
               : [{
                   id: b.id,
                   toolCallId: b.id,
-                  task: (input as any).task || type,
+                  task: String((input as any).task ?? type),
                   status: 'running' as const,
                   startedAt: Date.now(),
                 }]

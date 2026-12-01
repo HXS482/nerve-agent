@@ -161,6 +161,12 @@ export type ImportLlamaFn = () => Promise<{
   LlamaLogLevel: { error: number };
 }>;
 
+// node-llama-cpp is an optional native dependency: only the "local" embedding
+// provider needs it, and the desktop build never enables that provider. The
+// dependency is not installed, so the resolution error is suppressed below.
+// If it is ever added to package.json this suppression becomes unused and
+// must be removed.
+// @ts-expect-error optional peer dependency, installed only for the offline provider
 const defaultImportLlama: ImportLlamaFn = () => import("node-llama-cpp") as unknown as ReturnType<ImportLlamaFn>;
 
 export class LocalEmbeddingService implements EmbeddingService {

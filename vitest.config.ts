@@ -10,7 +10,7 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{js,ts}'],
 
     // 排除目录
-    exclude: ['node_modules', 'dist', 'out'],
+    exclude: ['node_modules', 'dist', 'out', '.cache'],
 
     // 全局设置
     globals: true,
@@ -41,7 +41,8 @@ export default defineConfig({
 
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src'),
+      '@': resolve(__dirname, 'src/renderer'),
+      '@shared': resolve(__dirname, 'src/shared'),
     },
   },
 })

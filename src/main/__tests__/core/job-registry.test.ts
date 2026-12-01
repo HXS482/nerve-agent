@@ -8,7 +8,9 @@ import { getBuiltinTools } from '../../tools'
  */
 const BASH = 'C:/Program Files/Git/bin/bash.exe'
 
-function run(reg: JobRegistry, cmd: string, inlineWaitMs = 5000) {
+// 全量并行跑时 spawn 本身可能要好几秒；这里验证的是语义（done vs background），
+// 不是延迟，所以默认等待留足。需要走后台路径的用例都显式传小值。
+function run(reg: JobRegistry, cmd: string, inlineWaitMs = 20_000) {
   return reg.waitOrAdopt(cmd, {
     shell: BASH,
     args: ['-c', cmd],
@@ -23,7 +25,7 @@ function run(reg: JobRegistry, cmd: string, inlineWaitMs = 5000) {
  * 不用固定 sleep：全量跑时 CPU 更忙，固定 500ms 会偶发不够。
  * 轮询能把"够不够"变成"等到了没有"，慢机器上只是等久一点，不会假失败。
  */
-async function waitForFinish(reg: JobRegistry, jobId: string, ms = 5000): Promise<void> {
+async function waitForFinish(reg: JobRegistry, jobId: string, ms = 30_000): Promise<void> {
   const deadline = Date.now() + ms
   while (reg.runningIds().includes(jobId) && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 25))
@@ -35,7 +37,9 @@ describe('JobRegistry', () => {
   afterEach(() => reg.killAll())
 
   it('5 秒内完成时走同步路径，直接拿到输出', async () => {
-    const r = await run(reg, 'echo hello')
+    // 全量跑时 59 个文件并行、CPU 打满，进程 spawn 本身就可能超过 5s。
+    // 这里要验证的是「同步路径会返回 done」，不是 spawn 有多快，所以放宽等待。
+    const r = await run(reg, 'echo hello', 20_000)
     expect(r.kind).toBe('done')
     if (r.kind !== 'done') throw new Error('unreachable')
     expect(r.result.stdout).toContain('hello')
@@ -122,7 +126,8 @@ describe('JobRegistry', () => {
     const small = new JobRegistry(3)
     for (let i = 0; i < 6; i++) {
       const r = await small.waitOrAdopt(`echo ${i}`, {
-        shell: BASH, args: ['-c', `echo ${i}`], cwd: process.cwd(), inlineWaitMs: 5000,
+        // 全量并行跑时 spawn 本身可能就要几秒，同步路径的等待必须留足。
+        shell: BASH, args: ['-c', `echo ${i}`], cwd: process.cwd(), inlineWaitMs: 30_000,
       })
       if (r.kind !== 'done') throw new Error('should be sync')
       // 手动把它塞进 finished 队列：走后台路径才能进，这里直接验证上限逻辑
@@ -134,13 +139,13 @@ describe('JobRegistry', () => {
       })
     }
     // 等到所有后台作业都结束
-    const deadline = Date.now() + 5000
+    const deadline = Date.now() + 30_000
     while (small.runningIds().length > 0 && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 25))
     }
     expect(small.pendingCount).toBeLessThanOrEqual(3)
     small.killAll()
-  })
+  }, 60_000)
 
   it('kill() 能杀掉运行中的作业', async () => {
     const r = await run(reg, 'sleep 10', 100)
@@ -149,8 +154,8 @@ describe('JobRegistry', () => {
     expect(reg.runningIds()).toContain(r.jobId)
     expect(reg.kill(r.jobId)).toBe(true)
 
-    // Windows 上 child.kill() 对 bash 不保证立即生效，给足时间
-    const deadline = Date.now() + 3000
+    // Windows 上 child.kill() 靠 taskkill 杀进程树，全量并行跑时要好几秒
+    const deadline = Date.now() + 15_000
     while (reg.runningIds().includes(r.jobId) && Date.now() < deadline) {
       await new Promise((res) => setTimeout(res, 50))
     }
@@ -160,7 +165,7 @@ describe('JobRegistry', () => {
     expect(result).toBeDefined()
     // 被信号杀掉：signal 有值，或退出码非 0
     expect(result!.signal || result!.exitCode !== 0).toBeTruthy()
-  })
+  }, 60_000)
 })
 
 describe('waitFor / drainFinished（后台结果自动投递的基础）', () => {
@@ -194,20 +199,25 @@ describe('waitFor / drainFinished（后台结果自动投递的基础）', () =>
   })
 
   it('drainFinished 一次交出全部已完成作业，且只交一次', async () => {
-    const a = await run(reg, 'sleep 0.2 && echo A', 30)
-    const b = await run(reg, 'sleep 0.2 && echo B', 30)
+    // 用独立注册表：共享的 reg 会留下迟到的完成结果（killAll 只清 running 集合），
+    // 断言数量时不能被历史结果污染。
+    const local = new JobRegistry()
+
+    const a = await run(local, 'sleep 0.2 && echo A', 30)
+    const b = await run(local, 'sleep 0.2 && echo B', 30)
     if (a.kind !== 'background' || b.kind !== 'background') throw new Error('unreachable')
 
-    await waitForFinish(reg, a.jobId)
-    await waitForFinish(reg, b.jobId)
+    await waitForFinish(local, a.jobId)
+    await waitForFinish(local, b.jobId)
 
-    const first = reg.drainFinished()
+    const first = local.drainFinished()
     expect(first.length).toBe(2)
     expect(first.map((j) => j.stdout.trim()).sort()).toEqual(['A', 'B'])
 
     // 取走即删：模型不需要第二轮又看到同一段输出
-    expect(reg.drainFinished()).toEqual([])
-  })
+    expect(local.drainFinished()).toEqual([])
+    local.killAll()
+  }, 60_000)
 })
 
 describe('Bash schema：visit_jobs 必须能单独调用', () => {

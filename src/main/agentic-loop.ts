@@ -494,8 +494,10 @@ async function callStreaming(
   let currentJsonInput = ''
 
   try {
+    // apiParams 是宽类型（含非流式/流式共用字段），直接传会让 SDK 重载解析退化到
+    // 「Message」而丢掉 AsyncIterable；此处的 stream: true 已保证是流式请求。
     const stream = await anthropic.messages.create(
-      { ...apiParams, stream: true },
+      { ...apiParams, stream: true } as Anthropic.MessageCreateParamsStreaming,
       { signal: callAbort.signal },
     )
 

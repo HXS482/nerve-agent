@@ -74,13 +74,13 @@ export function isElectronChannel(channel: OutputChannel): channel is ElectronOu
  * 空输出通道 — 用于测试或无输出场景
  */
 export class NullOutputChannel implements OutputChannel {
-  sendStreamDelta(): void {}
-  sendThinkingDelta(): void {}
-  sendToolCall(): void {}
-  sendToolResult(): void {}
-  sendDone(): void {}
-  sendError(): void {}
-  sendImage(): void {}
+  sendStreamDelta(_text: string): void {}
+  sendThinkingDelta(_thinking: string): void {}
+  sendToolCall(_id: string, _name: string, _input: unknown): void {}
+  sendToolResult(_id: string, _content: string, _isError?: boolean): void {}
+  sendDone(_sessionId: string, _cost: number, _maxContextTokens: number, _reason?: DoneReason, _runId?: string): void {}
+  sendError(_message: string, _runId?: string): void {}
+  sendImage(_pathOrBuffer: string | Buffer, _caption?: string): void {}
   isReady(): boolean { return true }
 }
 

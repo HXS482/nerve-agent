@@ -1,6 +1,6 @@
-import { useChatStore } from '../stores/chatStore'
+import { useChatStore, type FlowItem } from '../stores/chatStore'
 import { motion, AnimatePresence } from 'motion/react'
-import { useCallback, useRef, useEffect, useState } from 'react'
+import { useCallback, useRef, useEffect, useState, type JSX } from 'react'
 import { useImageSrc } from '../hooks/useImageSrc'
 import { GitView } from './GitView'
 import { GatewayView } from './GatewayView'
@@ -30,12 +30,6 @@ function useLazyRender(ref: React.RefObject<HTMLDivElement | null>) {
     return () => obs.disconnect()
   }, [ref])
   return visible
-}
-
-declare global {
-  interface Window {
-    claude: Record<string, unknown>
-  }
 }
 
 type RightSidebarView = 'flow' | 'folder' | 'git' | 'gateway' | 'routines'

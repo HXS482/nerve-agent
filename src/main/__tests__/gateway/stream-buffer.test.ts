@@ -2,19 +2,23 @@
  * StreamBuffer 测试
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { StreamBufferManager } from '../../gateway/stream-buffer'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
+import {
+  StreamBufferManager,
+  type SendTextFn,
+  type EditMessageFn,
+} from '../../gateway/stream-buffer'
 
 describe('StreamBufferManager', () => {
   let manager: StreamBufferManager
-  let sendTextMock: ReturnType<typeof vi.fn>
-  let editMessageMock: ReturnType<typeof vi.fn>
+  let sendTextMock: Mock<SendTextFn>
+  let editMessageMock: Mock<EditMessageFn>
 
   beforeEach(() => {
     vi.useFakeTimers()
 
-    sendTextMock = vi.fn().mockResolvedValue('msg-1')
-    editMessageMock = vi.fn().mockResolvedValue(undefined)
+    sendTextMock = vi.fn<SendTextFn>().mockResolvedValue('msg-1')
+    editMessageMock = vi.fn<EditMessageFn>().mockResolvedValue(undefined)
 
     manager = new StreamBufferManager(
       { updateInterval: 1000 },

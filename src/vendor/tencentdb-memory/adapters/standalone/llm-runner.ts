@@ -18,7 +18,12 @@
 
 import fsPromises from "node:fs/promises";
 import path from "node:path";
+// Vercel AI SDK is only used by this standalone runner, which Nerve never wires
+// (TDAI runs against the host adapter). The packages are intentionally not
+// installed; remove these suppressions if the sidecar mode is ever ported.
+// @ts-expect-error optional peer dependency, not installed in Nerve
 import { generateText, tool, stepCountIs, jsonSchema } from "ai";
+// @ts-expect-error optional peer dependency, not installed in Nerve
 import { createOpenAI } from "@ai-sdk/openai";
 import { report } from "../../core/report/reporter.js";
 import type {
@@ -222,9 +227,11 @@ export class StandaloneLLMRunner implements LLMRunner {
 
       // Log tool usage if any
       if (result.steps.length > 1) {
-        const toolCalls = result.steps.flatMap((s) => s.toolCalls ?? []);
+        const toolCalls = result.steps.flatMap(
+          (s: { toolCalls?: Array<{ toolName: string }> }) => s.toolCalls ?? [],
+        );
         this.logger?.debug?.(
-          `${TAG} Tool calls: ${toolCalls.map((tc) => tc.toolName).join(", ")}`,
+          `${TAG} Tool calls: ${toolCalls.map((tc: { toolName: string }) => tc.toolName).join(", ")}`,
         );
       }
 

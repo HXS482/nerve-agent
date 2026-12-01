@@ -4,7 +4,9 @@
  * Uses Vercel AI SDK (`ai` + `@ai-sdk/openai`) with "compatible" mode
  * to support any OpenAI-compatible backend.
  */
+// @ts-expect-error optional peer dependency, not installed in Nerve
 import { generateText } from "ai";
+// @ts-expect-error optional peer dependency, not installed in Nerve
 import { createOpenAI } from "@ai-sdk/openai";
 import type { PluginLogger } from "../types.js";
 

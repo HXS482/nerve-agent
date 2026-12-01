@@ -13,7 +13,7 @@ import { randomUUID } from 'crypto'
 import { EventEmitter } from 'events'
 import { join } from 'path'
 import { GatewayWSServer } from './ws-server'
-import { SessionRouter } from './session-router'
+import { SessionRouter, type SessionMapping } from './session-router'
 import { TicketRouter } from './ticket-router'
 import { SlotScheduler } from './slot-scheduler'
 import { deriveThreadKey } from './thread-key'
@@ -22,12 +22,12 @@ import { AdapterChannel } from './adapter-channel'
 import { AgentCore } from '../core/agent-core'
 import { TicketStore } from '../store/ticket-store'
 import { EffectRunner } from '../store/effect-runner'
-import { BaseAdapter } from './adapters/base-adapter'
+import { BaseAdapter, type IncomingMessage } from './adapters/base-adapter'
 import { TelegramAdapter } from './adapters/telegram'
 import { DiscordAdapter } from './adapters/discord'
 import { createResponse, createEvent } from './protocol'
 import type { WSClient } from './ws-server'
-import type { GatewayRequest, IncomingMessage } from './protocol'
+import type { AgentRequest, GatewayRequest } from './protocol'
 import type { GatewayChannel, GatewayProxy } from '../../shared/types'
 
 export interface GatewayConfig {
@@ -223,7 +223,8 @@ export class NerveGateway extends EventEmitter {
     // 根据配置创建新适配器
     for (const ch of channels) {
       if (!ch.enabled) continue
-      if (!ch.config.token && ch.platform !== 'wechat-work') continue
+      // 已支持的平台都要求 token 才能建连
+      if (!ch.config.token) continue
 
       try {
         let adapter: BaseAdapter | null = null
@@ -394,7 +395,7 @@ export class NerveGateway extends EventEmitter {
     return Array.from(this.adapters.values())
   }
 
-  getSessionMappings() {
+  getSessionMappings(): SessionMapping[] {
     return this.sessionRouter?.getAllMappings() ?? []
   }
 
@@ -518,7 +519,7 @@ export class NerveGateway extends EventEmitter {
     try {
       switch (method) {
         case 'agent':
-          await this.handleAgent(client, request as any)
+          await this.handleAgent(client, request)
           break
 
         case 'sessions.list':
@@ -555,7 +556,7 @@ export class NerveGateway extends EventEmitter {
     }
   }
 
-  private async handleAgent(client: WSClient, request: { id: string; params: { sessionId?: string; message: string; files?: any[]; idempotencyKey?: string } }) {
+  private async handleAgent(client: WSClient, request: AgentRequest) {
     const { id, params } = request
 
     // 校验请求体

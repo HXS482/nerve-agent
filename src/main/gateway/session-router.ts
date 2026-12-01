@@ -17,7 +17,7 @@ import type { EffectRunner } from '../store/effect-runner'
 /** effect 表里会话消息的 kind。改动它等于丢掉重启前的未执行消息。 */
 const MESSAGE_KIND = 'gateway.message'
 
-interface SessionMapping {
+export interface SessionMapping {
   sessionId: string
   platform: string
   userId: string

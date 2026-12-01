@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'fs'
 import { homedir } from 'os'
 import { pathToFileURL } from 'url'
 import { EventEmitter } from 'events'
-import chokidar from 'chokidar'
+import chokidar, { type FSWatcher } from 'chokidar'
 import { Mutex } from 'async-mutex'
 import { pluginManifestSchema, VALID_PERMISSIONS } from './plugin-types'
 import type { PluginManifest, LoadedPlugin, PluginToolDef } from './plugin-types'
@@ -18,7 +18,7 @@ export class PluginBus extends EventEmitter {
   private snapshotVersion = 0
   private activeSnapshot: PluginToolSnapshot | null = null
   private pendingSnapshot: PluginToolSnapshot | null = null
-  private watcher: chokidar.FSWatcher | null = null
+  private watcher: FSWatcher | null = null
   private debounceTimers = new Map<string, NodeJS.Timeout>()
   private reloadMutex = new Mutex()
 

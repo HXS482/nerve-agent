@@ -106,7 +106,6 @@ function createWindow(): BrowserWindow {
     titleBarStyle: 'hidden',
     titleBarOverlay: false,
     backgroundColor: '#00000000',
-    shadow: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,

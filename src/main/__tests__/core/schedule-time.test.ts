@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { parseSchedule, nextRunAt, MIN_INTERVAL_MINUTES } from '../../core/schedule-time'
+import {
+  parseSchedule,
+  nextRunAt,
+  MIN_INTERVAL_MINUTES,
+  type ScheduleSpec,
+} from '../../core/schedule-time'
 
 describe('parseSchedule', () => {
   it('解析 interval', () => {
@@ -61,21 +66,21 @@ describe('nextRunAt', () => {
     expect(nextRunAt(spec, base + 120 * 60_000)).toBe(base + 135 * 60_000)
   })
   it('daily：当天时间未过用今天，已过用明天', () => {
-    const spec = { kind: 'daily', hour: 9, minute: 30 }
+    const spec = { kind: 'daily', hour: 9, minute: 30 } satisfies ScheduleSpec
     // base 10:00 > 09:30 → 明天 09:30
     expect(nextRunAt(spec, base)).toBe(new Date(2026, 10, 13, 9, 30).getTime())
-    const spec2 = { kind: 'daily', hour: 10, minute: 30 }
+    const spec2 = { kind: 'daily', hour: 10, minute: 30 } satisfies ScheduleSpec
     expect(nextRunAt(spec2, base)).toBe(new Date(2026, 10, 12, 10, 30).getTime())
   })
   it('weekly：跳到下一个命中的日子', () => {
     // 2026-11-12 是周四(4)。weekly:1-5:11:00 → 今天周四还没到 11:00，用今天
-    const spec = { kind: 'weekly', days: [1, 2, 3, 4, 5], hour: 11, minute: 0 }
+    const spec = { kind: 'weekly', days: [1, 2, 3, 4, 5], hour: 11, minute: 0 } satisfies ScheduleSpec
     expect(nextRunAt(spec, base)).toBe(new Date(2026, 10, 12, 11, 0).getTime())
     // weekly:5-5:09:00（周五 9 点）→ 今天 10 点已过 9 点，明天周五 9 点
-    const spec2 = { kind: 'weekly', days: [5], hour: 9, minute: 0 }
+    const spec2 = { kind: 'weekly', days: [5], hour: 9, minute: 0 } satisfies ScheduleSpec
     expect(nextRunAt(spec2, base)).toBe(new Date(2026, 10, 13, 9, 0).getTime())
     // weekly:1-1:09:00（周一）→ 下周一 2026-11-16
-    const spec3 = { kind: 'weekly', days: [1], hour: 9, minute: 0 }
+    const spec3 = { kind: 'weekly', days: [1], hour: 9, minute: 0 } satisfies ScheduleSpec
     expect(nextRunAt(spec3, base)).toBe(new Date(2026, 10, 16, 9, 0).getTime())
   })
 })
