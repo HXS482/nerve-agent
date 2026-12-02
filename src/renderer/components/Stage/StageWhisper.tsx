@@ -3,6 +3,13 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useChatStore } from '../../stores/chatStore'
 import { useRoutineStore } from '../../stores/routineStore'
 import { latestUnseen, useHandoffStore } from '../../stores/handoffStore'
+import { Glass } from 'glisse'
+
+/**
+ * 玻璃本体直接当动画元素用：不套 motion.button > div 的中间层，
+ * 材质、描边、受光全部由 Glass 自己负责，motion 只驱动进出场。
+ */
+const MotionGlass = motion.create(Glass)
 
 /**
  * 交接完成时的那一句短提示。
@@ -59,9 +66,11 @@ export function StageWhisper({ onOpen }: Props) {
   return (
     <AnimatePresence>
       {record && (
-        <motion.button
+        <MotionGlass
           key={record.id}
-          type="button"
+          role="button"
+          tabIndex={0}
+          variant="clear"
           className="stage-whisper"
           data-outcome={record.outcome}
           // 有审批条时再抬一层，避免两条横向玻璃条叠在一起
@@ -71,6 +80,13 @@ export function StageWhisper({ onOpen }: Props) {
           exit={{ opacity: 0, y: 10, scale: 0.98 }}
           transition={{ type: 'spring', stiffness: 420, damping: 30 }}
           onClick={() => {
+            markSeen(record.id)
+            if (sameThread) return
+            onOpen({ botId: record.toBotId, sessionId: record.landedSessionId })
+          }}
+          onKeyDown={(e: React.KeyboardEvent) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            e.preventDefault()
             markSeen(record.id)
             if (sameThread) return
             onOpen({ botId: record.toBotId, sessionId: record.landedSessionId })
@@ -93,7 +109,7 @@ export function StageWhisper({ onOpen }: Props) {
           <span className="stage-whisper-action">
             {sameThread ? '知道了' : done ? '查看' : '详情'}
           </span>
-        </motion.button>
+        </MotionGlass>
       )}
     </AnimatePresence>
   )

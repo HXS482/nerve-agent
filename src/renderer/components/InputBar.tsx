@@ -6,6 +6,7 @@ import { useStageStore } from '../stores/stageStore'
 import { useGitStore } from '../stores/gitStore'
 import { ModelIsland } from './ModelIsland'
 import { ContextRing } from './ContextRing'
+import { Glass } from 'glisse'
 import type { ClaudeConfig, FileAttachment } from '../../shared/types'
 
 interface Props {
@@ -465,19 +466,31 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
               左半圆圆心上 —— 圆心在 x=18 处，按钮半径 14，所以按钮左边距必须是 18-14=4。
               扣掉 1px 描边，水平 padding 就是 3px（原来 6px + 描边 = 7px，比上下多 3px，
               圆弧最窄处只剩 1px、最宽处 7px，肉眼就是「间距不均」）。 */}
-          <div
+          <Glass
             data-expanded={expanded}
-            className="glass-dock inputbar-dock transition-all duration-300 group w-full"
+            variant="clear"
+            className="inputbar-dock transition-all duration-300 group w-full"
             style={{
               minHeight: 36,
               // 竖直 3 = (36-28)/2 - 1px 描边；水平 3 同理。四边「padding + 描边」都是 4，
               // 于是按钮的圆心和胶囊左半圆圆心的距离 = 18-14 = 4，圆弧等间距。
               // 圆角封顶 18 而不是 rounded-full：单行时 18 就是半高、观感和全圆一致；
-              // 长高后保持 18，才是「圆角矩形」而不是跑道形
+              // 长高后保持 18，才是「圆角矩形」而不是跑道形。
+              //
+              // variant="clear" 是关键：regular 那档底色是 62% 的深灰，压在壁纸上
+              // 就是一块实心板 —— 那正是「不像液态玻璃」的来源。clear 是苹果给
+              // 「浮在图片/视频之上」准备的玻璃，底色只有 12%，壁纸能直接透过来。
+              //
+              // 霜化从 clear 自带的 0.5px 提到 8px：0.5px 等于不糊，壁纸纹理太抢，
+              // 文字读不清楚；8px 保留「透」的同时把背景揉柔，接近苹果实际观感。
+              //
+              // 材质、描边、投影全部交给 Glass 自己，这里只管布局与几何。
+              // 录音时用组件自己的描边令牌 --lg-edge 染红（Glass 用的是
+              // inset box-shadow 画发丝边，没有 border 可改）
               padding: '3px',
               borderRadius: 18,
-              boxShadow: '0 6px 20px rgba(0,0,0,0.15)',
-              border: voice.isRecording ? '1px solid var(--error)' : undefined,
+              ['--lg-blur' as string]: '8px',
+              ['--lg-edge' as string]: voice.isRecording ? 'var(--error)' : undefined,
             }}
           >
             {/* 左侧按钮组。展开态下这一组整块落到第二行（见 globals.css 的
@@ -628,7 +641,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                 </button>
               )}
             </div>
-          </div>
+          </Glass>
 
         {/* 状态行：左半 Local checkout + 当前分支，右半 context 用量环。
             宽度扣掉 12px 两侧内边距，和胶囊的视觉边缘对齐 */}

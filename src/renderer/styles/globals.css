@@ -338,13 +338,42 @@ button, a, input, textarea, select {
   border-radius: var(--radius-sm);
 }
 
+/* ===== Liquid Glass（glisse）适配 =====
+ *
+ * glisse 把自己的样式表 prepend 到 <head> 最前面，所以本项目后面的规则一律赢它。
+ * 上面两条全局规则会直接把它弄坏，这里逐条扳回来：
+ *
+ *   1) `button, a, input…` 的 transition-property 会把玻璃按压的形变、缩放
+ *      过渡整段顶掉 —— 只留颜色，形状是硬切。
+ *   2) `:focus-visible` 的 border-radius: var(--radius-sm) 会把胶囊压成 4px 圆角，
+ *      一按 Tab 玻璃就变形。
+ *
+ * 注意：第 1 条只圈「表单控件类」的 glisse 元素。不要写成 [class^="lg-"] 通配 ——
+ * 未分层样式会压过 Tailwind 的 utilities 层，把胶囊自己的 transition-all
+ * （展开/收起的 300ms 高度动画）一起打掉。 */
+button[class^='lg-'], button[class*=' lg-'],
+a[class^='lg-'], a[class*=' lg-'],
+input[class^='lg-'], input[class*=' lg-'],
+textarea[class^='lg-'], textarea[class*=' lg-'],
+select[class^='lg-'], select[class*=' lg-'] {
+  transition-property: none;
+}
+[class^='lg-']:focus-visible,
+[class*=' lg-']:focus-visible {
+  border-radius: inherit;
+  outline-offset: 3px;
+}
+
 /* Suppress focus ring on input inside dynamic-island */
 .dynamic-island input:focus {
   outline: none;
   box-shadow: none;
 }
 
-/* 底部 Ask anything 输入容器：聚焦不改矩形外观 */
+/* 底部 Ask anything 输入容器：聚焦不改矩形外观。
+   输入胶囊现在直接是 glisse 的 <Glass>（.lg-glass），所以两组选择器都要覆盖：
+   .inputbar-dock 是胶囊本体，.glass-dock 是顶栏 / 模型岛那些遗留的旧胶囊。 */
+.inputbar-dock:focus-within,
 .glass-dock:focus-within {
   outline: none;
   box-shadow: none;
@@ -352,6 +381,10 @@ button, a, input, textarea, select {
 /* textarea 也要一并抑制：输入框从 input 换成 textarea 后，全局的
    :focus-visible 描边（2px accent）会在这块多行框上画出一圈亮框，
    而规矩本来就是「聚焦不改变容器外观」 */
+.inputbar-dock input:focus,
+.inputbar-dock input:focus-visible,
+.inputbar-dock textarea:focus,
+.inputbar-dock textarea:focus-visible,
 .glass-dock input:focus,
 .glass-dock input:focus-visible,
 .glass-dock textarea:focus,
@@ -359,6 +392,11 @@ button, a, input, textarea, select {
   outline: none;
   box-shadow: none;
 }
+
+/* 输入胶囊 = glisse 的 <Glass> 原样使用。
+   底色、描边、边缘高光、霜化距离、深浅主题全部由组件自己的 --lg-* 令牌负责 ——
+   这里不再覆盖任何玻璃参数，覆盖一次就退化成「一块灰板」，
+   跟组件真正想给的液态玻璃不是一回事。CSS 只负责布局（.inputbar-dock 的 flex 排布）。 */
 
 /* ===== 输入胶囊：单行 / 展开两种排布 =====
  *
@@ -1287,16 +1325,13 @@ button, a, input, textarea, select {
   max-width: 30vw;
   pointer-events: auto;
 }
-/* todo 卡毛玻璃容器：浅白底 + blur(12px) + 细边 */
+/* todo 卡：容器本身就是 glisse 的 <Glass>，材质全部由它负责。
+   这里只留几何 —— 千万别再写 background / border / box-shadow：
+   任一属性都会盖掉组件自己画的底色、发丝边和投影。 */
 .stage-todo-glass {
   border-radius: 12px;
   padding: 4px;
   overflow: hidden;
-  background: var(--stage-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--stage-border);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 .stage-task-card {
   --stage-task-line: var(--stage-border-strong);
@@ -3238,11 +3273,9 @@ button.tool-spot-all:hover {
   padding: 7px 12px;
   border-radius: 999px;
   cursor: pointer;
-  background: var(--stage-glass-strong);
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  border: 1px solid var(--stage-border);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  /* 容器本身就是 glisse 的 <Glass>，材质全部由它负责。这里只留几何 ——
+     千万别再写 background / border / box-shadow：任一属性都会盖掉
+     组件自己画的底色、发丝边和投影。 */
   text-align: left;
 }
 .stage-whisper-ico {

@@ -13,6 +13,7 @@ import { SpeakerTag } from './SpeakerTag'
 import { StageReceipts } from './StageReceipts'
 import { CardCoverFlow } from './CardCoverFlow'
 import { EmptyState } from '../EmptyState'
+import { Glass } from 'glisse'
 
 // ─── 可拖拽卡片（外层出生飞入，内层拖拽偏移） ───
 
@@ -255,12 +256,13 @@ export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessa
 
   return (
     <div className="stage-root">
-      {/* 固定右上角 todo 卡（毛玻璃容器，无边框紧凑列表随 TodoWrite 更新） */}
+      {/* 固定右上角 todo 卡：容器本身就是 glisse 的 <Glass>，
+          不套任何中间层 —— 材质、描边、受光全部由组件负责。 */}
       {activeTodos.length > 0 && (
         <div className="stage-todo-fixed">
-          <div className="stage-todo-glass">
+          <Glass variant="clear" className="stage-todo-glass">
             <TaskRows todos={activeTodos} running={isLoading} />
-          </div>
+          </Glass>
         </div>
       )}
       {/*
