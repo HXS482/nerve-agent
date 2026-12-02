@@ -2973,12 +2973,10 @@ select[class^='lg-'], select[class*=' lg-'] {
   color: var(--text-on-surface-variant);
   transition: color 0.15s;
 }
-/* 与输入胶囊同一套参数：clear 变体 + 4px 霜化。
-   选择器写成 .lg-glass[data-variant="clear"] 同级 —— 组件自己那条
-   .lg-glass[data-variant="clear"]{--lg-blur:0.5px} 是 (0,2,0)，
-   只写 .tool-spot-icon 的 (0,1,0) 压不过它。 */
+/* 与输入胶囊同一套参数：clear 变体，不额外加霜化（clear 自带 0.5px）。
+   霜化会糊掉玻璃边缘那圈透镜弯折，而「像玻璃」靠的正是那圈弯折。 */
 .tool-spot-icon.lg-glass {
-  --lg-blur: 4px;
+  --lg-blur: 0.5px;
 }
 .tool-spot-icon:hover {
   color: var(--text-on-surface);
