@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
+import { Glass } from 'glisse'
 import type { ContentBlock, ChatMessage } from '../../../shared/types'
 import { pairTools, getToolSummary } from '../toolflow-utils'
 import type { RowStatus } from '../ToolflowRow'
 import { ToolIcon } from './ToolIcon'
 import { useChatStore } from '../../stores/chatStore'
+
+/**
+ * 玻璃本体直接当动画元素用：不套 motion.div > div 的中间层，
+ * 材质、描边、受光全部由 Glass 自己负责，motion 只驱动进出场。
+ */
+const MotionGlass = motion.create(Glass)
 
 // 全局工具点：Stage 形态下唯一的工具调用指示，与消息流解耦。
 // 顶部是胶囊总图标（常驻），下面左侧边缘垂直排列每个工具调用的圆形图标；
@@ -111,10 +118,19 @@ export function ToolSpot({ messages }: { messages: ChatMessage[] }) {
 
   return (
     <div className="tool-spot">
-      <button
+      <MotionGlass
+        role="button"
+        tabIndex={0}
+        variant="clear"
         className="tool-spot-icon tool-spot-all"
         data-status={aggregateStatus}
         onClick={() => {
+          setCollapsed((v) => !v)
+          cancelAnimationFrame(scrollRafRef.current)
+        }}
+        onKeyDown={(e: React.KeyboardEvent) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
           setCollapsed((v) => !v)
           cancelAnimationFrame(scrollRafRef.current)
         }}
@@ -132,7 +148,7 @@ export function ToolSpot({ messages }: { messages: ChatMessage[] }) {
         >
           {tools.length}
         </motion.span>
-      </button>
+      </MotionGlass>
       <motion.div
         className="tool-spot-dock-wrap"
         initial={false}
@@ -141,8 +157,9 @@ export function ToolSpot({ messages }: { messages: ChatMessage[] }) {
       >
         <div className="tool-spot-dock" ref={dockRef}>
           {rows.map((row, i) => (
-            <motion.div
+            <MotionGlass
               key={row.useId ?? i}
+              variant="clear"
               className="tool-spot-icon"
               data-status={row.status}
               title={row.summary ? `${row.toolName} · ${row.summary}` : row.toolName}
@@ -151,7 +168,7 @@ export function ToolSpot({ messages }: { messages: ChatMessage[] }) {
               transition={{ type: 'spring', stiffness: 500, damping: 24, delay: Math.min(i, 4) * 0.05 }}
             >
               <ToolIcon name={row.toolName} />
-            </motion.div>
+            </MotionGlass>
           ))}
         </div>
       </motion.div>

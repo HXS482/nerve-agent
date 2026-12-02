@@ -2957,6 +2957,10 @@ select[class^='lg-'], select[class*=' lg-'] {
   background: var(--stage-scroll);
   border-radius: 2px;
 }
+/* 圆形工具图标：元素本身是 glisse 的 <Glass variant="clear">，材质
+   （底色 / 发丝边 / 受光）全部由它负责，这里只留尺寸与布局 ——
+   不要再写 background / border / backdrop-filter，任一属性都会盖掉
+   组件自己画的玻璃。 */
 .tool-spot-icon {
   width: 30px;
   height: 30px;
@@ -2966,34 +2970,28 @@ select[class^='lg-'], select[class*=' lg-'] {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  /* 毛玻璃同款（InputBar 添加文件按钮 .glass-dock）：浅玻璃底 + 轻 blur + 细边 */
-  background: var(--stage-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--stage-border);
   color: var(--text-on-surface-variant);
-  transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+  transition: color 0.15s;
 }
-button.tool-spot-icon {
-  cursor: pointer;
+/* 与输入胶囊同一套参数：clear 变体 + 4px 霜化。
+   选择器写成 .lg-glass[data-variant="clear"] 同级 —— 组件自己那条
+   .lg-glass[data-variant="clear"]{--lg-blur:0.5px} 是 (0,2,0)，
+   只写 .tool-spot-icon 的 (0,1,0) 压不过它。 */
+.tool-spot-icon.lg-glass {
+  --lg-blur: 4px;
 }
-button.tool-spot-icon:hover {
+.tool-spot-icon:hover {
   color: var(--text-on-surface);
-  background: var(--stage-glass-strong);
 }
-/* 胶囊总图标：毛玻璃圆底（同 glass-dock 语言），位置相对挂数量角标 */
+/* 胶囊总图标：同一种玻璃，只是图标色走品牌蓝 */
 .tool-spot-all {
   position: relative;
   pointer-events: auto;
-  background: var(--stage-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--stage-border);
+  cursor: pointer;
   color: #17abe3;
 }
-button.tool-spot-all:hover {
+.tool-spot-all:hover {
   color: #17abe3;
-  background: var(--stage-glass-strong);
   filter: none;
 }
 .tool-spot-all[data-status="error"] {
@@ -3020,20 +3018,22 @@ button.tool-spot-all:hover {
 [data-theme="light"] .tool-spot-count {
   background: rgba(255, 255, 255, 0.9);
 }
+/* 状态色：图标色 + 玻璃发丝边（Glass 用 inset box-shadow 画边，改 --lg-edge
+   而不是 border-color —— 那颗边是组件画在元素内部的）。 */
 .tool-spot-dock .tool-spot-icon[data-status="running"] {
   color: var(--tool-spot-running, #60a5fa);
-  border-color: rgba(96, 165, 250, 0.45);
+  --lg-edge: rgba(96, 165, 250, 0.45);
 }
 .tool-spot-dock .tool-spot-icon[data-status="running"] svg {
   animation: thinking-pulse 1.4s ease-in-out infinite;
 }
 .tool-spot-dock .tool-spot-icon[data-status="pending"] {
   color: var(--tool-spot-pending, #e0c878);
-  border-color: rgba(224, 200, 120, 0.45);
+  --lg-edge: rgba(224, 200, 120, 0.45);
 }
 .tool-spot-dock .tool-spot-icon[data-status="error"] {
   color: var(--error);
-  border-color: rgba(207, 45, 86, 0.5);
+  --lg-edge: rgba(207, 45, 86, 0.5);
 }
 /* 总图标：running 蓝、pending 琥珀（此前 pending 无样式，与 done 视觉相同） */
 .tool-spot-all[data-status="running"] {

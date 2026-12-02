@@ -481,15 +481,15 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
               // 就是一块实心板 —— 那正是「不像液态玻璃」的来源。clear 是苹果给
               // 「浮在图片/视频之上」准备的玻璃，底色只有 12%，壁纸能直接透过来。
               //
-              // 霜化从 clear 自带的 0.5px 提到 8px：0.5px 等于不糊，壁纸纹理太抢，
-              // 文字读不清楚；8px 保留「透」的同时把背景揉柔，接近苹果实际观感。
+              // 霜化从 clear 自带的 0.5px 提到 4px：0.5px 等于完全不糊，壁纸纹理
+              // 太抢、文字读不清；4px 刚好把背景揉柔一层，同时壁纸的山体轮廓还看得见。
               //
               // 材质、描边、投影全部交给 Glass 自己，这里只管布局与几何。
               // 录音时用组件自己的描边令牌 --lg-edge 染红（Glass 用的是
               // inset box-shadow 画发丝边，没有 border 可改）
               padding: '3px',
               borderRadius: 18,
-              ['--lg-blur' as string]: '8px',
+              ['--lg-blur' as string]: '4px',
               ['--lg-edge' as string]: voice.isRecording ? 'var(--error)' : undefined,
             }}
           >
