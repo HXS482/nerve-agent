@@ -1,70 +1,37 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useChatStore } from '../../stores/chatStore'
-import { useStageStore } from '../../stores/stageStore'
 import { baseName } from '../../utils/projectPaths'
+import { BotList } from '../BotList'
 import { ProjectMenu } from './ProjectMenu'
-
-function formatSessionTime(ts: number): string {
-  const diff = Date.now() - ts
-  const mins = Math.floor(diff / 60000)
-  if (mins < 1) return 'now'
-  if (mins < 60) return `${mins}m`
-  const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
-  return `${Math.floor(hours / 24)}d`
-}
 
 interface Props {
   onSelectSession: (sessionId: string) => void
   onNewSession: () => void
   onSelectProject: (path: string) => void
   onNewProject: () => void
+  status?: 'idle' | 'thinking' | 'busy' | 'done' | 'error'
 }
 
-// Stage 模式的会话抽屉：项目头 + 三段式条目（仓库 / 标题 / 分支）
-export function StageSessions({ onSelectSession, onNewSession, onSelectProject, onNewProject }: Props) {
-  const sessions = useChatStore((s) => s.sessions)
+// Stage 模式的会话面板：项目头 + 与 chat 侧栏同一套 Bot 列表。
+// 会话属于 Bot，不属于视图 —— Stage 不再按会话切割，选 Bot 就是选它那唯一一条对话。
+export function StageSessions({
+  onSelectSession,
+  onNewSession,
+  onSelectProject,
+  onNewProject,
+  status = 'idle',
+}: Props) {
   const configCwd = useChatStore((s) => s.config.cwd)
-  const currentSessionId = useStageStore((s) => s.stageSessionId)
+  const currentSessionId = useChatStore((s) => s.currentSessionId)
   const deleteSession = useChatStore((s) => s.deleteSession)
   const [menuOpen, setMenuOpen] = useState(false)
-
-  const stageSessions = useMemo(
-    () =>
-      sessions
-        .filter((s) => s.mode === 'stage')
-        .sort((a, b) => b.updatedAt - a.updatedAt),
-    [sessions],
-  )
+  const [query, setQuery] = useState('')
 
   // 机器名：进程级常量，进组件取一次
   const [host, setHost] = useState('')
   useEffect(() => {
     window.claude.getHostname().then(setHost).catch(() => {})
   }, [])
-
-  // 条目涉及的所有目录，一次批量取当前分支
-  const cwds = useMemo(() => {
-    const set = new Set<string>()
-    for (const s of stageSessions) set.add(s.cwd || configCwd)
-    set.delete('')
-    return [...set]
-  }, [stageSessions, configCwd])
-
-  const [branches, setBranches] = useState<Record<string, string>>({})
-  useEffect(() => {
-    if (cwds.length === 0) return
-    let alive = true
-    window.claude
-      .gitCurrentBranches(cwds)
-      .then((map) => {
-        if (alive) setBranches(map)
-      })
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [cwds])
 
   const repo = configCwd ? baseName(configCwd) : ''
 
@@ -75,9 +42,7 @@ export function StageSessions({ onSelectSession, onNewSession, onSelectProject, 
       {/* 项目头：当前工作目录 + 机器名；点开应用内项目下拉，右侧 + 新建会话 */}
       <div className="stage-project-head">
         <button className="stage-project-pick" onClick={() => setMenuOpen((v) => !v)} title="切换项目">
-          {/* 实心填充（单 path 三段子路径：外轮廓 + 内挖空 + 顶部横条），尺寸由 CSS 的 clamp 控制。
-              线宽烤在几何里（墙厚 64/1024），没有 stroke 可调；叠一层同色描边等比加粗：
-              外缘外扩、内孔内缩，线宽净增一个 stroke-width（64 → 96，+50%） */}
+          {/* 实心填充（单 path 三段子路径），尺寸由 CSS 的 clamp 控制 */}
           <svg
             className="stage-project-icon"
             viewBox="0 0 1024 1024"
@@ -111,74 +76,55 @@ export function StageSessions({ onSelectSession, onNewSession, onSelectProject, 
         )}
       </div>
 
-      <div className="stage-sessions-list">
-        {stageSessions.length === 0 && (
-          <div className="stage-sessions-empty">还没有空间会话</div>
+      {/* 搜索：与 chat 侧栏同一套行为（名字 / 分组 / 角色设定） */}
+      <div className="stage-sessions-search">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--text-outline-variant)" strokeWidth="2" strokeLinecap="round" style={{ flexShrink: 0 }}>
+          <circle cx="11" cy="11" r="8" />
+          <path d="M21 21l-4.35-4.35" />
+        </svg>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setQuery('')
+          }}
+          placeholder="搜索 Bot"
+          spellCheck={false}
+        />
+        {query && (
+          <button onClick={() => setQuery('')} title="清除" className="stage-sessions-search-clear">
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
         )}
-        {stageSessions.map((s) => {
-          const cwd = s.cwd || configCwd
-          const branch = cwd ? branches[cwd] : ''
-          return (
-            <div
-              key={s.id}
-              className={`stage-session-item${s.id === currentSessionId ? ' is-active' : ''}`}
-              onClick={() => onSelectSession(s.id)}
-            >
-              <div className="stage-session-head">
-                <span className="stage-session-scope">
-                  {cwd ? baseName(cwd) : 'local'}
-                  {host && ` @ ${host}`}
-                </span>
-                {/* 时间与操作同格：hover 时时间淡出、操作浮出 */}
-                <span className="stage-session-aside">
-                  <span className="stage-session-time">{formatSessionTime(s.updatedAt)}</span>
-                  <span className="stage-session-actions">
-                    <button
-                      className="stage-session-act"
-                      title="移至聊天"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        useChatStore.getState().markSessionMode(s.id, 'chat')
-                        useChatStore.getState().updateSession(s.id, { mode: 'chat' })
-                      }}
-                    >
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M19 12H5M11 6l-6 6 6 6" />
-                      </svg>
-                    </button>
-                    <button
-                      className="stage-session-act is-danger"
-                      title="删除会话"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        deleteSession(s.id)
-                      }}
-                    >
-                      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                        <path d="M4 4l8 8M12 4l-8 8" />
-                      </svg>
-                    </button>
-                  </span>
-                </span>
-              </div>
-              <div className="stage-session-title">{s.title || 'Untitled'}</div>
-              {/* 分支行：非 git 目录留空，行高由 CSS 固定 */}
-              <div className="stage-session-meta">
-                {branch && (
-                  <>
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="6" cy="6" r="2.4" />
-                      <circle cx="6" cy="18" r="2.4" />
-                      <circle cx="18" cy="8" r="2.4" />
-                      <path d="M6 8.4v7.2M18 10.4c0 3.2-3.2 4.6-6.4 4.6H8.4" />
-                    </svg>
-                    <span className="stage-session-branch">{branch}</span>
-                  </>
-                )}
-              </div>
-            </div>
-          )
-        })}
+      </div>
+
+      <div className="stage-sessions-list">
+        <BotList
+          onSelectSession={(session) => onSelectSession(session.id)}
+          onNewChat={onNewSession}
+          status={status}
+          query={query}
+          currentSessionId={currentSessionId}
+          allowNewConversation={false}
+          onDeleteSession={(session) => {
+            /*
+             * 先删盘再删内存：只删内存的话下次 syncSessions 会把会话带回来，
+             * 看起来像「删不掉」。删除失败就保留原样，别让列表撒谎。
+             */
+            void window.claude
+              .deleteSessionRemote(session.id)
+              .then(() => {
+                // 删的就是正在看的那条：清掉指针与消息，抽屉保持打开
+                if (session.id === currentSessionId) useChatStore.getState().clearMessages()
+                deleteSession(session.id)
+              })
+              .catch((err) => {
+                console.error('[StageSessions] delete session failed:', err)
+              })
+          }}
+        />
       </div>
     </div>
   )

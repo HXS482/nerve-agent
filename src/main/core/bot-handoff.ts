@@ -197,8 +197,6 @@ export interface HandoffCtx {
     envelope: HandoffEnvelope
     depth: number
     chain: string[]
-    /** 答复落在哪里，见 DeliverMode。缺省当作 'reply'。 */
-    deliver?: DeliverMode
   }) => Promise<'queued' | 'already' | void>
 }
 
@@ -207,54 +205,6 @@ type ToolDef = {
   input_schema: Record<string, unknown>
   execute: (args: any) => Promise<any>
 }
-
-/**
- * 答复落在哪个会话。
- *
- * 这是两种**不同的事**，只是共用同一个工具：
- *
- * - 'reply'（默认）：一次问答。用户在 A 的会话里问，答案就该出现在 A 的会话里，
- *   否则他得自己跑去 B 那边找。
- * - 'message'：用户要的是「让 B 给我发条消息」。他要看的是 **B 说话**，
- *   所以答案落在 B 自己的会话里 —— 切到 B 的窗口就能看到，这才像收到一条消息。
- *   落在 A 的会话里会变成「A 转述了 B 的话」，用户的观感是「我的 A 窗口里混进了别人的声音」。
- *
- * 判断依据是用户的原话，由模型填：说「让 X 查/做/看看」是 reply，
- * 说「让 X 给我发条消息/跟我说句话/告诉我」是 message。
- */
-export type DeliverMode = 'reply' | 'message'
-/**
- * \u4ECE\u4EFB\u52A1\u63CF\u8FF0\u91CC\u8BFB\u300C\u8FD9\u662F\u8981\u6211\u8F6C\u8FBE\uFF0C\u8FD8\u662F\u8981\u5B83\u8054\u7CFB\u7528\u6237\u300D\u3002
- *
- * \u4E3A\u4EC0\u4E48\u4E0D\u80FD\u53EA\u9760\u6A21\u578B\u586B deliver\uFF1A\u8FD9\u4E2A\u53C2\u6570\u5B83\u7ECF\u5E38\u4E0D\u586B \u2014\u2014 \u5C11\u586B\u4E00\u4E2A\u53EF\u9009\u5B57\u6BB5\u4E0D\u5F71\u54CD\u5B83
- * \u628A\u4EFB\u52A1\u4EA4\u51FA\u53BB\uFF0C\u4E8E\u662F\u9ED8\u8BA4\u843D\u5230 reply\uFF0C\u300C\u8BA9 X \u7ED9\u6211\u53D1\u6761\u6D88\u606F\u300D\u5C31\u53D8\u6210 X \u5728 A \u7684\u7A97\u53E3\u91CC\u8BF4\u8BDD\uFF0C
- * \u800C\u90A3\u6B63\u662F\u7528\u6237\u62B1\u6028\u7684\u90A3\u4E00\u5E55\u3002\u610F\u56FE\u5199\u5728\u4EFB\u52A1\u6587\u672C\u91CC\u662F\u66F4\u53EF\u9760\u7684\u4FE1\u53F7\uFF0C\u7528\u5B83\u515C\u5E95\u6BD4\u76F8\u4FE1\u4E00\u4E2A
- * \u53EF\u6709\u53EF\u65E0\u7684\u5B57\u6BB5\u9760\u8C31\u3002\u6A21\u578B\u660E\u786E\u586B\u4E86\u5C31\u4EE5\u5B83\u4E3A\u51C6\uFF08\u663E\u5F0F\u80DC\u8FC7\u63A8\u65AD\uFF09\u3002
- *
- * \u53EA\u8BA4\u300C\u5BF9\u7740\u7528\u6237\u8BF4\u300D\u7684\u5F3A\u4FE1\u53F7\uFF1A\u53D1\u6D88\u606F / \u8DDF\u6211\u8BF4 / \u544A\u8BC9\u6211 / \u8054\u7CFB\u6211 / \u56DE\u6211\u3002
- * \u300C\u67E5\u4E00\u4E0B\u300D\u300C\u6574\u7406\u4E00\u4E0B\u300D\u8FD9\u7C7B\u90FD\u4E0D\u7B97 \u2014\u2014 \u90A3\u4E9B\u8BE5\u843D\u5728\u63D0\u95EE\u7684\u5730\u65B9\u3002
- */
-export function inferDeliver(text: string): DeliverMode {
-  if (!text) return 'reply'
-  const t = text.toLowerCase()
-  const patterns = [
-    // 发条消息 / 发个信息 / 留句话
-    /(发|送|留)\s*(条|个|一个)?\s*(消息|信息|信|话)/,
-    // 跟我说句话 / 和我聊聊 / 对我汇报
-    /(跟|和|同|对)\s*(我|我们|me|us)\s*(说|讲|聊|沟通|汇报|反馈)/,
-    // 告诉我 / 通知我 / 联系我 / 回我
-    /(告诉|通知|联系|回复|回)\s*(我|我们|me|us)/,
-    // 英文说法
-    /(send|drop|leave)\s+(me|us)\s+(a\s+)?(message|note|line)/,
-    /(message|contact|notify|tell|ping|dm)\s+(me|us)\b/,
-    /(talk|speak|chat)\s+to\s+(me|us)\b/,
-  ]
-  for (const re of patterns) {
-    if (re.test(t)) return 'message'
-  }
-  return 'reply'
-}
-
 
 /**
  * 构造交给目标 Bot 的第一条消息。
@@ -337,10 +287,9 @@ export function buildBotHandoffTools(ctx: HandoffCtx): Record<string, ToolDef> {
     description:
       'Hand a piece of work to another Bot in this workspace and let it answer for itself. ' +
       (rosterLine ? 'The Bots here are: ' + rosterLine + '. ' : '') +
-      'Two different things share this tool. Asking one of them for an answer (「让 X 查/做…」) ' +
-      'is a reply: say deliver=reply and the answer lands here. Asking one of them to contact ' +
-      'the person (「让 X 给我发条消息/跟我说句话」) is a message: say deliver=message and the ' +
-      'answer lands in that Bot\'s own conversation, because what they want is to see it speak. ' +
+      'Wherever the answer is headed, it comes back to THIS conversation under that Bot\'s ' +
+      'own name — even when the person said 「让 X 给我发条消息/跟我说句话」. The other Bot\'s ' +
+      'own window only gets a one-line receipt that the work was done, not the answer itself. ' +
       'WHEN THE PERSON NAMES ONE OF THEM that is an instruction, not a suggestion: ' +
       '「让 X 做…」 / "ask X to…" / "叫 X 帮我…" means ' +
       'hand the work to X even if you could do it yourself. Doing it yourself instead is the ' +
@@ -370,16 +319,6 @@ export function buildBotHandoffTools(ctx: HandoffCtx): Record<string, ToolDef> {
         task: {
           type: 'string',
           description: 'What you are asking that Bot to do, in a sentence or two.',
-        },
-        deliver: {
-          type: 'string',
-          enum: ['reply', 'message'],
-          description:
-            "Where its answer should land. 'reply' (default) when the person asked YOU something and " +
-            "named a Bot as the one who knows: the answer belongs in this conversation. " +
-            "'message' when the person asked that Bot to send THEM a message / talk to them " +
-            '(「让 X 给我发条消息」「叫 X 跟我说句话」): the answer belongs in that Bot\'s own ' +
-            'conversation, because what they want is to see that Bot speaking.',
         },
         constraints: {
           type: 'string',
@@ -462,17 +401,6 @@ export function buildBotHandoffTools(ctx: HandoffCtx): Record<string, ToolDef> {
         ...(args?.constraints ? { constraints: String(args.constraints) } : {}),
         ...(args?.expecting ? { expecting: String(args.expecting) } : {}),
       }
-      /*
-       * 模型填了就照它说的；没填（或填了不认识的值）就从任务文本里读意图。
-       *
-       * 这一层兜底不是「猜」：用户说「让 nerve 给我发条消息」，那句「给我发」
-       * 就在 task 里，是可判定的文本信号。原先一律默认 reply，于是每次都得靠模型
-       * 记得多填一个可选字段 —— 它经常不填，用户就看到消息落在了自己正在问的窗口里。
-       */
-      const deliver: DeliverMode =
-        args?.deliver === 'message' || args?.deliver === 'reply'
-          ? args.deliver
-          : inferDeliver(String(args?.task ?? ''))
       const from = await ctx.getBot(ctx.fromBotId)
 
       let outcome: 'queued' | 'already' | void
@@ -485,7 +413,6 @@ export function buildBotHandoffTools(ctx: HandoffCtx): Record<string, ToolDef> {
           threadId: ctx.threadId ?? ctx.sessionId,
           cwd: ctx.cwd,
           envelope,
-          deliver,
           depth: ctx.depth + 1,
           chain: [...ctx.chain, from?.name ?? ctx.fromBotId],
         })
@@ -508,10 +435,7 @@ export function buildBotHandoffTools(ctx: HandoffCtx): Record<string, ToolDef> {
        * 所以这里只确认「已经问了」，并把「答案会自己出现，你不要替它说」写进返回值，
        * 因为模型唯一会读的东西就是这段文本。
        */
-      const where =
-        deliver === 'message'
-          ? "in " + found.name + "'s own conversation — the person will see it there, under its name"
-          : 'in this conversation, under its own name'
+      const where = 'in this conversation, under its own name'
       if (outcome === 'already') {
         /*
          * 幂等键命中了同一份交接。以前这里是静默返回，工具照样回「已交给 B」——

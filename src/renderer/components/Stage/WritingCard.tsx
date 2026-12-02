@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
+import { SpeakerTag, type Speaker } from './SpeakerTag'
 
 // 写作卡（Stage 画布）：检测到写作任务时，正文内容进入居中固定卡片渲染。
 // 玻璃卡身（浅白底 + 高斯模糊 + 细白边 + 圆角矩形），内容超长内部滚动，逐段渐现。
@@ -16,12 +17,15 @@ export function WritingCard({
   streaming,
   regenerating,
   onSend,
+  speaker,
 }: {
   text: string
   streaming?: boolean
   /** 重生成中：卡片保持挂载、正文清空，头部显示等待态（新文字到达后自然恢复） */
   regenerating?: boolean
   onSend?: (prompt: string) => void
+  /** 正文落款（交接答复才有） */
+  speaker?: Speaker
 }) {
   const scrollRef = useRef<HTMLInputElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -158,6 +162,8 @@ export function WritingCard({
         </span>
       </div>
       <div className="writing-card-body" ref={bodyRef}>
+        {/* 落款放在正文最上面：长文的「这是谁写的」必须第一眼看到 */}
+        {speaker && <SpeakerTag speaker={speaker} />}
         {segments.map((block, i) => {
           const isFence = block.trimStart().startsWith('```')
           const isLast = i === segments.length - 1

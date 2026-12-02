@@ -5,7 +5,6 @@ import { pairTools, getToolSummary } from '../toolflow-utils'
 import type { RowStatus } from '../ToolflowRow'
 import { ToolIcon } from './ToolIcon'
 import { useChatStore } from '../../stores/chatStore'
-import { useStageStore } from '../../stores/stageStore'
 
 // 全局工具点：Stage 形态下唯一的工具调用指示，与消息流解耦。
 // 顶部是胶囊总图标（常驻），下面左侧边缘垂直排列每个工具调用的圆形图标；
@@ -18,7 +17,7 @@ function nearBottom(el: HTMLElement): boolean {
 }
 
 export function ToolSpot({ messages }: { messages: ChatMessage[] }) {
-  const currentSessionId = useStageStore((s) => s.stageSessionId)
+  const currentSessionId = useChatStore((s) => s.currentSessionId)
   const pendingApprovals = useChatStore((s) => s.pendingApprovals)
   const [collapsed, setCollapsed] = useState(false)
   const dockRef = useRef<HTMLDivElement>(null)

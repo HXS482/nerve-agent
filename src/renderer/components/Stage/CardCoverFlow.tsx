@@ -68,6 +68,15 @@ export function CardCoverFlow({
     setActiveIndex(index);
   };
 
+  // 底部指示点最多 5 个：图片多时窗口跟着当前页滑动，避免长成一排小点点
+  const maxDots = 5;
+  const dotCount = Math.min(images.length, maxDots);
+  const dotStart = Math.min(
+    Math.max(activeIndex - Math.floor(maxDots / 2), 0),
+    Math.max(images.length - maxDots, 0)
+  );
+  const dotIndices = Array.from({ length: dotCount }, (_, k) => dotStart + k);
+
   return (
     <div className={`w-full h-full flex flex-col items-center justify-center relative overflow-hidden select-none ${className}`} style={{ perspective: '1000px' }}>
       <div className="w-full flex justify-center items-center relative h-[140px] [transform-style:preserve-3d]">
@@ -104,7 +113,7 @@ export function CardCoverFlow({
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>
         <div className="flex justify-center items-center gap-1">
-          {images.map((_, i) => (
+          {dotIndices.map((i) => (
             <div
               key={i}
               onClick={(e) => toSlide(e, i)}

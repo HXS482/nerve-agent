@@ -67,6 +67,7 @@ export default function App() {
   const activeBotId = useChatStore((s) => s.activeBotId)
   const loadBots = useRoutineStore((s) => s.loadBots)
   useEffect(() => { void loadBots() }, [loadBots])
+
   const currentBot = useMemo(() => {
     if (bots.length === 0) return null
     const byActive = activeBotId ? bots.find((b) => b.id === activeBotId) : null
@@ -167,7 +168,7 @@ export default function App() {
        */}
       <Sidebar
         open={sidebarOpen}
-        onNewChat={claude.clearMessages}
+        onNewChat={claude.newConversation}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenGallery={() => setGalleryOpen(true)}
         onClose={() => setSidebarOpen(false)}

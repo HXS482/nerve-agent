@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import type { ChatMessage } from '../../../shared/types'
 import { useChatStore } from '../../stores/chatStore'
-import { useStageStore } from '../../stores/stageStore'
 import { LaptopLoader } from './LaptopLoader'
 
 // 全局思考点：Stage 形态下唯一的思考指示，与消息流解耦。
@@ -101,7 +100,7 @@ function ThinkStream({ lines, working, maxHeight }: { lines: string[]; working: 
 }
 
 export function ThinkSpot({ messages }: { messages: ChatMessage[] }) {
-  const currentSessionId = useStageStore((s) => s.stageSessionId)
+  const currentSessionId = useChatStore((s) => s.currentSessionId)
   const isLoading = useChatStore((s) => s.isLoading)
   const [manualExpanded, setManualExpanded] = useState<boolean | null>(null)
   const [doneHold, setDoneHold] = useState(false)

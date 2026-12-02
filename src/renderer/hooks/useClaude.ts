@@ -2,13 +2,13 @@ import { useEffect, useCallback, useRef } from 'react'
 import { useChatStore, Session } from '../stores/chatStore'
 import { useStageStore } from '../stores/stageStore'
 import { useSubagentTracker } from '../stores/subagentTracker'
+import { useHandoffStore } from '../stores/handoffStore'
 import { useTodoStore } from '../stores/todoStore'
 import { resolveConfigSessionId } from '../utils/sessionConfigId'
 import { ContentBlock, ClaudeConfig, ChatMessage, FileAttachment, TodoItem } from '../../shared/types'
 import type { SubagentTask } from '../stores/subagentTracker'
 
 const SUBAGENT_TOOLS = new Set(['spawn_subagent', 'parallel_subagents', 'chain_subagents'])
-type Workspace = 'chat' | 'stage'
 
 // 主进程心跳每 5s 一次；连续 STALL_MS 收不到才算卡死（12 次心跳的余量，跑得久不会被误杀）
 const HEARTBEAT_CHECK_MS = 5000
@@ -39,7 +39,6 @@ export function useClaude() {
   const pendingThinking = useRef('')
   // Capture temp session ID at send() time for DONE handler
   const pendingTempSessionId = useRef<string | null>(null)
-  const pendingWorkspace = useRef<Workspace>('chat')
   // 本次 run 的关联 id：被取消/被顶掉的旧 run 迟到的 DONE/ERROR 靠它丢弃
   const runIdRef = useRef('')
 
@@ -50,18 +49,13 @@ export function useClaude() {
     }
   }, [])
 
-  const getWorkspaceSessionId = useCallback((workspace: Workspace) => (
-    workspace === 'stage'
-      ? useStageStore.getState().stageSessionId
-      : useChatStore.getState().currentSessionId
-  ), [])
+  // 会话只有一条：chat / stage 是同一份数据的两个视图
+  const getCurrentSessionId = useCallback(() => useChatStore.getState().currentSessionId, [])
 
   // 运行中断（cancel / 错误 / 超时）→ 把当前会话还在 in_progress 的任务归一为 pending
   // （completed 保留），避免清单卡在"转圈"停滞态。别名解析：临时 id 也能命中真实会话
-  const demoteInProgressTodos = useCallback((workspace: Workspace) => {
-    const sid = workspace === 'stage'
-      ? useStageStore.getState().stageSessionId
-      : useChatStore.getState().currentSessionId
+  const demoteInProgressTodos = useCallback(() => {
+    const sid = useChatStore.getState().currentSessionId
     if (!sid) return
     const api = useTodoStore.getState()
     const real = api.aliases[sid] ?? sid
@@ -78,7 +72,7 @@ export function useClaude() {
     pendingText.current = ''
     pendingThinking.current = ''
     if (!text && !thinking) return
-    const sid = getWorkspaceSessionId(pendingWorkspace.current) || undefined
+    const sid = getCurrentSessionId() || undefined
     updateLastMessage((msg) => {
       const content = [...msg.content]
       if (thinking) {
@@ -162,20 +156,14 @@ export function useClaude() {
 
   const loadSessionMessages = useCallback(async (
     sessionId: string,
-    workspace: Workspace = 'chat',
     /**
      * 强制重读。交接答复落地时用：那时会话里已经有消息了，普通路径会直接跳过
      * （它只在「这个会话一条消息都没有」时读盘），于是新消息永远不出现。
      */
     force = false,
   ) => {
-    if (workspace === 'stage') {
-      useStageStore.getState().setStageSessionId(sessionId)
-      // 自愈：在 stage 空间打开的会话重新打上 stage 标记（修复历史上丢失 mode 的会话）
-      useChatStore.getState().markSessionMode(sessionId, 'stage')
-      useChatStore.getState().updateSession(sessionId, { mode: 'stage' })
-    }
-    else setSessionId(sessionId)
+    setSessionId(sessionId)
+    useStageStore.getState().setSelectedRoundId(null)
     useChatStore.getState().setSessionUsage(null)
 
     const store = useChatStore.getState()
@@ -216,6 +204,19 @@ export function useClaude() {
             ...(typeof m.message?.answeredByName === 'string' && m.message.answeredByName
               ? { answeredByName: m.message.answeredByName }
               : {}),
+            ...(m.message?.handoffReceipt && typeof m.message.handoffReceipt === 'object'
+              ? {
+                  handoffReceipt: {
+                    fromBotId: String((m.message.handoffReceipt as any).fromBotId ?? ''),
+                    ...(typeof (m.message.handoffReceipt as any).fromName === 'string'
+                      ? { fromName: (m.message.handoffReceipt as any).fromName }
+                      : {}),
+                    ...(typeof (m.message.handoffReceipt as any).task === 'string'
+                      ? { task: (m.message.handoffReceipt as any).task }
+                      : {}),
+                  },
+                }
+              : {}),
           }))
 
         const latest = useChatStore.getState()
@@ -245,8 +246,11 @@ export function useClaude() {
     }).catch(() => {})
   }, [setSessionId])
 
-  const loadStageSession = useCallback((sessionId: string) => loadSessionMessages(sessionId, 'stage'), [loadSessionMessages])
-  const clearStageSession = useCallback(() => useStageStore.getState().setStageSessionId(null), [])
+  const loadStageSession = useCallback((sessionId: string) => loadSessionMessages(sessionId), [loadSessionMessages])
+  const newConversation = useCallback(() => {
+    clearMessages()
+    useStageStore.getState().setSelectedRoundId(null)
+  }, [clearMessages])
 
   useEffect(() => {
     // Load config from backend
@@ -368,7 +372,7 @@ export function useClaude() {
         }
 
         // For tool-only blocks, find last assistant message in session to append to
-        const sessionId = getWorkspaceSessionId(pendingWorkspace.current)
+        const sessionId = getCurrentSessionId()
         if (hasToolBlocks && !hasNewText) {
           const sessionMsgs = store.messages.filter((m) => m.sessionId === sessionId)
           const lastAssistant = [...sessionMsgs].reverse().find((m) => m.role === 'assistant')
@@ -425,9 +429,9 @@ export function useClaude() {
      * 只处理「当前正在看的那个会话」：其余会话等用户切过去时自然会重新加载。
      */
     const unsubSessionUpdated = window.claude.onSessionUpdated?.((updatedSessionId: string) => {
-      const viewing = getWorkspaceSessionId(pendingWorkspace.current)
+      const viewing = getCurrentSessionId()
       if (updatedSessionId === viewing) {
-        void loadSessionMessages(updatedSessionId, pendingWorkspace.current, true)
+        void loadSessionMessages(updatedSessionId, true)
         return
       }
       /*
@@ -450,6 +454,22 @@ export function useClaude() {
       useChatStore.getState().setBotWorking(activity.botId, activity.threadId, activity.working)
     })
 
+    /*
+     * 一跳交接的终态。
+     *
+     * 这里只写 store，不重载消息——重载是 SESSION_UPDATED 的活，而且它比这个事件先到
+     * （runner 先 onSettled 再 onOutcome）。两处都拉一遍等于同一个会话重载两次，
+     * 用户正看着的时候内容会闪。
+     */
+    const unsubHandoffSettled = window.claude.onHandoffSettled?.((event) => {
+      useHandoffStore.getState().settle(event)
+      /*
+       * deliver=message 时答复落在目标 Bot 自己的会话，那边可能还没进侧栏。
+       * 刷新一次列表，用户点派工卡跳过去时那个会话才存在。
+       */
+      if (event.landedSessionId !== getCurrentSessionId()) void syncSessions()
+    })
+
     const unsubHeartbeat = window.claude.onHeartbeat(() => {
       lastHeartbeat.current = Date.now()
     })
@@ -470,7 +490,7 @@ export function useClaude() {
       })
       setLoading(false)
       // 运行中断 → 当前会话的 in_progress 归一为 pending（completed 保留）
-      demoteInProgressTodos(pendingWorkspace.current)
+      demoteInProgressTodos()
     })
 
     const unsubDone = window.claude.onDone((data) => {
@@ -529,11 +549,8 @@ export function useClaude() {
           messages: msgs,
           sessions,
           sessionModes,
-          ...(pendingWorkspace.current === 'chat' ? { currentSessionId: backendSessionId } : {}),
+          currentSessionId: backendSessionId,
         })
-        if (pendingWorkspace.current === 'stage') {
-          useStageStore.getState().setStageSessionId(backendSessionId)
-        }
 
         // 临时 id 已由 onDone 迁移为后端 id → 清理 todo 别名映射
         useTodoStore.getState().releaseAlias(tempSessionId, backendSessionId)
@@ -553,7 +570,7 @@ export function useClaude() {
       }
 
       // 被中断收尾（用户取消 / 调用超时 / 同会话重发顶掉）：别当成跑完，todo 归一为 pending
-      if (data.reason === 'cancelled') demoteInProgressTodos(pendingWorkspace.current)
+      if (data.reason === 'cancelled') demoteInProgressTodos()
       // 审批卡片是"这一轮在等你回答"的提示，轮次结束了就不该继续挂着
       // （主进程侧超时按拒绝处理时，卡片会被留在这里）
       if (store.pendingApprovals.length > 0) useChatStore.setState({ pendingApprovals: [] })
@@ -563,7 +580,7 @@ export function useClaude() {
     // Handle stream clear on retry — reset current assistant message
     const unsubStreamClear = window.claude.onStreamClear(() => {
       const store = useChatStore.getState()
-      const sessionId = getWorkspaceSessionId(pendingWorkspace.current)
+      const sessionId = getCurrentSessionId()
       const sessionMsgs = store.messages.filter((m) => m.sessionId === sessionId)
       const lastAssistant = [...sessionMsgs].reverse().find((m) => m.role === 'assistant')
       if (lastAssistant) {
@@ -583,7 +600,7 @@ export function useClaude() {
         content: data.content,
         meta: data.meta,
         // 标记产物来源工作区，stage 产物不进 chat 的 flow 面板
-        workspace: pendingWorkspace.current,
+        workspace: useStageStore.getState().viewMode,
       })
       // TodoWrite 清单 → todoStore（Stage TaskRows 卡片数据源，按会话隔离存储）
       if (data.type === 'todo') {
@@ -600,7 +617,7 @@ export function useClaude() {
             // meta.sessionId 是后端真实 id；首轮流式期间工作区还在用临时 id（session-<ts>），
             // 登记别名让临时 id 也能命中同一份清单（修复"首次新会话首轮卡片隐藏"）
             const backendId = data.meta?.sessionId
-            const wsId = getWorkspaceSessionId(pendingWorkspace.current)
+            const wsId = getCurrentSessionId()
             const sessionId = backendId || wsId
             if (backendId && wsId && wsId !== backendId && wsId.startsWith('session-')) {
               useTodoStore.getState().recordAlias(wsId, backendId)
@@ -613,7 +630,7 @@ export function useClaude() {
       if (data.type === 'image') {
         const store = useChatStore.getState()
         const src = data.meta?.localPath || data.content
-        const sessionId = getWorkspaceSessionId(pendingWorkspace.current)
+        const sessionId = getCurrentSessionId()
         const sessionMsgs = store.messages.filter((m) => m.sessionId === sessionId)
         const lastAssistant = [...sessionMsgs].reverse().find((m) => m.role === 'assistant')
         if (lastAssistant && !lastAssistant.content.some((b) => b.type === 'image' && b.src === src)) {
@@ -654,21 +671,21 @@ export function useClaude() {
       unsubHeartbeat()
       unsubSessionUpdated?.()
       unsubBotActivity?.()
+      unsubHandoffSettled?.()
       clearWatchdog()
     }
-  }, [addMessage, setLoading, setSessionId, setConfig, updateLastMessage, flushPendingText, addSession, deleteSession, setMessages, syncSessions, getWorkspaceSessionId, demoteInProgressTodos, clearWatchdog])
+  }, [addMessage, setLoading, setSessionId, setConfig, updateLastMessage, flushPendingText, addSession, deleteSession, setMessages, syncSessions, getCurrentSessionId, demoteInProgressTodos, clearWatchdog])
 
   const send = useCallback(
     async (prompt: string, files?: FileAttachment[]) => {
       if (!prompt.trim() || isLoading) return
 
-      const workspace = useStageStore.getState().viewMode
       const store = useChatStore.getState()
-      let sid = getWorkspaceSessionId(workspace)
+      // 会话只有一条：视图只决定消息怎么画，不再决定消息发往哪个 session
+      let sid = store.currentSessionId
       // 临时 id（session-<ts>）只存在于渲染层，后端不认识：传过去会让它当真实会话 id
       // 用（cancelSession 取消不到真正在跑的那个，还会落一份孤儿会话文件）
       let isRealSession = !!sid && !sid.startsWith('session-')
-      pendingWorkspace.current = workspace
       const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
       runIdRef.current = runId
 
@@ -681,12 +698,12 @@ export function useClaude() {
           preview: '',
           createdAt: Date.now(),
           updatedAt: Date.now(),
-          mode: workspace,
+          mode: useStageStore.getState().viewMode,
           cwd: store.config.cwd,
           botId: store.activeBotId ?? undefined,
         })
-        if (workspace === 'stage') useStageStore.getState().setStageSessionId(sid)
-        else setSessionId(sid)
+        setSessionId(sid)
+        useStageStore.getState().setSelectedRoundId(null)
         pendingTempSessionId.current = sid
       } else {
         pendingTempSessionId.current = null
@@ -742,7 +759,7 @@ export function useClaude() {
         if (Date.now() - lastHeartbeat.current <= STALL_MS) return
         console.warn('[useClaude] heartbeat lost — run treated as stalled, cancelling')
         clearWatchdog()
-        window.claude.cancel(getWorkspaceSessionId(pendingWorkspace.current) ?? undefined)
+        window.claude.cancel(getCurrentSessionId() ?? undefined)
         addMessage({
           id: `stall-${Date.now()}`,
           role: 'system',
@@ -750,7 +767,7 @@ export function useClaude() {
           timestamp: Date.now(),
         })
         useChatStore.getState().noteRunError()
-        demoteInProgressTodos(pendingWorkspace.current)
+        demoteInProgressTodos()
         setLoading(false)
       }, HEARTBEAT_CHECK_MS)
       // 会话级工作目录：拿 sid 去 sessions 里找它建会话时记下的 cwd。
@@ -785,18 +802,18 @@ export function useClaude() {
         setLoading(false)
       }
     },
-    [isLoading, addMessage, setLoading, addSession, setSessionId, demoteInProgressTodos, clearWatchdog, getWorkspaceSessionId]
+    [isLoading, addMessage, setLoading, addSession, setSessionId, demoteInProgressTodos, clearWatchdog, getCurrentSessionId]
   )
 
   const cancel = useCallback(async () => {
     clearWatchdog()
     // 带上会话 id：只停这一个会话，别把别的会话的长任务一起 abort 掉
     // （首轮的临时 id 后端不认识，会退回全量取消，停止按钮照常有效）
-    await window.claude.cancel(getWorkspaceSessionId(pendingWorkspace.current) ?? undefined)
+    await window.claude.cancel(getCurrentSessionId() ?? undefined)
     setLoading(false)
     // 中断运行 → 当前会话的 in_progress 归一为 pending（completed 保留）
-    demoteInProgressTodos(pendingWorkspace.current)
-  }, [setLoading, demoteInProgressTodos, clearWatchdog, getWorkspaceSessionId])
+    demoteInProgressTodos()
+  }, [setLoading, demoteInProgressTodos, clearWatchdog, getCurrentSessionId])
 
   /**
    * 会话级配置写入用的 id：把当前工作区的会话 id 解析成主进程认识的**后端** id。
@@ -809,10 +826,10 @@ export function useClaude() {
    */
   const resolveConfigSessionIdForActiveWorkspace = useCallback(() => (
     resolveConfigSessionId(
-      getWorkspaceSessionId(useStageStore.getState().viewMode),
+      getCurrentSessionId(),
       useTodoStore.getState().aliases,
     )
-  ), [getWorkspaceSessionId])
+  ), [getCurrentSessionId])
 
   const updateConfig = useCallback(async (partial: Partial<ClaudeConfig>) => {
     // cwd 是"跑在哪"，全局；其余四项可以按会话写
@@ -863,7 +880,7 @@ export function useClaude() {
     syncSessions,
     loadSessionMessages,
     loadStageSession,
-    clearStageSession,
+    newConversation,
     listBranches,
     switchBranch,
     branchSession,

@@ -1497,6 +1497,56 @@ button, a, input, textarea, select {
 .narration-content {
   padding: 24px 28px;
 }
+/* 旁白/写作的落款：交接答复才有。浅一档、小一号，读起来像署名而不是一句正文 */
+.stage-speaker-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 3px 9px 3px 4px;
+  border-radius: 999px;
+  background: var(--stage-glass);
+  border: 1px solid var(--stage-border-faint);
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-on-surface-variant);
+  user-select: none;
+}
+.stage-speaker-fallback {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 600;
+  background: var(--stage-glass-strong);
+}
+.stage-speaker-name {
+  font-weight: 600;
+  color: var(--text-on-surface);
+}
+.stage-speaker-dot,
+.stage-speaker-label {
+  color: var(--text-outline);
+}
+/* 产物轮：署名浮在画布顶部居中（画布从 64px 起，这里占上面那条空白） */
+.stage-card-speaker {
+  position: absolute;
+  top: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  pointer-events: none;
+}
+.stage-card-speaker .stage-speaker-tag {
+  margin-bottom: 0;
+  background: var(--stage-glass-strong);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: var(--stage-border);
+}
 .narration-line {
   font-size: 14px;
   line-height: 1.85;
@@ -2578,133 +2628,51 @@ button, a, input, textarea, select {
   flex-direction: column;
   gap: clamp(2px, 1.2cqw, 4px);
 }
-.stage-sessions-empty {
-  font-size: 12px;
-  color: var(--text-outline-variant);
-  text-align: center;
-  padding: 24px 0;
-}
-
-/* 条目：仓库@机器 + 时间/操作 / 标题 / 分支 */
-.stage-session-item {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(1px, 0.5cqw, 2px);
-  padding: clamp(5px, 1.9cqw, 7px) clamp(8px, 2.9cqw, 11px);
-  border-radius: clamp(9px, 3.4cqw, 12px);
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.stage-session-item:hover {
-  background: var(--stage-glass);
-}
-.stage-session-item.is-active {
-  background: var(--stage-hover-strong);
-}
-.stage-session-head {
+/* 搜索框：和 chat 侧栏同一个交互（有输入时描边变主题色） */
+.stage-sessions-search {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  flex-shrink: 0;
+  height: 28px;
+  margin: 0 2px 6px;
+  padding: 0 8px;
+  border: 1px solid var(--stage-border-faint);
+  border-radius: 8px;
+  background: var(--stage-hover);
 }
-.stage-session-scope {
+.stage-sessions-search:focus-within {
+  border-color: var(--accent-primary);
+}
+.stage-sessions-search > input {
   flex: 1;
   min-width: 0;
-  font-size: clamp(10px, 3cqw, 11px);
-  line-height: 1.4;
-  color: var(--text-outline);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 11px;
+  color: var(--text-on-surface);
 }
-/* 时间与操作同格：hover 时时间淡出、操作浮出 */
-.stage-session-aside {
-  position: relative;
+.stage-sessions-search > input::placeholder {
+  color: var(--text-outline-variant);
+}
+.stage-sessions-search-clear {
   flex-shrink: 0;
-  display: flex;
-  align-items: center;
-}
-.stage-session-time {
-  font-size: clamp(10px, 3cqw, 11px);
-  line-height: 1.4;
-  color: var(--text-outline);
-  transition: opacity 0.12s;
-}
-.stage-session-actions {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s;
-}
-.stage-session-item:hover .stage-session-time {
-  opacity: 0;
-}
-.stage-session-item:hover .stage-session-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-.stage-session-act {
-  width: clamp(14px, 4.5cqw, 17px);
-  height: clamp(14px, 4.5cqw, 17px);
+  width: 14px;
+  height: 14px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 5px;
   background: transparent;
-  color: var(--text-outline);
+  color: var(--text-outline-variant);
   cursor: pointer;
-  transition: color 0.15s, background 0.15s;
-}
-.stage-session-act:hover {
-  background: var(--stage-glass-strong);
-  color: var(--text-on-surface);
-}
-.stage-session-act.is-danger:hover {
-  color: var(--error);
 }
 
-.stage-session-title {
-  font-size: clamp(12px, 4.2cqw, 14.5px);
-  line-height: 1.45;
-  font-weight: 500;
-  color: var(--text-on-surface);
-  /* 未选中压暗：和选中底一起构成选中态，悬停/选中回全亮 */
-  opacity: 0.68;
-  transition: opacity 0.15s;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.stage-session-item:hover .stage-session-title,
-.stage-session-item.is-active .stage-session-title {
-  opacity: 1;
-}
-/* 无分支时用 min-height 留行槽，条目高度统一 */
-.stage-session-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 1.4em;
-  font-size: clamp(10px, 3cqw, 11px);
-  line-height: 1.4;
-  color: var(--text-outline);
-}
-.stage-session-branch {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* 分支图标跟字号走（覆盖 SVG 上的 width/height 属性） */
-.stage-session-meta > svg {
-  flex-shrink: 0;
-  width: clamp(9px, 2.7cqw, 11px);
-  height: clamp(9px, 2.7cqw, 11px);
+/* BotList 在抽屉里：卡片圆角/内距跟随抽屉宽度（BotList 自身是 chat 侧栏的像素值） */
+.stage-sessions .bot-card {
+  border-radius: 9px;
 }
 
 /* ===== 用户消息时间轴（右下角）：Hook Sidebar 钩轨导航 =====
@@ -3072,6 +3040,249 @@ button.tool-spot-all:hover {
 .toolflow-subtask-text {
   flex: 1;
   min-width: 0;
+}
+
+/* ===== 派工回执（目标 Bot 自己的窗口）：只有一条「已完成来自谁的委派」 =====
+   这一屏本来就该是空的：B 只是被派去干活，没跟用户说话。给它一段正文反而像自言自语。 */
+.stage-receipts {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 20;
+}
+.stage-receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--stage-glass-strong, rgba(24, 24, 28, 0.72));
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid var(--stage-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  pointer-events: auto;
+}
+.stage-receipt-ico {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #06231a;
+  background: #34d399;
+}
+.stage-receipt-text {
+  font-size: 12px;
+  color: var(--text-on-surface-variant);
+  white-space: nowrap;
+}
+.stage-receipt-text b {
+  font-weight: 600;
+  color: var(--text-on-surface);
+}
+
+/* ===== 派工栏（Stage 右缘）：我派出去的 Bot 正在/已经干完的活 =====
+   与左侧 .tool-spot 对称：左=这一轮调了哪些工具，右=这一轮请谁干活。
+   刻意避开右上角 todo 卡（top:46 / right:20）和右下角时间轴（right:40），
+   垂直居中，所以定在 top:46% 而不是贴边。 */
+.stage-delegations {
+  position: absolute;
+  right: 10px;
+  top: 46%;
+  transform: translateY(-50%);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+.stage-deleg-item {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  background: none;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.26));
+  transition: transform 0.15s, filter 0.2s;
+}
+.stage-deleg-item:hover {
+  transform: translateX(-2px);
+  filter: drop-shadow(0 3px 9px rgba(0, 0, 0, 0.34));
+}
+.stage-deleg-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s ease;
+}
+.stage-deleg-item:hover .stage-deleg-face {
+  transform: scale(1.06);
+}
+.stage-deleg-fallback {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-on-surface-variant);
+}
+/* 正在跑：不套圆底，直接让头像自己发光呼吸（阴影跟着头像轮廓走）。
+   发光挂在 face 上而不是 item 上，这样 hover 的投影不会被动画覆盖掉。 */
+.stage-deleg-item[data-status="running"] .stage-deleg-face {
+  animation: deleg-breathe 2s ease-in-out infinite;
+}
+@keyframes deleg-breathe {
+  0%, 100% {
+    filter: drop-shadow(0 0 0 rgba(96, 165, 250, 0));
+  }
+  50% {
+    filter: drop-shadow(0 0 7px rgba(96, 165, 250, 0.9));
+  }
+}
+/* 完成 / 失败：状态只由右上角徽标表达，头像本身不加圈不加框 */
+/* 右上角完成徽标：emoji 优先（Bot 自己挑的那个），没有就是一只对勾 */
+.stage-deleg-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: #06231a;
+  background: #34d399;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.28), 0 1px 4px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+.stage-deleg-badge[data-outcome="error"] {
+  color: #2a0708;
+  background: #ff8b8b;
+}
+.stage-deleg-badge[data-kind="emoji"] {
+  /* Bot 自带 emoji：直接当贴纸压在头像角上，不套色块 —— 再套一层就等于
+     又把「完成」画成了另一颗圆形容器。描边影子保证浅色背景上也不糊。 */
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  font-size: 13px;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.75)) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
+}
+/* 未读：徽标外再点一颗小绿点，切回 Stage 时一眼看到「有新结果」 */
+.stage-deleg-item[data-unseen="true"]::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: -1px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  box-shadow: 0 0 6px var(--accent-primary);
+}
+.stage-deleg-more {
+  min-width: 26px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 0;
+  background: none;
+  color: var(--text-outline);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 0.15s;
+}
+.stage-deleg-more:hover {
+  color: var(--text-on-surface);
+}
+
+/* ===== 交接完成的短提示（底部居中，输入胶囊之上） ===== */
+.stage-whisper {
+  position: absolute;
+  /* 居中用 left/right 0 + margin auto，不用 translateX：
+     motion 动画会写 transform 做 y/scale，两者抢同一个属性会把居中甩掉。 */
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: fit-content;
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, 74vw);
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  background: var(--stage-glass-strong);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid var(--stage-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  text-align: left;
+}
+.stage-whisper-ico {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #06231a;
+  background: #34d399;
+}
+.stage-whisper[data-outcome="error"] .stage-whisper-ico {
+  color: #2a0708;
+  background: #ff8b8b;
+}
+.stage-whisper-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--text-on-surface-variant);
+}
+.stage-whisper-text b {
+  color: var(--text-on-surface);
+  font-weight: 600;
+}
+.stage-whisper-preview {
+  color: var(--text-outline);
+}
+.stage-whisper-action {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-primary);
 }
 
 /* ===== Chat scroll: 顶部渐隐（多段缓动，避免线性渐变的生硬感） ===== */

@@ -42,6 +42,7 @@ const claude = {
   getAgentCore: vi.fn(() => ({
     onSessionUpdated: vi.fn(() => () => {}),
     onBotActivity: vi.fn(() => () => {}),
+    onHandoffSettled: vi.fn(() => () => {}),
     onRoutineChanged: vi.fn(() => () => {}),
   })),
 }

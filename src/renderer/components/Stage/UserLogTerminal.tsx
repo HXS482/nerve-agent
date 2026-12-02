@@ -99,7 +99,7 @@ function Rail({
 }
 
 export function UserLogTerminal({ messages }: { messages: ChatMessage[] }) {
-  const currentSessionId = useStageStore((s) => s.stageSessionId)
+  const currentSessionId = useChatStore((s) => s.currentSessionId)
   const selectedRoundId = useStageStore((s) => s.selectedRoundId)
   const setSelectedRoundId = useStageStore((s) => s.setSelectedRoundId)
   // 焦点导轨色：dark 绿光压黑壁纸，light 换深绿保对比

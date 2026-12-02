@@ -289,6 +289,24 @@ export const MessageBubble = memo(function MessageBubble({ message, prevRole, on
    */
   if (message.answeredBy) {
     const text = getMessageText(message)
+    /*
+     * 派工回执：目标 Bot 自己窗口里的一行「已完成来自谁的委派」。
+     *
+     * 它不是一段对话，不该占一个气泡 —— 气泡会让人以为 B 把那段答复也说了一遍。
+     * 只留一张窄条：勾 + 来源 Bot + 任务摘要（tooltip）。
+     */
+    if (message.handoffReceipt) {
+      return (
+        <div className="animate-fade-in" data-slot="message" data-from="assistant" style={{ marginBottom: sameRole ? 6 : 18 }}>
+          <HandoffReceipt
+            fromBotId={message.handoffReceipt.fromBotId}
+            fromName={message.handoffReceipt.fromName}
+            task={message.handoffReceipt.task}
+            at={message.timestamp}
+          />
+        </div>
+      )
+    }
     return (
       <div className="animate-fade-in" data-slot="message" data-from="assistant" style={{ marginBottom: sameRole ? 8 : 20 }}>
         <HandoffSpeaker botId={message.answeredBy} name={message.answeredByName} />
@@ -547,6 +565,57 @@ function HandoffSpeaker({ botId, name }: { botId: string; name?: string }) {
       )}
       <span style={{ fontSize: '11px', color: 'var(--text-on-surface-variant)' }}>{label}</span>
       <span style={{ fontSize: '10px', color: 'var(--text-outline-variant)' }}>· 交接答复</span>
+    </div>
+  )
+}
+
+/**
+ * 目标 Bot 窗口里的派工回执。
+ *
+ * 与 HandoffSpeaker 不同：这里不是「谁说了这段话」，而是「这件活是谁派给我的、已经做完」。
+ * 所以画成一条低调的窄行，不套气泡 —— 它不该被误读成一段对话。
+ */
+function HandoffReceipt({
+  fromBotId,
+  fromName,
+  task,
+  at,
+}: {
+  fromBotId: string
+  fromName?: string
+  task?: string
+  at: number
+}) {
+  const bots = useRoutineStore((s) => s.bots)
+  const from = bots.find((b) => b.id === fromBotId)
+  const label = fromName || from?.name || fromBotId || 'Bot'
+
+  return (
+    <div
+      className="flex items-center gap-1.5"
+      title={task ? `委派内容：${task}` : undefined}
+      style={{
+        padding: '5px 10px',
+        borderRadius: 999,
+        background: 'var(--bg-surface-container)',
+        border: '1px solid var(--border-subtle)',
+        width: 'fit-content',
+        maxWidth: '80%',
+      }}
+    >
+      <span
+        className="shrink-0 rounded-full flex items-center justify-center"
+        style={{ width: 14, height: 14, background: 'var(--accent-primary)', color: 'var(--accent-on-primary)' }}
+        aria-hidden
+      >
+        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 6L9 17l-5-5" />
+        </svg>
+      </span>
+      <span style={{ fontSize: 11.5, color: 'var(--text-on-surface-variant)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        已完成来自 <b style={{ fontWeight: 600, color: 'var(--text-on-surface)' }}>{label}</b> 的委派
+      </span>
+      <span style={{ fontSize: 10, color: 'var(--text-outline-variant)' }}>{formatMessageTime(at)}</span>
     </div>
   )
 }

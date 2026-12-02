@@ -94,6 +94,12 @@ const api = {
     ipcRenderer.on(IPC_CHANNELS.SESSION_UPDATED, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.SESSION_UPDATED, handler)
   },
+  /** 一跳交接的终态（成功/失败、落地会话、答复首行），Stage 派工栏据此收尾。 */
+  onHandoffSettled: (callback: (event: import('../shared/types').HandoffSettled) => void) => {
+    const handler = (_event: any, payload: import('../shared/types').HandoffSettled) => callback(payload)
+    ipcRenderer.on(IPC_CHANNELS.HANDOFF_SETTLED, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.HANDOFF_SETTLED, handler)
+  },
   onHeartbeat: (callback: () => void) => {
     const handler = () => callback()
     ipcRenderer.on(IPC_CHANNELS.HEARTBEAT, handler)

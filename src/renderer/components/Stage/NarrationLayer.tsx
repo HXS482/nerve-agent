@@ -3,10 +3,11 @@ import { motion } from 'motion/react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
+import { SpeakerTag, type Speaker } from './SpeakerTag'
 
 // 纯文字回复的旁白层：保留 Apple Music 式的逐行渐现，但按正文阅读排版。
 // 正文含 ``` 围栏代码块（不再单独落卡，随正文渲染），逐段渐现。
-export function NarrationLayer({ text }: { text: string }) {
+export function NarrationLayer({ text, speaker }: { text: string; speaker?: Speaker }) {
   // 按段落切块（空行分隔）：代码块整体为一段，避免逐行拆散代码
   const segments = useMemo(() => {
     const blocks: string[] = []
@@ -61,6 +62,8 @@ export function NarrationLayer({ text }: { text: string }) {
     >
       <div className="narration-scroll">
         <div className="narration-content">
+          {/* 落款：这一轮最后说话的不是本会话 Bot（交接答复），不署名会读成「它自己说的」 */}
+          {speaker && <SpeakerTag speaker={speaker} />}
           {segments.map((block, i) => {
             const isFence = block.trimStart().startsWith('```')
             return (

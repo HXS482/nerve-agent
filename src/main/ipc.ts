@@ -688,6 +688,15 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
     }
   })
   window.on('closed', offBotActivity)
+
+  // 一跳交接的终态：Stage 的派工栏靠它从转圈收成对勾/叹号。
+  // 与 SESSION_UPDATED 是两件事 —— 那个说「会话内容变了」，这个说「谁干完了、干成什么样」。
+  const offHandoffSettled = claude.getAgentCore().onHandoffSettled((event) => {
+    if (!window.isDestroyed()) {
+      window.webContents.send(IPC_CHANNELS.HANDOFF_SETTLED, event)
+    }
+  })
+  window.on('closed', offHandoffSettled)
   // ── Tickets（右侧栏 Tasks 视图）──────────────────────────
     //
     // Gateway 未启动时这几个都返回空/失败而不是抛错：

@@ -14,6 +14,19 @@ export interface StageRound {
   startTs: number
   artifactCards: StageCardData[]
   textSegments: string[]
+  /**
+   * 这一轮正文最后一段是谁写的。
+   *
+   * 交接（message_bot）的答复会以目标 Bot 的身份写进发起方会话；Stage 不画气泡，
+   * 所以必须把落款单独带出来，否则用户在 A 的窗口里看到一段无名的话。
+   */
+  textSpeaker?: StageSpeaker
+  /**
+   * 这一轮里的派工回执（只有目标 Bot 自己的窗口才有）。
+   *
+   * 回执不是对话内容：不进展旁白、不挂落款，渲染层只把它当一条状态标签。
+   */
+  receipts?: StageReceipt[]
   /** 该轮的用户消息文本（仅 fromUser 轮有值） */
   userText: string
   /** false = 会话恢复时 assistant 开头的孤儿轮（auto-*），不进消息列表 */
@@ -55,12 +68,28 @@ export interface StageViewModel {
   writingText: string
   /** 写作卡是否仍在流式产出 */
   writingStreaming: boolean
+  /** 旁白/写作的落款：只有「这段话不是本会话 Bot 说的」时才非空 */
+  textSpeaker?: StageSpeaker
+  /** 焦点轮里的派工回执（目标 Bot 自己的窗口） */
+  receipts?: StageReceipt[]
   /** 焦点轮 id（旁白渐现动画的 key + 列表高亮行判定） */
   focusRoundId: string | null
   /** 用户消息列表数据源 */
   rounds: StageRoundSummary[]
 }
 
+/** 一段正文的落款。botId 是「谁说的」，name 用来显示。 */
+export interface StageSpeaker {
+  botId: string
+  name?: string
+}
+
+export interface StageReceipt {
+  fromBotId: string
+  fromName?: string
+  task?: string
+  at: number
+}
 // ─── 代码块抽取 ───
 // 从 assistant 文本里抽出 ``` 围栏代码块作为产物卡，剩余文字仍走旁白/批注。
 // 只认「开栅栏后换行」的块级围栏；行内单反引号、未闭合围栏保持原样。
@@ -222,11 +251,30 @@ function groupRounds(messages: ChatMessage[], isLoading = false): StageRound[] {
     }
     if (msg.role !== 'assistant') continue
     const r = current ?? newRound(`auto-${msg.id}`, msg.timestamp, '', false)
+    // 回执只进侧位状态标签，不进正文/产物：它是「这件活做完了」，不是一段回答。
+    if (msg.handoffReceipt?.fromBotId) {
+      ;(r.receipts ??= []).push({
+        fromBotId: msg.handoffReceipt.fromBotId,
+        ...(msg.handoffReceipt.fromName ? { fromName: msg.handoffReceipt.fromName } : {}),
+        ...(msg.handoffReceipt.task ? { task: msg.handoffReceipt.task } : {}),
+        at: msg.timestamp,
+      })
+      continue
+    }
     // 流式优化：历史消息不可变，其解析产物按消息对象弱缓存；
     // 每次流式 flush 只有最后一条消息（内容在增长）需要重解析，长会话不再整轮重算
     const c = assistantContribution(msg, msg === messages[messages.length - 1], isLoading)
     r.artifactCards.push(...c.artifactCards)
     r.textSegments.push(...c.textSegments)
+    /*
+     * 落款跟着正文走，不跟着轮走：一轮里本会话 Bot 先说「我去问一下」、
+     * 目标 Bot 的答复随后追加进来，前一段的落款必须留在原来那句话上。
+     * 后到的落款覆盖前面的 —— 只有最后说话的那个人，才配得上「这段话是谁说的」。
+     */
+    // 有正文或有产物都算「这轮它交付了东西」：只有一张图的答复（晨报）也要署名
+    if (c.speaker && (c.textSegments.length > 0 || c.artifactCards.length > 0)) {
+      r.textSpeaker = c.speaker
+    }
     r.codingOps.push(...c.codingOps)
     // 同一 html 迭代 Write 只留最后一次覆盖（todo 分步交付不叠重复卡）
     mergeWebCardsByPath(r)
@@ -240,6 +288,8 @@ interface MsgContribution {
   artifactCards: StageCardData[]
   textSegments: string[]
   codingOps: CodingOp[]
+  /** 这条消息的正文落款（交接答复才有）；没有 = 本会话 Bot 说的 */
+  speaker?: StageSpeaker
 }
 
 const contributionCache = new WeakMap<ChatMessage, MsgContribution>()
@@ -376,7 +426,25 @@ function assistantContribution(msg: ChatMessage, isLastMsg: boolean, isLoading =
   // 前置跳过对文本引用卡无效。这里统一移除「与生成结果同名但不是生成卡」的图片卡，
   // 同一张图只保留 GenerateImage 的动画卡。
   pruneDuplicateImageCards({ artifactCards } as StageRound, genResultPaths)
-  const contribution: MsgContribution = { artifactCards, textSegments, codingOps }
+  /*
+   * 落款来自消息级元数据（交接答复才有）。缓存里一并带上：历史消息的贡献是被复用的。
+   *
+   * 派工回执不带落款：它写在目标 Bot 自己的会话里，那句话本来就是「我这边的状态」，
+   * 挂上「交接答复」会让人以为 B 复述了那段答复。
+   */
+  const contribution: MsgContribution = {
+    artifactCards,
+    textSegments,
+    codingOps,
+    ...(msg.answeredBy && !msg.handoffReceipt
+      ? {
+          speaker: {
+            botId: msg.answeredBy,
+            ...(msg.answeredByName ? { name: msg.answeredByName } : {}),
+          },
+        }
+      : {}),
+  }
   if (!isLastMsg) contributionCache.set(msg, contribution)
   return contribution
 }
@@ -384,7 +452,11 @@ function assistantContribution(msg: ChatMessage, isLastMsg: boolean, isLoading =
 export function buildStageView(messages: ChatMessage[], selectedRoundId?: string | null, isLoading = false): StageViewModel {
   const allRounds = groupRounds(messages, isLoading)
   // 空轮（用户只发了文字、agent 尚未回复的瞬间）不参与焦点/卡片，但进列表
-  const liveRounds = allRounds.filter((r) => r.artifactCards.length > 0 || r.textSegments.length > 0)
+  // 回执也算「这一轮有东西要展示」：目标 Bot 的窗口里只有一条回执时，
+  // 它是焦点轮的内容，不该被当成空会话。
+  const liveRounds = allRounds.filter(
+    (r) => r.artifactCards.length > 0 || r.textSegments.length > 0 || (r.receipts?.length ?? 0) > 0,
+  )
 
   // 焦点轮：有效选中优先，否则最新轮；选中空轮/悬空 id 时回落最新，回复流入后自动跳正
   const focused = (selectedRoundId && liveRounds.find((r) => r.id === selectedRoundId)) || null
@@ -442,11 +514,28 @@ export function buildStageView(messages: ChatMessage[], selectedRoundId?: string
       artifactKinds: [...new Set(r.artifactCards.map((c) => c.kind))],
     }))
 
+  /*
+   * 落款只在「这一轮最后说话的是别的 Bot」时才有值。
+   *
+   * 产物轮也要带出来：答复里如果夹着一张图（晨报就是这样），正文会退成批注、
+   * 图片卡上又不画批注，不署名就彻底看不出这段话是报告Bot说的。
+   * 由渲染层决定挂在哪：旁白/写作挂在正文上方，产物轮挂在画布顶部。
+   */
+  const speakingRound = focusRound?.textSpeaker
+  /*
+   * 回执放宽到整个会话：目标 Bot 的窗口里通常只有一条回执、没有别的轮次，
+   * 它可能挂在「孤儿轮」（会话恢复时 assistant 开头、没有用户消息）上，
+   * 也可能在用户后来随便问了一句之后被挤出焦点轮。两种都该继续显示。
+   */
+  const receipts = allRounds.flatMap((r) => r.receipts ?? [])
+
   return {
     cards,
     narrationText: isWriting ? '' : narrationText,
     writingText: isWriting ? narrationText : '',
     writingStreaming: isWriting && !!isLoading,
+    ...(speakingRound ? { textSpeaker: speakingRound } : {}),
+    ...(receipts && receipts.length > 0 ? { receipts } : {}),
     focusRoundId: focusRound?.id ?? null,
     rounds,
   }

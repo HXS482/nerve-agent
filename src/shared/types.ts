@@ -136,6 +136,8 @@ export const IPC_CHANNELS = {
   SESSION_UPDATED: 'session:updated',
   /** 某个 Bot 正在/不再跑交接的一跳（侧栏按它画转圈） */
   BOT_ACTIVITY: 'bot:activity',
+  /** 一跳交接有了终态（答复已落地 / 彻底失败）：Stage 的派工栏靠它收尾 */
+  HANDOFF_SETTLED: 'handoff:settled',
   MCP_BRIDGE_STATUS: 'mcp-bridge:status',
   MCP_BRIDGE_TOGGLE: 'mcp-bridge:toggle',
 } as const
@@ -272,6 +274,32 @@ export interface BotActivity {
   working: boolean
 }
 
+/**
+ * 一跳交接的终态。
+ *
+ * 与 BotActivity 分开：那边只回答「在动 / 不在动」，这边要回答「它干完了吗、
+ * 干成什么样、结果在哪个会话」。Stage 的派工栏需要后者，否则只能一直转圈。
+ */
+export interface HandoffSettled {
+  /** 发起方会话：Stage 只对正在看的会话展示派工状态。 */
+  threadId: string
+  fromBotId: string
+  fromName?: string
+  /** 被派出去干活的 Bot。派工栏的头像、名字、emoji 都以它为准。 */
+  toBotId: string
+  toName?: string
+  /**
+   * done —— 答复已写进会话；error —— 重试到上限，会话里会有一条发起方的「没回来」。
+   * 注意 error 的落地会话是发起方会话，done 可能是目标 Bot 自己的会话（deliver=message）。
+   */
+  outcome: 'done' | 'error'
+  /** 答复真正写进的会话；点击派工卡跳这里。 */
+  landedSessionId: string
+  /** 答复首行 / 失败原因，≤120 字；派工栏 tooltip 与短提示共用。 */
+  preview?: string
+  at: number
+}
+
 export interface ChatMessage {
   id: string
   role: MessageRole
@@ -287,6 +315,19 @@ export interface ChatMessage {
    */
   answeredBy?: string
   answeredByName?: string
+  /**
+   * 目标 Bot 自己窗口里的「派工回执」。
+   *
+   * A 派活给 B 时，B 的原话统一落在 A 的会话里（answeredBy 走交接答复 UI）；
+   * B 自己的窗口只留一条「已完成来自谁的委派」，避免同一段话在两个窗口各存一份、
+   * 也避免 B 的会话被别人的答复撑满。
+   */
+  handoffReceipt?: {
+    fromBotId: string
+    fromName?: string
+    /** 派给 B 的任务摘要（回执的 tooltip）。 */
+    task?: string
+  }
   cost?: number
   usage?: {
     inputTokens: number

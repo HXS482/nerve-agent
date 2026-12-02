@@ -119,7 +119,7 @@ describe('handoff runner 的投递分支', () => {
         appendBotMessage: async (input) => {
             appended.push(input)
           },
-          resolveBotSession: async (_botId, fallback) => fallback,
+          resolveBotSession: async () => null,
       },
     })
 
@@ -141,6 +141,50 @@ describe('handoff runner 的投递分支', () => {
       text: '上周有 3 个 PR',
       speakerIsAsker: false,
     })
+    expect(appended[0].receipt).toBeUndefined()
+  })
+
+  it('目标 Bot 有自己的会话：答复回发起方，B 的窗口只写一条回执', async () => {
+    const queue = fakeQueue()
+    const appended: any[] = []
+    const touched: string[] = []
+    const runner = createHandoffRunner({
+      queue,
+      owner: 'w1',
+      retryBaseMs: 0,
+      delivery: {
+        run: async () => '晚上好呀，今天是晴天。',
+        appendBotMessage: async (input) => {
+          appended.push(input)
+        },
+        resolveBotSession: async () => 'sess-b-home',
+      },
+      onSessionTouched: (id) => touched.push(id),
+    })
+
+    queue.offer('k1', work())
+    await runner.sweep()
+    await runner.sweep()
+
+    expect(appended).toHaveLength(2)
+    expect(appended[0]).toMatchObject({
+      sessionId: 'sess-asker',
+      botId: 'bot_b',
+      text: '晚上好呀，今天是晴天。',
+    })
+    expect(appended[0].receipt).toBeUndefined()
+
+    expect(appended[1]).toMatchObject({
+      sessionId: 'sess-b-home',
+      botId: 'bot_b',
+      text: '已完成来自 Assistant 的委派',
+    })
+    expect(appended[1].receipt).toMatchObject({
+      fromBotId: 'bot_a',
+      fromName: 'Assistant',
+      task: 'count open PRs',
+    })
+    expect(touched).toEqual(['sess-b-home'])
   })
 
   it('跑失败：重试到上限后去会话里用发起方的身份说一句', async () => {
@@ -159,7 +203,7 @@ describe('handoff runner 的投递分支', () => {
         appendBotMessage: async (input) => {
             appended.push(input)
           },
-          resolveBotSession: async (_botId, fallback) => fallback,
+          resolveBotSession: async () => null,
       },
     })
 
@@ -189,7 +233,7 @@ describe('handoff runner 的投递分支', () => {
       delivery: {
         run: async () => 'x',
         appendBotMessage: async () => {},
-        resolveBotSession: async (_botId, fallback) => fallback,
+        resolveBotSession: async () => null,
       },
     })
     const swept = await runner.sweep()
@@ -202,7 +246,7 @@ describe('handoff runner 的投递分支', () => {
     const runner = createHandoffRunner({
       queue,
       owner: 'w1',
-      delivery: { run: async () => 'ok', appendBotMessage: async () => {}, resolveBotSession: async (_b, f) => f },
+      delivery: { run: async () => 'ok', appendBotMessage: async () => {}, resolveBotSession: async () => null },
     })
     queue.offer('k1', work())
     expect(queue.offer('k1', work())).toBe('already')
@@ -223,7 +267,7 @@ describe('handoff runner 的投递分支', () => {
       delivery: {
         run: () => new Promise<string>((r) => { finishHop = () => r('done') }),
         appendBotMessage: async () => {},
-        resolveBotSession: async (_b, f) => f,
+        resolveBotSession: async () => null,
       },
     })
     queue.offer('k1', work())

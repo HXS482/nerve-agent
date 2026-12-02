@@ -26,7 +26,7 @@ import {
   scratchSessionId,
   type HandoffCtx,
 } from './bot-handoff'
-import { createHandoffRunner, type HandoffWork } from './handoff-runner'
+import { createHandoffRunner, type HandoffWork, type HandoffOutcome } from './handoff-runner'
 import { HopQueue } from '../store/hop-queue'
 import type { BotInfo } from './bot-registry'
 import { RoutineStore } from '../store/routine-store'
@@ -37,7 +37,14 @@ import { OffloadBridge } from '../offload-bridge'
 import { HookRegistry } from '../hook-registry'
 import type { OutputChannel } from './output-channel'
 import { isElectronChannel } from './output-channel'
-import type { ClaudeConfig, SendMessagePayload, FileAttachment, ContentBlock, BotActivity } from '../../shared/types'
+import type {
+  ClaudeConfig,
+  SendMessagePayload,
+  FileAttachment,
+  ContentBlock,
+  BotActivity,
+  HandoffSettled,
+} from '../../shared/types'
 import { SessionContext, SessionContextManager, createSessionContext } from './session-context'
 import { mergeConfig, mergeConfigForSession } from './session-config'
 import { resolveCwd } from './session-cwd'
@@ -337,7 +344,13 @@ export class AgentCore {
       const e = entry as {
         type?: string
         summary?: unknown
-        message?: { content?: unknown; answeredBy?: unknown; answeredByName?: unknown; speakerIsAsker?: unknown }
+        message?: {
+          content?: unknown
+          answeredBy?: unknown
+          answeredByName?: unknown
+          speakerIsAsker?: unknown
+          handoffReceipt?: unknown
+        }
       }
       if (e.type === 'summary') {
         messages.push({ role: 'user', content: `[Context Summary] ${e.summary}` })
@@ -375,6 +388,11 @@ export class AgentCore {
         }
       } else if (e.type === 'assistant') {
         const msg = e.message
+        /*
+         * 派工回执只是给界面看的一行旁证（「已完成来自谁的委派」），不是对话内容。
+         * 原样喂给模型会让 B 以为自己说过/收到过这句话，之后被追问时会照着编。
+         */
+        if (msg?.handoffReceipt) continue
         const content = msg?.content
         const answeredBy = msg?.answeredBy
         const speakerIsAsker = msg?.speakerIsAsker
@@ -974,7 +992,6 @@ export class AgentCore {
         ...(input.toName ? { toName: input.toName } : {}),
         ...(input.cwd ? { cwd: input.cwd } : {}),
         envelope: input.envelope,
-        ...(input.deliver ? { deliver: input.deliver } : {}),
         depth: input.depth,
         chain: input.chain,
       }),
@@ -1105,9 +1122,11 @@ export class AgentCore {
           }
         },
         appendBotMessage: async (input) => this.appendBotMessage(input),
-        resolveBotSession: async (botId, fallback) => this.resolveBotSession(botId, fallback),
+        resolveBotSession: async (botId) => this.findBotSession(botId),
       },
       onSettled: (work) => this.notifySessionUpdated(work.threadId),
+      onSessionTouched: (sessionId) => this.notifySessionUpdated(sessionId),
+      onOutcome: (out) => this.notifyHandoffSettled(this.toSettledEvent(out)),
     })
 
     this.hopRunner = runner
@@ -1187,6 +1206,7 @@ export class AgentCore {
     botName?: string
     text: string
     speakerIsAsker: boolean
+    receipt?: { fromBotId: string; fromName?: string; task?: string }
   }): Promise<void> {
     const store = await this.ensureSessionStore()
     await store.append({ sessionId: input.sessionId }, [
@@ -1199,6 +1219,7 @@ export class AgentCore {
           answeredBy: input.botId,
           answeredByName: input.botName ?? '',
           speakerIsAsker: input.speakerIsAsker,
+          ...(input.receipt ? { handoffReceipt: input.receipt } : {}),
         },
         timestamp: new Date().toISOString(),
       },
@@ -1214,22 +1235,21 @@ export class AgentCore {
   }
 
   /**
-   * 某个 Bot 自己的会话 —— deliver=message 的答复落到这里。
+   * 目标 Bot 自己的会话 —— 派工回执写进这里。
    *
-   * 三级回退，每一级都有它存在的理由：
-   *   1. 登记过的 home 会话还在 → 用它。这是 B 的「收件箱」，越稳定越好：
-   *      用户切到 B 的窗口，历次收到的消息该在同一个地方，而不是每次一个新会话。
-   *   2. 没登记（旧数据）或已被用户删掉 → 找 B 名下最近那个会话，顺手补登记。
-   *   3. 一个都没有 → 新建。此时 jsonl 还不存在，appendBotMessage 会用 flag:a
-   *      把第一条写出来；先写 meta 是为了让它一出生就归属正确的 Bot。
+   * 三级回退：
+   *   1. 登记过的 home 会话还在 → 用它（B 的收件箱，越稳定越好）。
+   *   2. 没登记或已被删 → B 名下最近那个会话，顺手补登记。
+   *   3. 一个都没有 → 新建一个空会话。用户切到 B 的窗口时必须看得到那条回执，
+   *      否则「B 窗口里只显示一个已完成委派」这件事根本无处显示。
    *
-   * 返回 fallback（发起方会话）是最后一招：答错地方也比把答复丢掉好，
-   * 至少用户看得到有人在说话。
+   * 这里只决定**回执**落在哪。答复本体固定回到发起方会话（见 handoff-runner），
+   * 所以 B 的窗口不会再出现别人的长文。
    */
-  async resolveBotSession(botId: string, fallback: string): Promise<string> {
+  async findBotSession(botId: string): Promise<string | null> {
     const reg = await this.getBotRegistry()
     const bot = await reg.get(botId)
-    if (!bot) return fallback
+    if (!bot) return null
     const store = await this.ensureSessionStore()
 
     if (bot.homeSessionId && (await store.exists(bot.homeSessionId))) return bot.homeSessionId
@@ -1249,19 +1269,13 @@ export class AgentCore {
 
     const fresh = randomUUID()
     try {
-      /*
-       * 带上 customTitle，否则侧栏那个会话显示 Untitled。
-       *
-       * 这条会话没有用户提问 —— 它是「别的 Bot 发消息给你」落地的收件箱，
-       * 标题只能由我们自己给。firstPrompt 是空的，兜底逻辑给不出东西。
-       */
       await store.setMeta(fresh, { botId, customTitle: `${bot.name} 的消息` })
       await reg.update(botId, { homeSessionId: fresh })
+      return fresh
     } catch (err) {
-      console.warn('[AgentCore] 新建 Bot 会话失败:', botId, err)
-      return fallback
+      console.warn('[AgentCore] 新建回执会话失败:', botId, err)
+      return null
     }
-    return fresh
   }
 
   /** 订阅会话内容变化（IPC / gateway 用来把变化推给自己的客户端）。 */
@@ -1276,6 +1290,15 @@ export class AgentCore {
    */
   private botActivityListeners = new Set<(a: BotActivity) => void>()
 
+  /**
+   * 订阅「一跳交接有了终态」。
+   *
+   * 与 botActivity 是两个问题：那个是「它在不在动」（一开一关），这个是「它干成了什么」
+   * （只有一次）。Stage 的派工栏必须靠后者才能从转圈变成对勾 —— 只有 working:false
+   * 的话，跳完成和跳放弃长得一模一样。
+   */
+  private handoffSettledListeners = new Set<(e: HandoffSettled) => void>()
+
   onSessionUpdated(fn: (sessionId: string) => void): () => void {
     this.sessionUpdatedListeners.add(fn)
     return () => {
@@ -1287,6 +1310,13 @@ export class AgentCore {
     this.botActivityListeners.add(fn)
     return () => {
       this.botActivityListeners.delete(fn)
+    }
+  }
+
+  onHandoffSettled(fn: (e: HandoffSettled) => void): () => void {
+    this.handoffSettledListeners.add(fn)
+    return () => {
+      this.handoffSettledListeners.delete(fn)
     }
   }
 
@@ -1307,6 +1337,38 @@ export class AgentCore {
       } catch {
         /* 监听方的错误不该影响队列 */
       }
+    }
+  }
+
+  private notifyHandoffSettled(event: HandoffSettled): void {
+    for (const fn of this.handoffSettledListeners) {
+      try {
+        fn(event)
+      } catch {
+        /* 监听方的错误不该影响队列 */
+      }
+    }
+  }
+
+  /**
+   * 队列的终态 → 渲染层事件。
+   *
+   * threadId 用 work 里的原值（发起方会话），不用 outcome 里的落地会话 ——
+   * 派工栏只在「它是我这个会话派出去的」时候显示，deliver=message 的答复落在
+   * 目标 Bot 自己的会话，两者必须分开。
+   */
+  private toSettledEvent(out: HandoffOutcome): HandoffSettled {
+    const { work } = out
+    return {
+      threadId: work.threadId,
+      fromBotId: work.fromBotId,
+      ...(work.fromName ? { fromName: work.fromName } : {}),
+      toBotId: work.toBotId,
+      ...(work.toName ? { toName: work.toName } : {}),
+      outcome: out.outcome,
+      landedSessionId: out.landedSessionId,
+      ...(out.preview ? { preview: out.preview } : {}),
+      at: Date.now(),
     }
   }
 

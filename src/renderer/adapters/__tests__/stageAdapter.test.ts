@@ -45,6 +45,90 @@ describe('buildStageView — 新一轮发出时的旁白清除', () => {
   })
 })
 
+describe('buildStageView — 交接答复的落款', () => {
+  const withSpeaker = (msgs: ChatMessage[], over: Partial<ChatMessage>): ChatMessage[] => {
+    const last = msgs[msgs.length - 1]
+    return [...msgs.slice(0, -1), { ...last, ...over }]
+  }
+
+  it('纯文字轮：落款跟着旁白走', () => {
+    const msgs = withSpeaker(
+      [msg('u1', 'user', 1000, text('问一下')), msg('a1', 'assistant', 1100, text('答复正文'))],
+      { answeredBy: 'bot_report', answeredByName: '报告Bot' },
+    )
+    const vm = buildStageView(msgs)
+    expect(vm.narrationText).toBe('答复正文')
+    expect(vm.textSpeaker).toEqual({ botId: 'bot_report', name: '报告Bot' })
+  })
+
+  it('产物轮：正文退成批注时仍然带落款（晨报那种只有图的情况）', () => {
+    const msgs = withSpeaker(
+      [
+        msg('u1', 'user', 1000, text('做晨报')),
+        msg('a1', 'assistant', 1100, text('晨报如下'), { type: 'image', src: '/tmp/report.png' }),
+      ],
+      { answeredBy: 'bot_report', answeredByName: '报告Bot' },
+    )
+    const vm = buildStageView(msgs)
+    expect(vm.cards).toHaveLength(1)
+    expect(vm.textSpeaker).toEqual({ botId: 'bot_report', name: '报告Bot' })
+  })
+
+  it('本会话 Bot 自己说的话没有落款', () => {
+    const vm = buildStageView([msg('u1', 'user', 1000, text('你好')), msg('a1', 'assistant', 1100, text('你好'))])
+    expect(vm.textSpeaker).toBeUndefined()
+  })
+
+  it('一轮里后到的答复覆盖落款：最后说话的那个人才署名', () => {
+    const msgs: ChatMessage[] = [
+      msg('u1', 'user', 1000, text('让报告Bot 做晨报')),
+      msg('a1', 'assistant', 1100, text('我去问一下')),
+      { ...msg('a2', 'assistant', 1200, text('晨报来了')), answeredBy: 'bot_report', answeredByName: '报告Bot' },
+    ]
+    const vm = buildStageView(msgs)
+    expect(vm.narrationText).toContain('晨报来了')
+    expect(vm.textSpeaker?.botId).toBe('bot_report')
+  })
+})
+
+describe('buildStageView — 派工回执', () => {
+  const receiptMsg = (over: Partial<ChatMessage> = {}): ChatMessage => ({
+    ...msg('r1', 'assistant', 1200, text('已完成来自 Assistant 的委派')),
+    answeredBy: 'bot_report',
+    handoffReceipt: { fromBotId: 'bot_a', fromName: 'Assistant', task: '写今天的晨报' },
+    ...over,
+  })
+
+  it('回执不进正文/产物，只作为状态标签带出来', () => {
+    const vm = buildStageView([receiptMsg()])
+    expect(vm.narrationText).toBe('')
+    expect(vm.cards).toHaveLength(0)
+    expect(vm.receipts).toEqual([
+      { fromBotId: 'bot_a', fromName: 'Assistant', task: '写今天的晨报', at: 1200 },
+    ])
+  })
+
+  it('回执不挂「交接答复」落款', () => {
+    const vm = buildStageView([receiptMsg()])
+    expect(vm.textSpeaker).toBeUndefined()
+  })
+
+  it('回执不会被当成空会话丢掉', () => {
+    const vm = buildStageView([receiptMsg()])
+    expect(vm.focusRoundId).not.toBeNull()
+  })
+
+  it('回执跟着会话留着，不因后来的一轮提问被挤掉', () => {
+    const vm = buildStageView([
+      receiptMsg(),
+      msg('u2', 'user', 2000, text('再问一句')),
+      msg('a2', 'assistant', 2100, text('好的')),
+    ])
+    expect(vm.receipts).toHaveLength(1)
+    expect(vm.receipts?.[0].fromBotId).toBe('bot_a')
+  })
+})
+
 describe('extractCodeBlocks — 代码块抽取', () => {
   it('抽取带语言的代码块并保留剩余文字', () => {
     const { prose, codeBlocks } = extractCodeBlocks('说明文字\n\n```ts\nconst a = 1\n```\n\n结尾')

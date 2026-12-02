@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { useClaude } from '../../hooks/useClaude'
 import { useStageStore } from '../../stores/stageStore'
 import { useChatStore } from '../../stores/chatStore'
@@ -9,11 +9,14 @@ import { SidebarToggleIcon } from '../SidebarToggleIcon'
 import { StageAvatar } from './StageAvatar'
 import { BotAvatar as AvatarFace } from '../BotAvatar/BotAvatar'
 import { SHAPES_BY_ID, shapeForBot } from '../../lib/bot-shapes'
+import { botInk } from '../../lib/bot-avatar'
 import { useBotStatus } from '../../hooks/useBotStatus'
 import { AccountPanel } from './AccountPanel'
 import { BgVideo, isVideoBg, isHtmlBg, BgHtml } from './StageBgMedia'
 import { ThinkSpot } from './ThinkSpot'
 import { ToolSpot } from './ToolSpot'
+import { StageDelegations } from './StageDelegations'
+import { StageWhisper } from './StageWhisper'
 import { UserLogTerminal } from './UserLogTerminal'
 import { ApprovalBar } from '../ApprovalBar'
 import { SelectionActions } from '../SelectionActions'
@@ -37,15 +40,20 @@ export function StageShell({ claude, onOpenSettings }: Props) {
   const stageBg = useChatStore((s) => s.stageBg)
   const isLight = useChatStore((s) => s.theme) === 'light'
   // 小球跟着本轮任务状态走：转环=真在干活，脉动=等模型，眨眼=刚收尾，红点=挂了
-  const stageSessionId = useStageStore((s) => s.stageSessionId)
-  const botStatus = useBotStatus(stageSessionId)
+  // 会话只有一条（chatStore 是权威源），Stage 只是它的另一种画法
+  const currentSessionId = useChatStore((s) => s.currentSessionId)
+  const botStatus = useBotStatus(currentSessionId)
 
-  // stage 里那只头像跟随 stage 会话所属的 Bot（不是侧栏选中的那个）
+  // stage 里那只头像跟随「当前 Bot」：侧栏显式选中的 > stage 会话所属 > 默认
   const bots = useRoutineStore((s) => s.bots)
+  const activeBotId = useChatStore((s) => s.activeBotId)
   const stageBot = useMemo(() => {
-    const botId = useChatStore.getState().sessions.find((s) => s.id === stageSessionId)?.botId
-    return (botId ? bots.find((b) => b.id === botId) : null) ?? null
-  }, [bots, stageSessionId])
+    const botId = useChatStore.getState().sessions.find((s) => s.id === currentSessionId)?.botId
+    const byActive = activeBotId ? bots.find((b) => b.id === activeBotId) : null
+    if (byActive) return byActive
+    const bySession = botId ? bots.find((b) => b.id === botId) : null
+    return bySession ?? bots.find((b) => b.isDefault) ?? bots[0] ?? null
+  }, [bots, currentSessionId, activeBotId])
   const stageShape = useMemo(
     () =>
       stageBot
@@ -55,17 +63,8 @@ export function StageShell({ claude, onOpenSettings }: Props) {
   )
   // 材质也要跟着那只 Bot，否则从侧栏点进 stage 会看到「毛绒在列表里、平涂在这儿」
   const stageMaterial = stageBot?.avatarMaterial === 'fluffy' ? 'fluffy' : 'flat'
-
-  // 自愈：当前 stage 会话若无 mode 标记（历史丢失），进入 stage 时补上
-  useEffect(() => {
-    const sid = useStageStore.getState().stageSessionId
-    if (!sid) return
-    const store = useChatStore.getState()
-    if (store.sessionModes[sid] !== 'stage') {
-      store.markSessionMode(sid, 'stage')
-      store.updateSession(sid, { mode: 'stage' })
-    }
-  }, [])
+  // 顶栏这只跟 chat 侧栏是同一张脸：墨色优先取 Bot 自己的设定色
+  const stageInk = botInk(stageBot)
 
   return (
     <div className="stage-shell">
@@ -124,12 +123,12 @@ export function StageShell({ claude, onOpenSettings }: Props) {
               shape={stageShape}
               size={44}
               status={botStatus}
-              color={isLight ? '#0a0a0c' : '#f1efe9'}
+              color={stageInk ?? (isLight ? '#0a0a0c' : '#f1efe9')}
               material={stageMaterial}
               mood={stageBot?.avatarMood === 'happy' ? 'happy' : 'neutral'}
               animate
               followPointer
-              label="Bot"
+              label={stageBot?.name ?? 'Bot'}
             />
           </div>
         </button>
@@ -145,7 +144,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
                 setSessionsOpen(false)
               }}
               onNewSession={() => {
-                claude.clearStageSession()
+                claude.newConversation()
                 setSessionsOpen(false)
               }}
               onSelectProject={(path) => {
@@ -157,6 +156,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
                 setSessionsOpen(false)
                 useStageStore.getState().setProjectPickerOpen(true)
               }}
+              status={botStatus}
             />
           </div>
         </>
@@ -167,9 +167,29 @@ export function StageShell({ claude, onOpenSettings }: Props) {
         <Stage messages={claude.messages} onSend={claude.send} onEmptyChange={setStageEmpty} />
         <ThinkSpot messages={claude.messages} />
         <ToolSpot messages={claude.messages} />
+        <StageDelegations
+          onOpen={({ botId, sessionId }) => {
+            /*
+             * 答复固定落在发起方会话，所以点派工卡通常就是「我已经在看的这一屏」——
+             * 不切 Bot、不重载，避免把 A 的窗口换成 B 的空壳。
+             * 只有落地会话确实不同（老数据 / 手工跳转）时才跟随过去。
+             */
+            if (sessionId === useChatStore.getState().currentSessionId) return
+            useChatStore.getState().setActiveBotId(botId)
+            claude.loadStageSession(sessionId)
+          }}
+        />
         <UserLogTerminal messages={claude.messages} />
         <ApprovalBar />
       </div>
+
+      <StageWhisper
+        onOpen={({ botId, sessionId }) => {
+          if (sessionId === useChatStore.getState().currentSessionId) return
+          useChatStore.getState().setActiveBotId(botId)
+          claude.loadStageSession(sessionId)
+        }}
+      />
 
       {/* 选中文字的上下文 AI 操作条（stage：旁白/卡片文字划选） */}
       <SelectionActions onAction={claude.send} />

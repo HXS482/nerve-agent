@@ -32,3 +32,8 @@ session-report-*.html
 memory/
 /AGENTS.md
 /CLAUDE.md
+
+# Local screenshots / scratch captures
+.agent-*.png
+/.agent/
+/trend.html

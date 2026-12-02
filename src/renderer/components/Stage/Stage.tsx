@@ -9,6 +9,8 @@ import { StageCard, type StageCardData } from './StageCard'
 import { TaskRows } from './TaskRows'
 import { WritingCard } from './WritingCard'
 import { NarrationLayer } from './NarrationLayer'
+import { SpeakerTag } from './SpeakerTag'
+import { StageReceipts } from './StageReceipts'
 import { CardCoverFlow } from './CardCoverFlow'
 import { EmptyState } from '../EmptyState'
 
@@ -163,7 +165,8 @@ export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessa
     },
     [onSend],
   )
-  const currentSessionId = useStageStore((s) => s.stageSessionId)
+  // 会话只有一条（chatStore 是权威源）；Stage 只是它的另一种画法
+  const currentSessionId = useChatStore((s) => s.currentSessionId)
   const selectedRoundId = useStageStore((s) => s.selectedRoundId)
   const hiddenCardIds = useStageStore((s) => s.hiddenCardIds)
   const hideCard = useStageStore((s) => s.hideCard)
@@ -180,6 +183,8 @@ export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessa
   const narrationText = vm.narrationText
   const writingText = vm.writingText
   const writingStreaming = vm.writingStreaming
+  const textSpeaker = vm.textSpeaker
+  const receipts = vm.receipts
   const focusRoundId = vm.focusRoundId
 
   // 新一轮已产出写作正文 → 重生成完成
@@ -239,8 +244,12 @@ export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessa
     previousCardCountRef.current = allCards.length
   }, [allCards.length])
 
+  // 回执也是「这一屏有东西」：B 的窗口里只有那条回执时，不该退回空状态。
+  const hasReceipts = !!receipts && receipts.length > 0
+  // 只在「这一屏本来什么都没有」时把回执浮在中央；B 后来正常聊天了就让位给内容。
+  const showReceipts = hasReceipts && allCards.length === 0 && !narrationText && !writingText
   // 生成中（等回复期间）不走空态：否则旁白清空后壁纸会随 .stage-bg 一起消失
-  const showEmptyState = allCards.length === 0 && !narrationText && !writingText && !isLoading
+  const showEmptyState = allCards.length === 0 && !narrationText && !writingText && !isLoading && !showReceipts
   // 把空态上报给 StageShell：空会话时顶栏中央那只 Bot 要隐身，否则和中央这只叠成两个
   useEffect(() => { onEmptyChange?.(showEmptyState) }, [showEmptyState, onEmptyChange])
 
@@ -254,6 +263,17 @@ export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessa
           </div>
         </div>
       )}
+      {/*
+        产物轮的落款：这一轮最后说话的是交接答复（另一个 Bot），而画布上只有卡片、
+        没有正文可挂署名。钉在画布顶部居中，只占一行，不挡卡片。
+        纯文字轮由 NarrationLayer/WritingCard 自己署名，这里不重复。
+      */}
+      {textSpeaker && allCards.length > 0 && !narrationText && (
+        <div className="stage-card-speaker">
+          <SpeakerTag speaker={textSpeaker} />
+        </div>
+      )}
+      {showReceipts && <StageReceipts receipts={receipts!} />}
       {showEmptyState ? (
         <EmptyState onActivate={() => useStageStore.getState().setViewMode('chat')} activateTitle="返回聊天模式" />
       ) : (
@@ -278,11 +298,12 @@ export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessa
             text={writingText}
             streaming={writingStreaming || regenerating}
             regenerating={regenerating}
+            speaker={textSpeaker}
             onSend={handleWritingSend}
           />
         )}
         {!writingText && !regenerating && narrationText && focusRoundId && (
-          <NarrationLayer key={focusRoundId} text={narrationText} />
+          <NarrationLayer key={focusRoundId} text={narrationText} speaker={textSpeaker} />
         )}
       </AnimatePresence>
       {/* 左下角 CoverFlow 图片浏览（会话真实图片，X 关闭的图片收进这里）：

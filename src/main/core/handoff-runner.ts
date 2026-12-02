@@ -5,8 +5,8 @@
  * 快速返回并且 fail closed；这边做「投递」—— 那是一整轮 agent，可能跑几分钟，
  * 必须扛过发起方那一轮已经结束、甚至进程重启。
  *
- * 答复的落点由 work.deliver 决定（见 bot-handoff.ts 的 DeliverMode）：
- * 问答回发起方会话，主动发消息落到目标 Bot 自己的会话。
+ * 答复的落点只有一个：发起方会话，落款是目标 Bot。
+ * 目标 Bot 自己的窗口只多一条「已完成来自谁的委派」的回执 —— 那是状态，不是对话。
  *
  * 三种行共用一条队列，靠 kind 区分：
  *   hop   —— 真正跑目标 Bot 一轮，跑完把答复入队一条 relay
@@ -46,13 +46,6 @@ export interface HandoffWork {
   chain: string[]
   /** relay 专用：要搬的原话。 */
   answer?: string
-  /**
-   * 答复落在哪。缺省（老行）当作 'reply'：那是更常见、也更安全的意图。
-   * 见 bot-handoff.ts 的 DeliverMode。
-   */
-  deliver?: 'reply' | 'message'
-  /** message 模式下答复的目标会话（relay 入队时算好，别让 runner 再查一遍）。 */
-  deliverTo?: string
   /** notice 专用：要说给用户听的那句话。 */
   notice?: string
 }
@@ -78,14 +71,20 @@ export interface HandoffDelivery {
     text: string
     /** true = 这段话是「发起方在说」（notice），false = 目标 Bot 在说（relay）。 */
     speakerIsAsker: boolean
+    /**
+     * 只写进目标 Bot 自己窗口的派工回执（不是它说的话）。
+     *
+     * 答复本体统一回到发起方会话，目标 Bot 的窗口只留这一条，
+     * 免得同一段话在两个窗口各存一份、也免得 B 的会话被别人的答复撑满。
+     */
+    receipt?: { fromBotId: string; fromName?: string; task?: string }
   }) => Promise<void>
   /**
-   * 这个 Bot 自己的会话 —— 'message' 模式要把答复落到那里。
+   * 这个 Bot 已有的会话 —— 派工回执落到那里。
    *
-   * 由上层决定（AgentCore 知道 homeSessionId 与侧栏会话），runner 不猜。
-   * 返回空串表示没有可用的会话，那种情况退回发起方会话 —— 答错地方也比丢掉好。
+   * 只查不建：没有会话就返回 null，不为了一条回执凭空给侧栏添一个会话。
    */
-  resolveBotSession: (botId: string, fallback: string) => Promise<string>
+  resolveBotSession: (botId: string) => Promise<string | null>
 }
 
 export interface HandoffRunnerOptions {
@@ -95,6 +94,14 @@ export interface HandoffRunnerOptions {
   owner: string
   /** 一行处理完（成功或失败）后的回调，供上层推送会话变化。 */
   onSettled?: (work: HandoffWork) => void
+  /** 同一行额外写入的会话（目标 Bot 的回执窗口），也要推一次变化。 */
+  onSessionTouched?: (sessionId: string) => void
+  /**
+   * 一跳的终态。与 onSettled 分开：那个回调带着「落地会话覆盖过的 threadId」，
+   * 是为了让 UI 重载正确的会话；这里要的是**原样**的发起方会话 + 目标 Bot + 结果，
+   * 派工栏拿它画「谁干完了」。
+   */
+  onOutcome?: (outcome: HandoffOutcome) => void
   /** 重试退避基数，测试里可以调小。 */
   retryBaseMs?: number
   /**
@@ -114,6 +121,29 @@ export interface HandoffSweep {
   failed: number
 }
 
+export interface HandoffOutcome {
+  /** 原样的 work：threadId 仍是发起方会话，不被落地会话覆盖。 */
+  work: HandoffWork
+  outcome: 'done' | 'error'
+  /** 答复真正写进的会话。 */
+  landedSessionId: string
+  /** 目标 Bot 自己窗口里的回执会话；没有既有会话时为 undefined。 */
+  receiptSessionId?: string
+  /** 答复首行 / 失败原因，已截断。 */
+  preview: string
+}
+
+/**
+ * 取首行并截断。
+ *
+ * 交接答复可能是一整篇 markdown（晨报就是），而派工栏 tooltip 和底部的短提示
+ * 都只有一行的高度。取首行比截前 N 个字更接近「它说了什么」—— 首行通常是标题。
+ */
+export function previewOf(text: string, maxLen = 120): string {
+  const firstLine = text.split('\n').map((l) => l.trim()).find(Boolean) ?? ''
+  return firstLine.length > maxLen ? firstLine.slice(0, maxLen) + '…' : firstLine
+}
+
 function parseWork(raw: string): HandoffWork | null {
   try {
     const w = JSON.parse(raw) as HandoffWork
@@ -127,34 +157,62 @@ function parseWork(raw: string): HandoffWork | null {
 }
 
 export function createHandoffRunner(options: HandoffRunnerOptions) {
-  const { queue, delivery, owner, onSettled } = options
+  const { queue, delivery, owner, onSettled, onSessionTouched, onOutcome } = options
   const retryBaseMs = options.retryBaseMs ?? DEFAULT_RETRY_BASE_MS
   const renewEveryMs = options.renewEveryMs ?? DEFAULT_RENEW_EVERY_MS
 
   /**
    * 把答复搬到位。
    *
-   * 落点由 deliver 决定，而不是固定写回发起方会话：
-   *   reply   → 发起方会话（用户问的是 A，答案就该在 A 里）
-   *   message → 目标 Bot 自己的会话（用户要的是「B 发消息给我」，B 说话的地方才是 B 那儿）
+   * 两处写入，语义不同：
+   *   - 答复 → 发起方会话，落款是目标 Bot（用户在哪儿问的，答案就回哪儿）
+   *   - 回执 → 目标 Bot 已有的会话，只有一行「已完成来自谁的委派」
    *
-   * 落点会话在**执行 relay 时**才解析，不是 hop 入队时：hop 可能跑几分钟，
+   * 回执会话在**执行 relay 时**才解析，不是 hop 入队时：hop 可能跑几分钟，
    * 期间用户可能新建/切换了 B 的会话，用最新那个才符合预期。
    */
-  async function deliverRelay(work: HandoffWork): Promise<string> {
-    const target =
-      work.deliver === 'message'
-        ? work.deliverTo || (await delivery.resolveBotSession(work.toBotId, work.threadId))
-        : work.threadId
-    const sessionId = target || work.threadId
+  async function deliverRelay(
+    work: HandoffWork,
+  ): Promise<{ answerSessionId: string; receiptSessionId?: string }> {
     await delivery.appendBotMessage({
-      sessionId,
+      sessionId: work.threadId,
       botId: work.toBotId,
       botName: work.toName,
       text: clipAnswer(work.answer ?? ''),
       speakerIsAsker: false,
     })
-    return sessionId
+
+    /*
+     * 目标 Bot 的窗口只留回执。
+     *
+     * 以前 deliver=message 会把整段答复搬进 B 的会话，结果是 A 的窗口里看不到 B 的原话、
+     * B 的窗口里却塞满了一段「它在向别人汇报」的长文。两者都不像用户要的：
+     * 用户在 A 里提的请求，答复就该在 A 里；切到 B 只是想确认这件活确实落在它名下。
+     */
+    let receiptSessionId: string | undefined
+    try {
+      const own = await delivery.resolveBotSession(work.toBotId)
+      if (own && own !== work.threadId) {
+        await delivery.appendBotMessage({
+          sessionId: own,
+          botId: work.toBotId,
+          botName: work.toName,
+          text: `已完成来自 ${work.fromName ?? work.fromBotId} 的委派`,
+          speakerIsAsker: false,
+          receipt: {
+            fromBotId: work.fromBotId,
+            ...(work.fromName ? { fromName: work.fromName } : {}),
+            ...(work.envelope.task ? { task: work.envelope.task } : {}),
+          },
+        })
+        receiptSessionId = own
+      }
+    } catch (err) {
+      // 回执只是旁证；写不进去不该把已经落地的答复判成失败。
+      console.warn('[HandoffRunner] 写派工回执失败:', work.toBotId, err)
+    }
+
+    return { answerSessionId: work.threadId, ...(receiptSessionId ? { receiptSessionId } : {}) }
   }
 
   /** 跳彻底失败：用发起方的身份说一句，否则用户看到的只是「Bot 说完就没了」。 */
@@ -188,9 +246,8 @@ export function createHandoffRunner(options: HandoffRunnerOptions) {
     queue.offer('relay:' + row.key, {
       ...work,
       kind: 'relay',
-      // answer 是要搬的东西；deliver / deliverTo 已经在 work 里（executeHop 收到什么就传什么），
-      // 这里显式再写一遍是因为它决定了「搬到哪」，读代码的人不该去猜 ...work 里有什么。
-      deliver: work.deliver,
+      // answer 是要搬的东西。落点已固定为发起方会话（见文件头），
+      // 老行里残留的 deliver 字段不再参与判断。
       answer,
     } satisfies HandoffWork)
   }
@@ -226,18 +283,39 @@ export function createHandoffRunner(options: HandoffRunnerOptions) {
 
     try {
       /*
-       * 落地会话与发起方会话可能不是同一个：deliver=message 时答复进的是 B 自己的对话。
-       * 通知必须指向**真正变了**的那个会话 —— 否则界面要么去重载一个没变的会话，
+       * 落地会话固定是发起方会话；目标 Bot 的回执另算一个。
+       * 通知必须指向**真正变了**的会话 —— 否则界面要么去重载一个没变的会话，
        * 要么（更糟）在 A 正在流式输出时把它整段重载、把临时文字冲掉。
        */
       let landedIn = work.threadId
-      if (work.kind === 'relay') landedIn = await withLease(row.key, () => deliverRelay(work))
+      let receiptSessionId: string | undefined
+      if (work.kind === 'relay') {
+        const delivered = await withLease(row.key, () => deliverRelay(work))
+        landedIn = delivered.answerSessionId
+        receiptSessionId = delivered.receiptSessionId
+      }
       else if (work.kind === 'notice') landedIn = await withLease(row.key, () => deliverNotice(work))
       else await withLease(row.key, () => executeHop(row, work))
 
       if (work.kind !== 'hop') {
         queue.finish(row.key)
-        onSettled?.(landedIn === work.threadId ? work : { ...work, threadId: landedIn })
+        const settledWork = landedIn === work.threadId ? work : { ...work, threadId: landedIn }
+        onSettled?.(settledWork)
+        if (receiptSessionId) onSessionTouched?.(receiptSessionId)
+        /*
+         * 终态只在真正落地的这一行上发一次：hop 行不发（它只是「B 跑完了」，
+         * 答复还在 relay 里排队），否则派工栏会在答复出现之前就报「完成」。
+         *
+         * relay = 答复搬到位（成功）；notice = 跳彻底失败后去会话里说一句「没回来」。
+         * 两者都是「这一跳到此为止」，但语义相反，派工栏不能都画成完成。
+         */
+        onOutcome?.({
+          work,
+          outcome: work.kind === 'notice' ? 'error' : 'done',
+          landedSessionId: landedIn,
+          ...(receiptSessionId ? { receiptSessionId } : {}),
+          preview: previewOf(work.kind === 'notice' ? (work.notice ?? '') : (work.answer ?? '')),
+        })
       }
       return 'delivered'
     } catch (err) {

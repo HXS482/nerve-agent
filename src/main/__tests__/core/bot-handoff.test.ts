@@ -8,7 +8,6 @@ import {
   buildBotHandoffTools,
   HANDOFF_TOOL,
   type HandoffCtx,
-  inferDeliver,
 } from '../../core/bot-handoff'
 import type { BotInfo } from '../../core/bot-registry'
 
@@ -153,15 +152,12 @@ describe('buildBotHandoffTools', () => {
     expect(buildBotHandoffTools(ctxOf({ depth: 1, caps: { maxDepth: 1, maxPerRun: 3 } }))).toEqual({})
   })
 
-  it('常开时提供 message_bot，参数是结构化的字段（含 deliver）', () => {
+  it('常开时提供 message_bot，参数是结构化的字段', () => {
     const def = buildBotHandoffTools(ctxOf())[HANDOFF_TOOL]
     expect(def).toBeTruthy()
     const props = (def.input_schema as any).properties
-    expect(Object.keys(props).sort()).toEqual(['bot', 'constraints', 'deliver', 'expecting', 'task'])
+    expect(Object.keys(props).sort()).toEqual(['bot', 'constraints', 'expecting', 'task'])
     expect((def.input_schema as any).required).toEqual(['bot', 'task'])
-    // deliver 必须是可选的：必填会逼模型每次都表态，而大多数交接就是 reply
-    expect((def.input_schema as any).required).not.toContain('deliver')
-    expect(props.deliver.enum).toEqual(['reply', 'message'])
   })
 
   it('成功交接：入队一条 hop，并且明确叫模型不要代答', async () => {
@@ -311,27 +307,3 @@ describe('buildBotHandoffTools', () => {
   })
 })
 
-describe('inferDeliver：模型没填 deliver 时，从任务文本里读意图', () => {
-  const cases: Array<[string, 'reply' | 'message']> = [
-    // 「让 nerve 给我发条消息」—— 就是这次报的那个 bug
-    ['给用户发条消息，简单介绍一下自己', 'message'],
-    ['发个信息给我', 'message'],
-    ['让它跟我说句话', 'message'],
-    ['完成后告诉我一声', 'message'],
-    ['有结果了联系我', 'message'],
-    ['send me a message when done', 'message'],
-    ['please ping me', 'message'],
-    ['talk to me about the schedule', 'message'],
-    // 这些是「问一个问题」，答案该落在提问的会话里
-    ['查一下这周合并了哪些 PR', 'reply'],
-    ['整理一下这个模块的职责', 'reply'],
-    ['帮我看看构建为什么失败', 'reply'],
-    ['count open pull requests', 'reply'],
-    ['', 'reply'],
-  ]
-  for (const [text, want] of cases) {
-    it(`${JSON.stringify(text)} → ${want}`, () => {
-      expect(inferDeliver(text)).toBe(want)
-    })
-  }
-})

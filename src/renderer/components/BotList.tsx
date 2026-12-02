@@ -4,6 +4,7 @@ import { useRoutineStore, type Bot } from '../stores/routineStore'
 import { BotAvatar as AvatarFace } from './BotAvatar/BotAvatar'
 import { AVATAR_PALETTE, avatarColor } from '../lib/bot-avatar'
 import { SHAPES_BY_ID, shapeForBot } from '../lib/bot-shapes'
+import { latestSessionByBot } from '../lib/botSessions'
 export { AVATAR_PALETTE }
 
 /**
@@ -91,11 +92,31 @@ interface Props {
   status?: 'idle' | 'thinking' | 'busy' | 'done' | 'error'
   /** 侧栏搜索框的查询串：按名字 / 分组 / 角色设定过滤 */
   query?: string
+  /**
+   * 当前正在看的会话。不传则用 chatStore.currentSessionId。
+   */
+  currentSessionId?: string | null
+  /**
+   * 是否显示卡片上的「和这个 Bot 开新会话」按钮。
+   * Stage 不分会话，只分 Bot —— 那里不显示。
+   */
+  allowNewConversation?: boolean
+  /** 悬停时删除该 Bot 的最近会话（Stage 抽屉用；chat 侧栏不提供） */
+  onDeleteSession?: (session: Session) => void
 }
 
-export function BotList({ onSelectSession, onNewChat, status = 'idle', query = '' }: Props) {
+export function BotList({
+  onSelectSession,
+  onNewChat,
+  status = 'idle',
+  query = '',
+  currentSessionId: currentSessionIdProp,
+  allowNewConversation = true,
+  onDeleteSession,
+}: Props) {
   const sessions = useChatStore((s) => s.sessions)
-  const currentSessionId = useChatStore((s) => s.currentSessionId)
+  const chatSessionId = useChatStore((s) => s.currentSessionId)
+  const currentSessionId = currentSessionIdProp === undefined ? chatSessionId : currentSessionIdProp
   const activeBotId = useChatStore((s) => s.activeBotId)
   const workingBots = useChatStore((s) => s.workingBots)
   const theme = useChatStore((s) => s.theme)
@@ -112,16 +133,8 @@ export function BotList({ onSelectSession, onNewChat, status = 'idle', query = '
 
   useMemo(() => { void loadBots() }, [loadBots])
 
-  const latestByBot = useMemo(() => {
-    const map = new Map<string, Session>()
-    for (const s of sessions) {
-      if (s.mode === 'stage') continue
-      const key = s.botId || ''
-      const prev = map.get(key)
-      if (!prev || (s.updatedAt || s.createdAt) > (prev.updatedAt || prev.createdAt)) map.set(key, s)
-    }
-    return map
-  }, [sessions])
+  // 会话属于 Bot，不属于视图：chat / stage 共用同一条「最近会话」
+  const latestByBot = useMemo(() => latestSessionByBot(sessions), [sessions])
 
   const groups = useMemo(() => {
     const order: string[] = []
@@ -343,6 +356,7 @@ export function BotList({ onSelectSession, onNewChat, status = 'idle', query = '
                    * 得先点顶部的 New session，再去底部把绑定切过来 —— 两步且反直觉。
                    * 这个 + 就是那条路径的一步版：切到这个 Bot 并新建空会话。
                    */}
+                  {allowNewConversation && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation()
@@ -372,6 +386,38 @@ export function BotList({ onSelectSession, onNewChat, status = 'idle', query = '
                       <path d="M12 5v14M5 12h14" />
                     </svg>
                   </button>
+                  )}
+
+                  {/* Stage 抽屉：每个 Bot 只有一条会话，悬停时可直接删掉它 */}
+                  {onDeleteSession && latest && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onDeleteSession(latest)
+                      }}
+                      title={'删除 ' + bot.name + ' 的会话'}
+                      className="absolute opacity-0 group-hover/bot:opacity-100 transition-opacity"
+                      style={{
+                        right: 8,
+                        top: 8,
+                        width: 18,
+                        height: 18,
+                        padding: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderRadius: 5,
+                        cursor: 'pointer',
+                        background: 'var(--bg-surface-container-highest)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-on-surface-variant)',
+                      }}
+                    >
+                      <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                        <path d="M4 4l8 8M12 4l-8 8" />
+                      </svg>
+                    </button>
+                  )}
                 </div>
               )
             })}
