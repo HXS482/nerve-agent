@@ -1,4 +1,5 @@
 import { useEffect, useCallback } from 'react'
+import { Glass } from 'glisse'
 import { useChatStore } from '../stores/chatStore'
 import { getApprovalSummary } from './ChatPanel'
 
@@ -30,7 +31,8 @@ export function ApprovalBar() {
   if (!current) return null
 
   return (
-    <div
+    <Glass
+      variant="clear"
       style={{
         position: 'absolute',
         bottom: 52,
@@ -39,13 +41,8 @@ export function ApprovalBar() {
         zIndex: 50,
         minWidth: 357,
         maxWidth: '70%',
-        background: 'color-mix(in srgb, var(--glass-bg) 30%, transparent)',
-        backdropFilter: 'blur(20px) saturate(180%)',
-        WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-        border: '1px solid var(--glass-border)',
         borderRadius: 12,
         padding: '7px 14px',
-        boxShadow: '0 8px 32px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)',
         animation: 'fade-in-simple 0.15s ease-out',
       }}
     >
@@ -107,6 +104,6 @@ export function ApprovalBar() {
           Allow
         </button>
       </div>
-    </div>
+    </Glass>
   )
 }

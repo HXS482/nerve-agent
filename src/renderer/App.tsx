@@ -23,6 +23,7 @@ import { botInk } from './lib/bot-avatar'
 import { AskUserCard } from './components/AskUserCard'
 import type { FileAttachment } from '../shared/types'
 import { ResizeBorder } from './components/ResizeBorder'
+import { Glass } from 'glisse'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 
 export default function App() {
@@ -218,24 +219,35 @@ export default function App() {
               尺寸与右侧胶囊对齐（同一高度、同一图标大小），两个控件的图形留白才一致；
               顶栏左右各留 7px 内边距，26 的圆塞进去不顶边也不显空 */}
           {!sidebarOpen && (
-            <button
+            <Glass
+              variant="clear"
+              role="button"
+              tabIndex={0}
               onClick={() => setSidebarOpen(true)}
-              className="glass-dock flex shrink-0 items-center justify-center cursor-pointer text-[var(--text-on-surface-variant)] hover:text-[var(--text-on-surface)] transition-colors"
+              onKeyDown={(e: React.KeyboardEvent) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return
+                e.preventDefault()
+                setSidebarOpen(true)
+              }}
+              className="flex shrink-0 items-center justify-center cursor-pointer text-[var(--text-on-surface-variant)] hover:text-[var(--text-on-surface)] transition-colors"
               style={{ width: 26, height: 26, padding: 0, borderRadius: 999, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
               title="Open sidebar"
             >
               <SidebarToggleIcon size={16} />
-            </button>
+            </Glass>
           )}
 
           {/* Center spacer */}
           <div className="flex-1" />
 
           {/* Right: toggle sidebar + settings + cmd */}
-          {/* 内边距 3px：按钮 16×16、胶囊高 26，上下留白 (26-16)/2 = 5 = 3 + 1px 描边，
-              水平同理，四周等距。圆角 10 = 26/2 - 3，和 32→13、28→11 是同一套比例 */}
-          <div
-            className="flex items-center shrink-0 glass-dock"
+          {/* 内边距 3px：按钮 16×16、胶囊高 26，上下留白 (26-16)/2 = 5。
+             玻璃的发丝边是 Glass 用 inset box-shadow 画的，不占盒子 ——
+              所以这 5px 全是内边距，不再额外减 1px 描边。
+              圆角 10 = 26/2 - 3，和 32→13、28→11 是同一套比例 */}
+          <Glass
+            variant="clear"
+            className="flex items-center shrink-0"
             style={{
               padding: '0 3px',
               gap: 4,
@@ -263,7 +275,7 @@ export default function App() {
                 <path d="M4.5 12a7.5 7.5 0 0 0 15 0m-15 0a7.5 7.5 0 1 1 15 0m-15 0H3m16.5 0H21m-1.5 0H12m-8.457 3.077 1.41-.513m14.095-5.13 1.41-.513M5.106 17.785l1.15-.964m11.49-9.642 1.149-.964M7.501 19.795l.75-1.3m7.5-12.99.75-1.3m-6.063 16.658.26-1.477m2.605-14.772.26-1.477m0 17.726-.26-1.477M10.698 4.614l-.26-1.477M16.5 19.794l-.75-1.299M7.5 4.205 12 12m6.894 5.785-1.149-.964M6.256 7.178l-1.15-.964m15.352 8.864-1.41-.513M4.954 9.435l-1.41-.514M12.002 12l-3.75 6.495" />
               </svg>
             </button>
-          </div>
+          </Glass>
         </div>
 
         {/* Bot 头像：点击进入 Stage 模式（与 Stage 里返回 chat 的那只是同一只） */}

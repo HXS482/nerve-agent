@@ -1,5 +1,6 @@
 import { useChatStore, type FlowItem } from '../stores/chatStore'
 import { motion, AnimatePresence } from 'motion/react'
+import { Glass } from 'glisse'
 import { useCallback, useRef, useEffect, useState, type JSX } from 'react'
 import { useImageSrc } from '../hooks/useImageSrc'
 import { GitView } from './GitView'
@@ -484,8 +485,6 @@ export function RightSidebar() {
   const open = useChatStore((s) => s.rightSidebarOpen)
   const width = useChatStore((s) => s.rightSidebarWidth)
   const view = useChatStore((s) => s.rightSidebarView)
-  const theme = useChatStore((s) => s.theme)
-  const isDark = theme !== 'light'
   const setView = useChatStore((s) => s.setRightSidebarView)
   const setOpen = useChatStore((s) => s.setRightSidebarOpen)
   const setWidth = useChatStore((s) => s.setRightSidebarWidth)
@@ -572,18 +571,11 @@ export function RightSidebar() {
               padding: '8px 10px',
             }}
           >
-            <nav
+            <Glass
+              variant="clear"
               className="inline-flex items-center gap-1 p-1"
               style={{
                 borderRadius: 10,
-                background: isDark
-                  ? 'rgba(30, 30, 32, 0.6)'
-                  : 'rgba(255, 255, 255, 0.6)',
-                backdropFilter: 'blur(20px) saturate(180%)',
-                WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-                border: isDark
-                  ? '1px solid rgba(255,255,255,0.08)'
-                  : '1px solid rgba(0,0,0,0.06)',
               }}
             >
               {VIEWS.map((v) => (
@@ -599,7 +591,7 @@ export function RightSidebar() {
                   {v.icon}
                 </button>
               ))}
-              </nav>
+            </Glass>
           </div>
 
           {/* Content */}

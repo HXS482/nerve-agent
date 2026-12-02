@@ -396,7 +396,8 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
           弹条底到按钮顶 8px。不写死数字——写死的 106/10 在真实布局下偏左偏低 */}
       {plusMenuOpen && (
         <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, pointerEvents: 'none' }}>
-          <div
+          <Glass
+            variant="clear"
             className="inputbar-plus-menu"
             style={{ position: 'absolute', bottom: plusMenuPos.bottom, left: plusMenuPos.left, minWidth: 180 }}
             onPointerDown={(e) => e.stopPropagation()}
@@ -409,7 +410,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
               </svg>
               Add photo &amp; files
             </button>
-          </div>
+          </Glass>
         </div>
       )}
 
@@ -418,7 +419,8 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
           嵌在里面 blur 采不到壁纸，观感发虚。现在 blur 直接吃壁纸，与输入胶囊同一质感 */}
       {effortMenuOpen && (
         <div ref={effortRootRef} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
-          <div
+          <Glass
+            variant="clear"
             className="effort-slider-track"
             role="slider"
             aria-label="思考强度"
@@ -439,7 +441,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
           >
             <div className="effort-slider-fill" style={{ width: `${Math.max(8, ((EFFORTS.indexOf(effort) + 1) / EFFORTS.length) * 142)}px` }} />
             <span className="effort-slider-label">{EFFORT_LABELS[effort] ?? effort}</span>
-          </div>
+          </Glass>
         </div>
       )}
 

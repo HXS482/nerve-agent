@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
+import { Glass } from 'glisse'
 import { useChatStore } from '../stores/chatStore'
 
 interface Props {
@@ -94,10 +95,19 @@ export function ModelIsland({ currentModel, onSelectModel, dropdownAlign = 'left
 
   return (
     <div className="relative shrink-0" ref={ref}>
-      {/* Single pill: provider ▾ */}
-      <button
+      {/* Single pill: provider ▾
+          胶囊本身就是 glisse 的 <Glass>，材质归它，这里只留几何与排版 */}
+      <Glass
+        variant="clear"
+        role="button"
+        tabIndex={0}
         onClick={() => { if (open) { setOpen(false) } else { measure(); setOpen(true) } }}
-        className="flex items-center gap-1.5 transition-colors cursor-pointer glass-dock"
+        onKeyDown={(e: React.KeyboardEvent) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          if (open) { setOpen(false) } else { measure(); setOpen(true) }
+        }}
+        className="flex items-center gap-1.5 transition-colors cursor-pointer"
         style={{
           padding: '3px 8px',
           height: 24,
@@ -110,12 +120,13 @@ export function ModelIsland({ currentModel, onSelectModel, dropdownAlign = 'left
         <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#27C93F', display: 'block', flexShrink: 0 }} />
         {label}
         <span style={{ color: 'var(--text-outline)', fontSize: 9 }}>{dropDirection === 'up' ? '▴' : '▾'}</span>
-      </button>
+      </Glass>
 
       {/* Dropdown：portal 到 body，复用思考强度滑轨那套毛玻璃（--stage-glass + blur(12px)）。
           挂在胶囊内部时 blur 采不到壁纸只会糊成灰，挪到根层级才有真磨砂 */}
       {open && anchor && createPortal(
-        <div
+        <Glass
+          variant="clear"
           ref={menuRef}
           className="animate-expand-in"
           style={{
@@ -123,11 +134,6 @@ export function ModelIsland({ currentModel, onSelectModel, dropdownAlign = 'left
             ...anchor,
             minWidth: 220, zIndex: 200, padding: 4,
             borderRadius: 12,
-            background: 'var(--stage-glass)',
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
-            border: '1px solid var(--stage-border)',
-            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
           }}
         >
           {/* Models grouped by provider */}
@@ -170,7 +176,7 @@ export function ModelIsland({ currentModel, onSelectModel, dropdownAlign = 'left
               })}
             </div>
           ))}
-        </div>,
+        </Glass>,
         document.body,
       )}
     </div>

@@ -1998,19 +1998,15 @@ select[class^='lg-'], select[class*=' lg-'] {
   align-items: center;
   flex-shrink: 0;
 }
-/* 弹出菜单本体：几何位置由 JSX 内联定位（挂在 InputBar 根层级，玻璃才能采到壁纸）；
-   这里只保留外观——毛玻璃配方与 glass-dock 一致，外点关闭靠 document mousedown */
+/* 弹出菜单本体：容器是 glisse 的 <Glass>，几何由 JSX 内联定位；
+   这里只保留几何与动效 —— 材质（底色/描边/投影）归组件，别再覆盖。
+   外点关闭靠 document mousedown */
 .inputbar-plus-menu {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 4px;
   border-radius: 12px;
-  background: var(--stage-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--stage-border);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
   animation: expand-in 0.2s ease-out;
   z-index: 60;
 }
@@ -2039,9 +2035,9 @@ select[class^='lg-'], select[class*=' lg-'] {
   color: var(--text-on-surface);
 }
 /* ===== 思考强度滑动变阻器：挂在 InputBar 根层级，与输入胶囊同一层级同一 blur 语境 ===== */
-/* 滑轨：输入胶囊（.glass-dock）同款毛玻璃——5% 白 + blur(12px) + 1px 白描边。
-   之前嵌在 glass-dock 里 blur 采不到壁纸（backdrop-filter 层是后代的采样屏障），
-   挪到根层级后背后直接是壁纸，同一配方观感即一致 */
+/* 滑轨：容器本身就是 glisse 的 <Glass>，材质全部由它负责。
+   这里只留几何 —— 别再写 background / border / box-shadow，
+   任一属性都会盖掉组件自己画的底色、发丝边和投影。 */
 .effort-slider-track {
   position: absolute;
   display: flex;
@@ -2050,11 +2046,6 @@ select[class^='lg-'], select[class*=' lg-'] {
   height: 30px;
   padding: 0 10px 0 0; /* fill 绝对定界，左内边距归零避免双重偏移 */
   border-radius: 999px;
-  background: var(--stage-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--stage-border);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
   cursor: pointer;
   touch-action: none;
   overflow: hidden; /* 粒子飘出条外即裁掉，不出胶囊 */
