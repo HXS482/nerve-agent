@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useChatStore } from '../../stores/chatStore'
+import { useRoutineStore } from '../../stores/routineStore'
 import { baseName } from '../../utils/projectPaths'
 import { BotList } from '../BotList'
 import { ProjectMenu } from './ProjectMenu'
+import { StageBotStudio } from './StageBotStudio'
 
 interface Props {
   onSelectSession: (sessionId: string) => void
@@ -12,8 +14,9 @@ interface Props {
   status?: 'idle' | 'thinking' | 'busy' | 'done' | 'error'
 }
 
-// Stage 模式的会话面板：项目头 + 与 chat 侧栏同一套 Bot 列表。
+// Stage 模式的会话面板：项目头 + 与 chat 侧栏同一套 Bot 列表 + 右侧定制台。
 // 会话属于 Bot，不属于视图 —— Stage 不再按会话切割，选 Bot 就是选它那唯一一条对话。
+// 右栏是「这只 Bot 长什么样」：列表负责找，定制台负责改，一眼看得见结果。
 export function StageSessions({
   onSelectSession,
   onNewSession,
@@ -27,6 +30,23 @@ export function StageSessions({
   const [menuOpen, setMenuOpen] = useState(false)
   const [query, setQuery] = useState('')
 
+  /*
+   * 定制台跟着「当前选中的 Bot」走。
+   *
+   * 列表里点一行 = 切到它（BotList 内部会 setActiveBotId），所以这里读 activeBotId
+   * 就够了，不需要再加一条「点了谁」的状态链 —— 两个真相源迟早打架。
+   */
+  const bots = useRoutineStore((s) => s.bots)
+  const activeBotId = useChatStore((s) => s.activeBotId)
+  const currentBotId = useChatStore((s) =>
+    s.sessions.find((x) => x.id === s.currentSessionId)?.botId,
+  )
+  const studioBot =
+    bots.find((b) => b.id === (activeBotId ?? currentBotId)) ??
+    bots.find((b) => b.isDefault) ??
+    bots[0] ??
+    null
+
   // 机器名：进程级常量，进组件取一次
   const [host, setHost] = useState('')
   useEffect(() => {
@@ -36,9 +56,10 @@ export function StageSessions({
   const repo = configCwd ? baseName(configCwd) : ''
 
   return (
-    <div className="stage-sessions">
-      {/* 关闭遮罩：铺满抽屉（stage-sessions 未定位，包含块是 .stage-drawer），点别处收起菜单 */}
-      {menuOpen && <div className="project-menu-mask" onClick={() => setMenuOpen(false)} />}
+    <div className="stage-browser">
+      <div className="stage-sessions">
+        {/* 关闭遮罩：铺满抽屉（stage-sessions 未定位，包含块是 .stage-drawer），点别处收起菜单 */}
+        {menuOpen && <div className="project-menu-mask" onClick={() => setMenuOpen(false)} />}
       {/* 项目头：当前工作目录 + 机器名；点开应用内项目下拉，右侧 + 新建会话 */}
       <div className="stage-project-head">
         <button className="stage-project-pick" onClick={() => setMenuOpen((v) => !v)} title="切换项目">
@@ -131,6 +152,10 @@ export function StageSessions({
           }}
         />
       </div>
+      </div>
+
+      {/* 右侧定制台：这只 Bot 长什么样，改一眼就看见 */}
+      <StageBotStudio bot={studioBot} />
     </div>
   )
 }

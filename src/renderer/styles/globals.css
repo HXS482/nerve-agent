@@ -2521,8 +2521,9 @@ html[data-theme="dark"] {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(380px, calc(100% - 48px));
-  height: min(460px, calc(100% - 96px));
+  /* 两栏：左「有哪几只 Bot」，右「这只长什么样」。窄了定制台就没地方摆形状网格。 */
+  width: min(720px, calc(100% - 48px));
+  height: min(520px, calc(100% - 96px));
   z-index: 40;
   overflow: hidden;
   background: var(--dynamic-island-bg);
@@ -2536,6 +2537,129 @@ html[data-theme="dark"] {
 @keyframes stage-drawer-in {
   from { transform: translate(-50%, -46%) scale(0.96); opacity: 0; }
   to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+/* 抽屉内容分两栏：左侧 Bot 列表（固定宽），右侧定制台（吃满剩余） */
+.stage-browser {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+}
+/* 左栏宽度与分隔线。其余布局（纵向 flex / 内边距 / cqw 容器）在下面那条同选择器里，
+   两条合起来才是完整的 .stage-sessions —— 不要在这里重复写那些属性。 */
+.stage-sessions {
+  flex: 0 0 258px;
+  min-width: 0;
+  border-right: 1px solid var(--stage-border-faint);
+}
+/* ─── 右栏：Bot 定制台 ─── */
+.stage-studio {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 14px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stage-scroll) transparent;
+}
+.stage-studio-empty {
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--text-outline);
+}
+.stage-studio-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 2px 14px;
+  border-bottom: 1px solid var(--stage-border-faint);
+}
+.stage-studio-id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.stage-studio-name {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stage-studio-meta {
+  font-size: 10.5px;
+  color: var(--text-outline);
+}
+.stage-studio-body {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 14px 0 16px;
+}
+.stage-studio-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--stage-border-faint);
+}
+.stage-studio-saved {
+  font-size: 10px;
+  color: var(--text-success, #34d399);
+}
+.stage-studio-primary {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: var(--text-on-surface);
+  border: 1px solid var(--text-on-surface);
+  color: var(--bg-background);
+}
+.stage-studio-primary:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.stage-studio-ghost {
+  font-size: 11px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--border-default);
+  color: var(--text-on-surface-variant);
+}
+.stage-studio-ghost:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+/* 窄窗：两栏挤不下就上下排 —— 左列表在上、定制台在下。
+   抽屉整块可滚，否则 92px 的预览会被裁掉一半。 */
+@media (max-width: 820px) {
+  .stage-drawer {
+    width: min(520px, calc(100% - 32px));
+    height: min(84vh, calc(100% - 48px));
+  }
+  .stage-browser {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .stage-sessions {
+    flex: 0 0 auto;
+    height: auto;
+    max-height: 46%;
+    border-right: none;
+    border-bottom: 1px solid var(--stage-border-faint);
+  }
+  .stage-studio {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
 }
 /* Stage 会话列表：项目头（repo @ host）+ 三段式条目（仓库 / 标题 / 分支） */
 .stage-sessions {

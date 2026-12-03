@@ -14,10 +14,11 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useRoutineStore } from '../stores/routineStore'
 import { UpcomingRuns } from './UpcomingRuns'
-import { BotAvatar, AVATAR_PALETTE } from './BotList'
+import { BotAvatar } from './BotList'
 import { MaterialPicker, MoodPicker } from './AvatarPickers'
+import { ColorRow, ShapeGrid } from './BotLookPicker'
 import { normalizeMaterial } from '../lib/bot-avatar'
-import { ALL_SHAPES, SHAPES_BY_ID } from '../lib/bot-shapes'
+import { SHAPES_BY_ID } from '../lib/bot-shapes'
 
 function fmtTime(ts: number): string {
   const d = new Date(ts)
@@ -246,58 +247,8 @@ function Segmented<T extends string>({
 }
 
 /**
- * 色板。
- *
- * 17px 是能稳稳点中的下限（原来的 13px 加上边框，在触控板上很难点中）；
- * 末尾那个虚线圆是「自动」：清空 avatarColor，回到按 id 散列的默认色。
- */
-function ColorRow({ value, onChange }: { value: string; onChange: (c: string) => void }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-      {AVATAR_PALETTE.map((c) => {
-        const on = value.toLowerCase() === c.toLowerCase()
-        return (
-          <button
-            key={c}
-            onClick={() => onChange(c)}
-            title={c}
-            style={{
-              width: 17,
-              height: 17,
-              padding: 0,
-              borderRadius: '50%',
-              background: c,
-              cursor: 'pointer',
-              border: on ? '2px solid var(--text-on-surface)' : '1px solid var(--border-default)',
-            }}
-          />
-        )
-      })}
-      <button
-        onClick={() => onChange('')}
-        title="自动（按 Bot id 取色）"
-        style={{
-          width: 17,
-          height: 17,
-          padding: 0,
-          borderRadius: '50%',
-          cursor: 'pointer',
-          background: 'transparent',
-          border: '1px dashed ' + (value ? 'var(--border-default)' : 'var(--text-on-surface-variant)'),
-        }}
-      />
-    </div>
-  )
-}
-
-/**
- * 形状选择器。
- *
- * 每个格子是那个形状的真身（28px 的 BotAvatar 预览），不是名字列表 ——
- * "Ghost / Cloud / Brain" 光看词根本选不出，看见脸才知道。
- *
- * 第一个格子是「自动」：清空 avatarShape，回到按 Bot id 散列的默认形状。
- * 散列保证同一个 Bot 永远是同一张脸，所以「自动」不是「随便变」。
+ * 色板与形状选择器现在住在 BotLookPicker —— Stage 的 Bot 定制台要用同一套，
+ * 复制一份就等于以后改色板得改两地。这里只保留用法，实现见那个文件。
  */
 function ShapeRow({
   value,
@@ -307,78 +258,10 @@ function ShapeRow({
 }: {
   value: string
   color: string
-  /** 当前选中的材质：形状格子里的预览要用同一种，否则「选毛绒但格子全是平涂」 */
   material: 'flat' | 'fluffy'
   onChange: (id: string) => void
 }) {
-  const ink = color || '#7C5CD6'
-  return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-      <button
-        onClick={() => onChange('')}
-        title="自动（按 Bot id 取形状）"
-        style={{
-          width: 34,
-          height: 34,
-          padding: 0,
-          borderRadius: 9,
-          cursor: 'pointer',
-          background: 'transparent',
-          border: value ? '1px dashed var(--border-default)' : '1px dashed var(--text-on-surface-variant)',
-          color: 'var(--text-outline)',
-          fontSize: 9,
-          lineHeight: 1,
-        }}
-      >
-        自动
-      </button>
-      {ALL_SHAPES.map((shape) => {
-        const on = value === shape.id
-        return (
-          <button
-            key={shape.id}
-            onClick={() => onChange(shape.id)}
-            title={shape.name}
-            style={{
-              width: 34,
-              height: 34,
-              padding: 0,
-              borderRadius: 9,
-              cursor: 'pointer',
-              background: on ? 'var(--bg-surface-container-high)' : 'transparent',
-              border: on ? '1px solid var(--text-on-surface-variant)' : '1px solid transparent',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <BotAvatar
-              bot={{
-                id: shape.id,
-                name: shape.name,
-                group: '',
-                emoji: '',
-                avatarColor: ink,
-                avatarShape: shape.id,
-                avatarMaterial: material,
-                avatarMood: 'neutral',
-                instructions: '',
-                isDefault: false,
-                homeSessionId: '',
-                boundSkills: [],
-                boundMcp: [],
-                canAskBots: null,
-                createdAt: 0,
-                updatedAt: 0,
-              }}
-              size={28}
-              animate={false}
-            />
-          </button>
-        )
-      })}
-    </div>
-  )
+  return <ShapeGrid value={value} color={color} material={material} onChange={onChange} />
 }
 
 /* ------------------------------------------------------------------ 主视图 */
