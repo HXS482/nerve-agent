@@ -535,25 +535,11 @@ select[class^='lg-'], select[class*=' lg-'] {
  * 不画卡片、不加边框 —— 空会话的留白本身就是设计，套一个方框它就成了「一块面板」。
  * 只有三样东西：一层极淡的墨色光晕、96px 的头像、下面一行名字。
  */
-/*
- * 空会话里铺了 Night Sky（见 components/night-sky.css）。
- * 它的 .dh-night 自带 min-height: 720px —— 那是设计稿整页 demo 的尺寸。
- * 这里要的是「填满聊天区」，所以把下限归零、让它吃满父级的 flex 高度，
- * 星空才会从顶栏一直铺到输入框上方。
- *
- * 不改 .dh-night 本体：那份 CSS 是与设计稿对得上的，动它以后
- * 想再对照原稿就难了。覆盖放在调用方，边界清楚。
- */
-.empty-state-night > .dh-night {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 0;
-}
-
-/* 深空底是不透明纯色，会把 chat 面板的圆角切口糊掉 —— 自己补一次 */
-.empty-state-night {
+/* 空态不铺任何背景：面板自己的 --bg-chat-surface 就是底，跟有消息时一致。
+   以前这里贴的是 Night Sky 星空 canvas，只在「还没说话」这一屏出现，
+   发出第一条消息就换材质，看起来像闪了一下 —— 已移除。
+   这里只补一次圆角切口：面板圆角内缩了 border 宽，子层要跟上。 */
+.empty-state-plain {
   border-radius: calc(var(--app-shell-radius) - var(--chat-frame-border-w));
   overflow: hidden;
 }
