@@ -576,6 +576,7 @@ export function RightSidebar() {
               className="inline-flex items-center gap-1 p-1"
               style={{
                 borderRadius: 10,
+                ['--lg-blur' as string]: '2px',
               }}
             >
               {VIEWS.map((v) => (
