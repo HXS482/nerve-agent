@@ -422,6 +422,34 @@ html[data-theme="dark"] {
   --lg-edge: rgb(255 255 255 / 0.1);
 }
 
+/* ===== 浅色主题：玻璃要够白，深色文字才立得住 =====
+ *
+ * 组件自带的浅色 clear 只有 14% 白 —— 那是按「玻璃背后永远是浅色页面」设计的。
+ * 但 Stage 的背景是用户自己的壁纸，一张深色星空/夜景压下去，14% 的白等于没有，
+ * 玻璃上那套 #1a1a1a 的深色文字直接糊进背景里（这正是「白天模式字体不明显」）。
+ *
+ * 所以浅色主题把白度提到 70%：深色文字压在它上面有足够对比，
+ * 同时 30% 的透明度还留着 —— 壁纸的明暗、色块、边缘弯折照样透得出来，
+ * 不至于变成一块不透明的纸。（52% 还是偏灰，正文小字读起来吃力。）
+ *
+ * 边缘受光沿用浅色档的 0.3：白玻璃的边本来就该亮一点。
+ */
+html[data-theme="light"] {
+  --lg-glass-clear: rgb(255 255 255 / 0.7);
+  --lg-glass-clear-active: rgb(255 255 255 / 0.85);
+}
+
+/* 直接落在壁纸上的小字（输入胶囊下方那行 Local checkout / 分支、空态里的 Bot 名）
+ * 不在任何玻璃上，所以颜色改不动对比 —— 壁纸是深是浅都有可能。
+ * 靠一层跟随主题的描边光晕把它从背景里拽出来：
+ * 浅色主题的深色字配白色光晕，深色主题的浅色字配深色光晕。 */
+html[data-theme="light"] {
+  --stage-ink-halo: 0 0 4px rgba(255, 255, 255, 0.9), 0 1px 1px rgba(255, 255, 255, 0.7);
+}
+html[data-theme="dark"] {
+  --stage-ink-halo: 0 0 4px rgba(0, 0, 0, 0.75), 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
 /* ===== 输入胶囊：单行 / 展开两种排布 =====
  *
  * 单行：左按钮组 · 文字 · 右按钮组，三块并排，胶囊高 36。
@@ -693,6 +721,7 @@ html[data-theme="dark"] {
   font-size: 12px;
   letter-spacing: 0.02em;
   color: var(--text-on-surface-variant);
+  text-shadow: var(--stage-ink-halo);
   user-select: none;
 }
 
@@ -1508,11 +1537,11 @@ html[data-theme="dark"] {
   color: var(--text-on-surface);
 }
 .stage-task-row[data-status="pending"] .stage-task-label {
-  color: var(--text-outline-variant);
+  color: var(--text-outline);
 }
 .stage-task-row[data-status="completed"] .stage-task-label {
-  color: var(--text-outline-variant);
-  opacity: 0.75;
+  color: var(--text-outline);
+  opacity: 0.85;
 }
 .stage-task-label-inner {
   position: relative;

@@ -655,7 +655,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
           >
             <div
               className="flex min-w-0 items-center gap-2 overflow-hidden text-[10px]"
-              style={{ color: 'var(--text-on-surface-variant)' }}
+              style={{ color: 'var(--text-on-surface-variant)', textShadow: 'var(--stage-ink-halo)' }}
             >
               <span className="inline-flex shrink-0 items-center gap-1.5" title={workingDirectory || 'Local checkout'}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
