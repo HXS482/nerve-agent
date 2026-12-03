@@ -1,52 +1,68 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import type { AvatarState } from 'open-bot-avatar'
 import { BotAvatar } from '../BotList'
 import { MaterialPicker, MoodPicker } from '../AvatarPickers'
 import { ColorRow, ShapeGrid } from '../BotLookPicker'
 import { useRoutineStore, type Bot } from '../../stores/routineStore'
 import { SHAPES_BY_ID } from '../../lib/bot-shapes'
-import { normalizeMaterial } from '../../lib/bot-avatar'
+import { botInk, normalizeMaterial } from '../../lib/bot-avatar'
 
 /**
  * Stage 抽屉右侧的 Bot 定制台。
  *
- * 左边是「有哪几只 Bot」，右边是「这只长什么样」。原来只能去右栏 Routines 的
- * 外观页签改，而那里同时又塞着定时任务，改个颜色得先切页签、再翻半屏表单。
- * 这里只留外观 —— 选中即预览，改完就存，不用记住自己改了哪几项。
+ * 布局照 open-bot-avatar 的 Studio：头像占满中间，材质/表情在左上角，
+ * 形状/颜色/名称在右上角，六种运行状态是一排标签。设置不再铺成半屏表单，
+ * 默认只留「看这只 Bot」这一件事，需要改哪一项再把对应浮层叫出来。
  *
- * 刻意不做「新建 Bot」和角色设定：那些是内容层的决定，属于右栏；这个面板是
- * 一眼看得见结果的那种调整。
+ * 保存仍然保持原来的显式语义：所有改动先在 preview 上生效，点保存才落盘。
  */
 
-const LABEL: React.CSSProperties = {
-  fontSize: 10,
-  fontWeight: 600,
-  color: 'var(--text-on-surface-variant)',
-  letterSpacing: '0.01em',
-}
+const PREVIEW_STATES: readonly { value: AvatarState; label: string }[] = [
+  { value: 'idle', label: '待机' },
+  { value: 'thinking', label: '思考' },
+  { value: 'working', label: '工作' },
+  { value: 'waiting', label: '等待' },
+  { value: 'blocked', label: '阻塞' },
+  { value: 'done', label: '完成' },
+]
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+type Editor = 'name' | 'shape' | 'color' | null
+
+function PencilIcon() {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-      <span style={LABEL}>{label}</span>
-      {children}
-      {hint ? (
-        <span style={{ fontSize: 9.5, lineHeight: 1.5, color: 'var(--text-outline)' }}>{hint}</span>
-      ) : null}
-    </div>
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+    </svg>
   )
 }
 
-const INPUT: React.CSSProperties = {
-  width: '100%',
-  fontSize: 11,
-  lineHeight: 1.5,
-  padding: '6px 8px',
-  borderRadius: 7,
-  background: 'var(--bg-background)',
-  border: '1px solid var(--border-default)',
-  color: 'var(--text-on-surface)',
-  outline: 'none',
-  boxSizing: 'border-box',
+function ShapeIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+      <rect x="4" y="4" width="6.5" height="6.5" rx="2" />
+      <circle cx="17" cy="7.25" r="3.25" />
+      <path d="M7.25 13.5 10.8 20H3.7Z" />
+      <path d="M13.2 13.5h6.5v6.5h-6.5z" />
+    </svg>
+  )
+}
+
+function UndoIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 7H4v-5" />
+      <path d="M4 7a8 8 0 1 1-1 8" />
+    </svg>
+  )
+}
+
+function CheckIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  )
 }
 
 export function StageBotStudio({ bot }: { bot: Bot | null }) {
@@ -57,8 +73,11 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
   const [shape, setShape] = useState('')
   const [material, setMaterial] = useState<'flat' | 'fluffy'>('flat')
   const [mood, setMood] = useState<'neutral' | 'happy'>('neutral')
+  const [previewState, setPreviewState] = useState<AvatarState>('idle')
+  const [editor, setEditor] = useState<Editor>(null)
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState(0)
+  const editorRef = useRef<HTMLDivElement | null>(null)
 
   /*
    * 表单什么时候重置。
@@ -84,9 +103,32 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
     setShape(bot.avatarShape ?? '')
     setMaterial(normalizeMaterial(bot.avatarMaterial))
     setMood(bot.avatarMood === 'happy' ? 'happy' : 'neutral')
+    setPreviewState('idle')
+    setEditor(null)
     setSavedAt(0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot?.id, savedSig])
+
+  // 浮层开着时：Esc 关闭；点到工具和浮层以外也关闭。
+  useEffect(() => {
+    if (!editor) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setEditor(null)
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (editorRef.current?.contains(target)) return
+      if (target instanceof Element && target.closest('[data-studio-editor-trigger]')) return
+      setEditor(null)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [editor])
 
   const dirty = useMemo(() => {
     if (!bot) return false
@@ -115,6 +157,8 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
     avatarMaterial: material,
     avatarMood: mood,
   }
+  const ink = botInk(preview) ?? '#f4f4f4'
+  const shapeLabel = shape ? (SHAPES_BY_ID[shape]?.name ?? shape) : '自动'
 
   const save = async () => {
     setSaving(true)
@@ -127,6 +171,7 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
     })
     setSaving(false)
     setSavedAt(Date.now())
+    setEditor(null)
   }
 
   const reset = () => {
@@ -135,56 +180,189 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
     setShape(bot.avatarShape ?? '')
     setMaterial(normalizeMaterial(bot.avatarMaterial))
     setMood(bot.avatarMood === 'happy' ? 'happy' : 'neutral')
+    setPreviewState('idle')
+  }
+
+  const toggleEditor = (next: Exclude<Editor, null>) => {
+    setEditor((current) => (current === next ? null : next))
   }
 
   return (
     <div className="stage-studio">
-      {/* 预览：这只 Bot 现在就长这样（改一个字都立刻反映过来） */}
-      <div className="stage-studio-preview">
-        <BotAvatar bot={preview} size={92} animate followPointer />
-        <div className="stage-studio-id">
-          <span className="stage-studio-name">{preview.name}</span>
-          <span className="stage-studio-meta">
-            {bot.group || '未分组'}
-            {bot.isDefault ? ' · 默认' : ''}
-          </span>
+      <section
+        className="stage-studio-scene"
+        aria-label={`${preview.name} 外观预览`}
+        style={{ '--studio-ink': ink } as CSSProperties}
+      >
+        <div className="stage-studio-chrome">
+          <div className="stage-studio-cluster">
+            <MaterialPicker material={material} onChange={setMaterial} />
+            <MoodPicker mood={mood} onChange={setMood} />
+          </div>
+
+          <div className="stage-studio-tools">
+            <button
+              type="button"
+              data-studio-editor-trigger
+              className={editor === 'shape' ? 'stage-studio-tool is-open' : 'stage-studio-tool'}
+              onClick={() => toggleEditor('shape')}
+              aria-expanded={editor === 'shape'}
+              aria-label={`形状：${shapeLabel}`}
+              title={`形状：${shapeLabel}`}
+            >
+              <ShapeIcon />
+            </button>
+            <button
+              type="button"
+              data-studio-editor-trigger
+              className={editor === 'color' ? 'stage-studio-tool is-open' : 'stage-studio-tool'}
+              onClick={() => toggleEditor('color')}
+              aria-expanded={editor === 'color'}
+              aria-label="颜色"
+              title="颜色"
+            >
+              <span className="stage-studio-color-dot" style={{ background: ink }} />
+            </button>
+            <button
+              type="button"
+              data-studio-editor-trigger
+              className={editor === 'name' ? 'stage-studio-tool is-open' : 'stage-studio-tool'}
+              onClick={() => toggleEditor('name')}
+              aria-expanded={editor === 'name'}
+              aria-label="名称"
+              title="名称"
+            >
+              <PencilIcon />
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div className="stage-studio-body">
-        <Row label="名称">
-          <input value={name} onChange={(e) => setName(e.target.value)} style={INPUT} spellCheck={false} />
-        </Row>
+        <div className="stage-studio-hero">
+          <BotAvatar
+            bot={preview}
+            size={228}
+            animate
+            followPointer
+            avatarState={previewState}
+          />
 
-        <Row label="材质" hint="毛绒走 WebGL 画毛发，机器不支持时自动退回平涂">
-          <MaterialPicker material={material} onChange={setMaterial} />
-        </Row>
+          <button
+            type="button"
+            data-studio-editor-trigger
+            className="stage-studio-identity"
+            onClick={() => toggleEditor('name')}
+            title="修改名称"
+          >
+            <span className="stage-studio-identity-copy">
+              <span className="stage-studio-name">{preview.name}</span>
+              <span className="stage-studio-meta">
+                {bot.group || '未分组'}
+                {bot.isDefault ? ' · 默认' : ''}
+              </span>
+            </span>
+            <PencilIcon />
+          </button>
+        </div>
 
-        <Row label="表情" hint="固定这张脸；不选就按运行状态走，收尾那一刻会笑一下">
-          <MoodPicker mood={mood} onChange={setMood} />
-        </Row>
+        <div className="stage-studio-states" role="radiogroup" aria-label="预览状态">
+          {PREVIEW_STATES.map((option) => {
+            const on = option.value === previewState
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={on ? 'stage-studio-state is-on' : 'stage-studio-state'}
+                onClick={() => setPreviewState(option.value)}
+              >
+                {option.label}
+              </button>
+            )
+          })}
+        </div>
 
-        <Row
-          label="形状"
-          hint={shape ? (SHAPES_BY_ID[shape]?.name ?? shape) : '自动：按 Bot id 取一个稳定的形状'}
-        >
-          <ShapeGrid value={shape} color={color} material={material} onChange={setShape} cell={38} avatarSize={30} />
-        </Row>
+        {editor ? (
+          <div
+            ref={editorRef}
+            className="stage-studio-editor"
+            role="dialog"
+            aria-label={
+              editor === 'name' ? '修改名称' : editor === 'shape' ? '选择形状' : '选择颜色'
+            }
+          >
+            <div className="stage-studio-editor-head">
+              <span>{editor === 'name' ? '名称' : editor === 'shape' ? '形状' : '颜色'}</span>
+              <button
+                type="button"
+                className="stage-studio-editor-close"
+                onClick={() => setEditor(null)}
+                aria-label="关闭"
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
 
-        <Row label="颜色" hint={color || '自动：按 Bot id 取一个稳定的颜色'}>
-          <ColorRow value={color} onChange={setColor} size={19} />
-        </Row>
-      </div>
+            {editor === 'name' ? (
+              <>
+                <input
+                  className="stage-studio-name-input"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') setEditor(null)
+                  }}
+                  autoFocus
+                  spellCheck={false}
+                />
+                <span className="stage-studio-editor-note">回车收起，改动点保存后落盘</span>
+              </>
+            ) : null}
+
+            {editor === 'shape' ? (
+              <>
+                <ShapeGrid
+                  value={shape}
+                  color={color}
+                  material={material}
+                  onChange={setShape}
+                  cell={34}
+                  avatarSize={27}
+                />
+                <span className="stage-studio-editor-note">
+                  {shapeLabel} · 自动会按 Bot id 取一个稳定形状
+                </span>
+              </>
+            ) : null}
+
+            {editor === 'color' ? (
+              <>
+                <ColorRow value={color} onChange={setColor} size={22} />
+                <span className="stage-studio-editor-note">
+                  {color || '自动色'} · 眼睛颜色会按身体明暗自动选
+                </span>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
 
       <div className="stage-studio-foot">
-        {savedAt > 0 && !dirty ? <span className="stage-studio-saved">已保存</span> : null}
-        <span style={{ flex: 1 }} />
-        <button className="stage-studio-ghost" onClick={reset} disabled={!dirty}>
-          还原
-        </button>
-        <button className="stage-studio-primary" onClick={save} disabled={!dirty || saving}>
-          {saving ? '保存中…' : '保存'}
-        </button>
+        <span className={dirty ? 'stage-studio-status is-dirty' : 'stage-studio-status'} aria-live="polite">
+          {savedAt > 0 && !dirty ? '已保存' : dirty ? '未保存' : ''}
+        </span>
+        <div className="stage-studio-actions">
+          <button className="stage-studio-action stage-studio-ghost" onClick={reset} disabled={!dirty}>
+            <UndoIcon />
+            还原
+          </button>
+          <button className="stage-studio-action stage-studio-primary" onClick={save} disabled={!dirty || saving}>
+            <CheckIcon />
+            {saving ? '保存中…' : '保存'}
+          </button>
+        </div>
       </div>
     </div>
   )

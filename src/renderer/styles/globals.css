@@ -2557,10 +2557,9 @@ html[data-theme="dark"] {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 14px 14px 12px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--stage-scroll) transparent;
+  gap: 9px;
+  padding: 12px;
+  overflow: hidden;
 }
 .stage-studio-empty {
   align-items: center;
@@ -2568,78 +2567,423 @@ html[data-theme="dark"] {
   font-size: 11px;
   color: var(--text-outline);
 }
-.stage-studio-preview {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 4px 2px 14px;
-  border-bottom: 1px solid var(--stage-border-faint);
+
+/* Studio 画布：不铺底板，让头像和控件直接浮在 Stage 背景上。 */
+.stage-studio-scene {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: visible;
+  isolation: isolate;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
-.stage-studio-id {
+
+/* 头像背后只留一层跟随本体颜色的淡光，不形成矩形“面板”。 */
+.stage-studio-scene::before {
+  content: '';
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  z-index: -1;
+  width: min(78%, 340px);
+  aspect-ratio: 1;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--studio-ink, #ffffff) 20%, transparent) 0%,
+    color-mix(in srgb, var(--studio-ink, #ffffff) 7%, transparent) 34%,
+    transparent 72%
+  );
+  filter: blur(22px);
+  opacity: 0.42;
+}
+
+.stage-studio-chrome {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  right: 9px;
+  z-index: 8;
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.stage-studio-chrome > * {
+  pointer-events: auto;
+}
+
+.stage-studio-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
   min-width: 0;
 }
+
+.stage-studio-cluster .apple-segmented {
+  align-self: auto;
+  background: rgba(18, 18, 20, 0.42);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 26px rgba(0, 0, 0, 0.14);
+  backdrop-filter: blur(20px) saturate(1.35);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35);
+}
+
+.stage-studio-cluster .apple-segmented-item {
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.stage-studio-cluster .apple-segmented-item:hover {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.stage-studio-cluster .apple-segmented-item.is-on {
+  color: rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.045);
+}
+
+.stage-studio-cluster .apple-segmented-item:focus-visible {
+  outline-color: rgba(255, 255, 255, 0.45);
+}
+
+.stage-studio-cluster .avatar-picker-glyph {
+  width: 16px;
+  height: 16px;
+}
+
+.stage-studio-tools {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.stage-studio-tool {
+  width: 32px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(18, 18, 20, 0.42);
+  color: rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+  backdrop-filter: blur(20px) saturate(1.35);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 26px rgba(0, 0, 0, 0.14);
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.stage-studio-tool:hover,
+.stage-studio-tool.is-open {
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.13);
+}
+
+.stage-studio-tool:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.45);
+  outline-offset: 2px;
+}
+
+.stage-studio-color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.16),
+    0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.stage-studio-hero {
+  position: absolute;
+  inset: 42px 16px 47px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  pointer-events: none;
+}
+
+.stage-studio-hero > * {
+  pointer-events: auto;
+}
+
+.stage-studio-hero > div:first-child {
+  filter: drop-shadow(0 26px 30px rgba(0, 0, 0, 0.46));
+}
+
+.stage-studio-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.58);
+  cursor: pointer;
+  opacity: 0.76;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.32);
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.stage-studio-identity:hover,
+.stage-studio-identity:focus-visible {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.stage-studio-identity:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.35);
+  outline-offset: 2px;
+}
+
+.stage-studio-identity-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
 .stage-studio-name {
-  font-size: 15px;
-  font-weight: 650;
-  color: var(--text-on-surface);
+  max-width: 240px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.87);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
 .stage-studio-meta {
-  font-size: 10.5px;
-  color: var(--text-outline);
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.36);
 }
-.stage-studio-body {
+
+.stage-studio-states {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 11px;
+  z-index: 8;
   display: flex;
-  flex-direction: column;
-  gap: 13px;
-  padding: 14px 0 16px;
+  justify-content: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.stage-studio-foot {
+
+.stage-studio-states::-webkit-scrollbar {
+  display: none;
+}
+
+.stage-studio-state {
+  flex: none;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.44);
+  font-size: 11px;
+  line-height: 1.2;
+  text-shadow: 0 1px 7px rgba(0, 0, 0, 0.4);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.stage-studio-state:hover {
+  color: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.stage-studio-state.is-on {
+  color: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+.stage-studio-state:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.45);
+  outline-offset: 1px;
+}
+
+.stage-studio-editor {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 47px;
+  z-index: 12;
+  max-height: calc(100% - 58px);
+  padding: 11px 12px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(18, 18, 20, 0.91);
+  color: rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 22px 52px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(22px) saturate(1.2);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  animation: stage-studio-editor-in 160ms ease-out;
+}
+
+@keyframes stage-studio-editor-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.stage-studio-editor-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid var(--stage-border-faint);
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+  letter-spacing: 0.03em;
 }
-.stage-studio-saved {
+
+.stage-studio-editor-close {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.52);
+  cursor: pointer;
+}
+
+.stage-studio-editor-close:hover,
+.stage-studio-editor-close:focus-visible {
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.stage-studio-name-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  outline: 0;
+  background: rgba(255, 255, 255, 0.055);
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.stage-studio-name-input:focus {
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.05);
+}
+
+.stage-studio-editor-note {
+  display: block;
+  margin-top: 9px;
+  font-size: 9.5px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.stage-studio-foot {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 35px;
+}
+
+.stage-studio-status {
+  position: absolute;
+  left: 4px;
   font-size: 10px;
   color: var(--text-success, #34d399);
 }
-.stage-studio-primary {
+
+.stage-studio-status.is-dirty {
+  color: var(--text-outline);
+}
+
+.stage-studio-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stage-studio-action {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border-radius: 999px;
+  cursor: pointer;
   font-size: 11px;
   font-weight: 600;
-  padding: 6px 14px;
-  border-radius: 8px;
-  cursor: pointer;
+  transition: opacity 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.stage-studio-primary {
   background: var(--text-on-surface);
   border: 1px solid var(--text-on-surface);
   color: var(--bg-background);
 }
-.stage-studio-primary:disabled {
-  opacity: 0.35;
-  cursor: default;
+
+.stage-studio-primary:hover:not(:disabled) {
+  opacity: 0.88;
 }
+
 .stage-studio-ghost {
-  font-size: 11px;
-  padding: 6px 11px;
-  border-radius: 8px;
-  cursor: pointer;
-  background: transparent;
+  background: var(--bg-surface-container);
   border: 1px solid var(--border-default);
   color: var(--text-on-surface-variant);
 }
-.stage-studio-ghost:disabled {
+
+.stage-studio-ghost:hover:not(:disabled) {
+  background: var(--bg-surface-container-high);
+  border-color: var(--border-strong);
+}
+
+.stage-studio-action:focus-visible {
+  outline: 2px solid var(--text-outline);
+  outline-offset: 2px;
+}
+
+.stage-studio-action:disabled {
   opacity: 0.35;
   cursor: default;
 }
-/* 窄窗：两栏挤不下就上下排 —— 左列表在上、定制台在下。
-   抽屉整块可滚，否则 92px 的预览会被裁掉一半。 */
+/* 窄窗：两栏挤不下就上下排 —— 左列表在上、Studio 在下。
+   抽屉整块可滚，给画布留出至少 390px，否则六态标签会压到头像。 */
 @media (max-width: 820px) {
   .stage-drawer {
     width: min(520px, calc(100% - 32px));
@@ -2659,6 +3003,10 @@ html[data-theme="dark"] {
   .stage-studio {
     flex: 0 0 auto;
     overflow: visible;
+    min-height: 500px;
+  }
+  .stage-studio-scene {
+    min-height: 390px;
   }
 }
 /* Stage 会话列表：项目头（repo @ host）+ 三段式条目（仓库 / 标题 / 分支） */

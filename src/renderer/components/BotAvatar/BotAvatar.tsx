@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef } from 'react'
 import { mountAvatar, type MountedAvatar } from 'open-bot-avatar/dom'
-import type { AvatarDefinition } from 'open-bot-avatar'
+import type { AvatarDefinition, AvatarState } from 'open-bot-avatar'
 import type { BotStatus } from '../../lib/botStatus'
 import { shapeForSize } from '../../lib/bot-shapes'
 
@@ -70,6 +70,11 @@ export interface BotAvatarProps {
   eyeColor?: string
   status?: BotStatus
   /**
+   * 直接指定上游状态。Studio 需要把 waiting 也放进预览，
+   * 而 BotStatus 只描述真实运行中的五态，不能为了一个预览再加一种业务状态。
+   */
+  state?: AvatarState
+  /**
    * 是否播放动画。列表里几十个头像同时跑 rAF 会白白吃满主线程，
    * 所以非激活的头像传 false：只渲染一张静态 SVG。
    */
@@ -116,6 +121,7 @@ function BotAvatarImpl({
   color,
   eyeColor,
   status = 'idle',
+  state,
   animate = false,
   followPointer = false,
   className = '',
@@ -129,6 +135,7 @@ function BotAvatarImpl({
 
   const ink = color ?? '#f1efe9'
   const eye = eyeColor ?? eyeColorFor(ink)
+  const poseState = state ?? STATE_OF[status]
 
   // 挂载一次。定义/颜色/尺寸的变化全交给下面那个 effect 走 update()。
   useEffect(() => {
@@ -138,8 +145,8 @@ function BotAvatarImpl({
       definition: shapeForSize(shape, size),
       color: ink,
       eyeColor: eye,
-      state: STATE_OF[status],
-      mood: mood ?? (status === 'done' ? 'happy' : 'neutral'),
+      state: poseState,
+      mood: mood ?? (poseState === 'done' ? 'happy' : 'neutral'),
       followPointer,
       still: !animate,
       material,
@@ -160,12 +167,12 @@ function BotAvatarImpl({
       definition: shapeForSize(shape, size),
       color: ink,
       eyeColor: eye,
-      state: STATE_OF[status],
-      mood: mood ?? (status === 'done' ? 'happy' : 'neutral'),
+      state: poseState,
+      mood: mood ?? (poseState === 'done' ? 'happy' : 'neutral'),
       material,
       label: label ?? shape.name,
     })
-  }, [shape, size, ink, eye, status, label, material, mood])
+  }, [shape, size, ink, eye, poseState, label, material, mood])
 
   // 毛绒细节倍率。上游按「每 viewBox 单位多少设备像素」分级（FULL_DETAIL = 2.56），
   // 低于这个值就砍壳层数和毛发 pass。而 viewBox 是 100 单位，所以：

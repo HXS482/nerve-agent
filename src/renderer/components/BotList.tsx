@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import type { AvatarState } from 'open-bot-avatar'
 import { useChatStore, type Session } from '../stores/chatStore'
 import { useRoutineStore, type Bot } from '../stores/routineStore'
 import { BotAvatar as AvatarFace } from './BotAvatar/BotAvatar'
@@ -50,6 +51,7 @@ export function BotAvatar({
   size = 34,
   animate = false,
   status = 'idle',
+  avatarState,
   followPointer = false,
 }: {
   bot: Bot
@@ -57,6 +59,8 @@ export function BotAvatar({
   /** 是否播放动画；列表里只让当前 Bot 动，其余画静帧（几十个 rAF 会卡主线程） */
   animate?: boolean
   status?: 'idle' | 'thinking' | 'busy' | 'done' | 'error'
+  /** 预览用的上游状态；传了就不走 BotStatus 映射，用于 Studio 的六态切换 */
+  avatarState?: AvatarState
   /** 眼睛/身体是否跟着鼠标转（只在英雄位开） */
   followPointer?: boolean
 }) {
@@ -71,6 +75,7 @@ export function BotAvatar({
       material={bot.avatarMaterial === 'fluffy' ? 'fluffy' : 'flat'}
       mood={bot.avatarMood === 'happy' ? 'happy' : 'neutral'}
       status={status}
+      state={avatarState}
       animate={animate}
       followPointer={followPointer}
       /*
