@@ -38,6 +38,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
   // 空会话：Stage 中间有 EmptyState 的 Bot，顶栏中央这只就隐身 —— 否则两个头像叠在一起
   const [stageEmpty, setStageEmpty] = useState(false)
   const stageBg = useChatStore((s) => s.stageBg)
+  const stageBgBlur = useChatStore((s) => s.stageBgBlur)
   const isLight = useChatStore((s) => s.theme) === 'light'
   // 小球跟着本轮任务状态走：转环=真在干活，脉动=等模型，眨眼=刚收尾，红点=挂了
   // 会话只有一条（chatStore 是权威源），Stage 只是它的另一种画法
@@ -71,10 +72,17 @@ export function StageShell({ claude, onOpenSettings }: Props) {
       {/* 背景：仅自定义壁纸（图片/视频/HTML）；无壁纸时露出纯纸面。
           刻意不加 glisse 的 data-glisse-backdrop：那会让玻璃改用 WebGL 直接
           绘制这块壁纸、把玻璃背后的真实内容（卡片、文字）整个替换掉。
-          浮层要的是「糊住真正在背后的东西」，所以让它走原生 backdrop-filter。 */}
+          浮层要的是「糊住真正在背后的东西」，所以让它走原生 backdrop-filter。
+
+          模糊走 --stage-bg-blur：blur() 会把边缘一起糊掉、内缩成半透明的软边，
+          所以盒子同时外扩 2 倍模糊半径 —— 糊掉的那圈落在可视区之外，
+          真正贴边的仍是壁纸本体。0 时 inset 归零，几何与原来完全一致。 */}
       <div
         className="stage-bg"
-        style={stageBg && !isHtmlBg(stageBg) ? (isVideoBg(stageBg) ? { background: 'var(--stage-frame)' } : { background: `var(--stage-frame) url("${stageBg}") center / cover no-repeat` }) : undefined}
+        style={{
+          '--stage-bg-blur': `${stageBgBlur}px`,
+          ...(stageBg && !isHtmlBg(stageBg) ? (isVideoBg(stageBg) ? { background: 'var(--stage-frame)' } : { background: `var(--stage-frame) url("${stageBg}") center / cover no-repeat` }) : {}),
+        } as React.CSSProperties}
       >
         {stageBg && isVideoBg(stageBg) && <BgVideo src={stageBg} />}
         {stageBg && isHtmlBg(stageBg) && <BgHtml src={stageBg} />}

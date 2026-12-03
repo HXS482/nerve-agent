@@ -7,6 +7,8 @@ const MAX_FLOW_ITEMS = 30
 /** 会话宽度滑杆量程（px）：下限保证正文可读，过大则宽屏行长难以扫读 */
 export const CONVERSATION_WIDTH_MIN = 480
 export const CONVERSATION_WIDTH_MAX = 1280
+/** Stage 壁纸模糊量程（px）：再高壁纸就只剩一团色块，认不出是什么图了 */
+export const STAGE_BG_BLUR_MAX = 40
 
 export interface Session {
   id: string
@@ -51,6 +53,8 @@ interface ChatState {
 
   /** Stage 自定义壁纸（data URL，canvas 压缩后持久化）；null = 默认壁纸 */
   stageBg: string | null
+  /** Stage 壁纸模糊半径（px）。0 = 原图锐利；图片、视频、HTML 三种背景都走同一个值。 */
+  stageBgBlur: number
 
   /** 账号昵称（Stage 头像胶囊/账号面板显示）；空 = 显示 Admin */
   profileName: string
@@ -124,6 +128,7 @@ interface ChatState {
   setTheme: (theme: Theme) => void
   /** 设置/清除 Stage 自定义壁纸（data URL | null） */
   setStageBg: (bg: string | null) => void
+  setStageBgBlur: (blur: number) => void
   /** 账号昵称（空 = 显示默认 Admin） */
   setProfileName: (name: string) => void
   /** 账号头像（data URL | null，null = 默认图） */
@@ -183,6 +188,7 @@ export const useChatStore = create<ChatState>()(
       // Theme state
       theme: 'dark',
       stageBg: null,
+      stageBgBlur: 0,
       profileName: '',
       profileAvatar: null,
       conversationWidth: 0,
@@ -271,6 +277,7 @@ export const useChatStore = create<ChatState>()(
         set({ theme: next })
       },
       setStageBg: (bg) => set({ stageBg: bg }),
+      setStageBgBlur: (blur) => set({ stageBgBlur: Math.min(STAGE_BG_BLUR_MAX, Math.max(0, Math.round(blur))) }),
       setProfileName: (name) => set({ profileName: name }),
       setProfileAvatar: (avatar) => set({ profileAvatar: avatar }),
       setConversationWidth: (width) =>
@@ -338,6 +345,7 @@ export const useChatStore = create<ChatState>()(
       partialize: (state) => ({
         theme: state.theme,
         stageBg: state.stageBg,
+        stageBgBlur: state.stageBgBlur,
         profileName: state.profileName,
         profileAvatar: state.profileAvatar,
         conversationWidth: state.conversationWidth,

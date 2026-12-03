@@ -50,6 +50,7 @@ export default function App() {
   const toggleRightSidebar = useChatStore((s) => s.toggleRightSidebar)
   const theme = useChatStore((s) => s.theme)
   const stageBg = useChatStore((s) => s.stageBg)
+  const stageBgBlur = useChatStore((s) => s.stageBgBlur)
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   // 小球跟着本轮任务状态走（与 Stage 同一套派生：转环/脉动/眨眼/红点）
   const botStatus = useBotStatus(currentSessionId)
@@ -147,7 +148,10 @@ export default function App() {
         <>
           <div
             className="stage-frame-bg"
-            style={stageBg && !isHtmlBg(stageBg) ? (isVideoBg(stageBg) ? { background: 'var(--stage-frame)' } : { backgroundImage: `url("${stageBg}")` }) : stageBg && isHtmlBg(stageBg) ? { background: 'var(--stage-frame)' } : { display: 'none' }}
+            style={{
+              ['--stage-bg-blur' as string]: `${stageBgBlur}px`,
+              ...(stageBg && !isHtmlBg(stageBg) ? (isVideoBg(stageBg) ? { background: 'var(--stage-frame)' } : { backgroundImage: `url("${stageBg}")` }) : stageBg && isHtmlBg(stageBg) ? { background: 'var(--stage-frame)' } : { display: 'none' }),
+            } as React.CSSProperties}
           />
           <StageShell claude={claude} onOpenSettings={() => setSettingsOpen(true)} />
           <div className="stage-frame-frost" />

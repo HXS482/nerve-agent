@@ -4,7 +4,7 @@ import {
   Package, Plus, X, Eye, EyeOff,
 } from 'lucide-react'
 import { ClaudeConfig, GatewayChannel, ChannelPlatform, CHANNEL_FIELDS, CHANNEL_PLATFORM_LABELS } from '../../shared/types'
-import { useChatStore, CONVERSATION_WIDTH_MIN, CONVERSATION_WIDTH_MAX } from '../stores/chatStore'
+import { useChatStore, CONVERSATION_WIDTH_MIN, CONVERSATION_WIDTH_MAX, STAGE_BG_BLUR_MAX } from '../stores/chatStore'
 import { isVideoBg, isHtmlBg, htmlForIframe } from './Stage/StageBgMedia'
 
 import { Toggle } from './toggle'
@@ -671,6 +671,7 @@ function ConversationWidthControl() {
 function StageBgPicker() {
   const stageBg = useChatStore((s) => s.stageBg)
   const setStageBg = useChatStore((s) => s.setStageBg)
+  const stageBgBlur = useChatStore((s) => s.stageBgBlur)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const handleFile = async (file: File) => {
@@ -708,6 +709,10 @@ function StageBgPicker() {
 
   const video = stageBg && isVideoBg(stageBg)
   const html = stageBg && isHtmlBg(stageBg)
+  const image = stageBg && !video && !html
+  // 预览只有 260 宽（远小于 Stage 视口），同一个 px 值在这儿会显得夸张得多，
+  // 所以按比例缩：滑杆给的是全尺寸下的观感，预览只是示意
+  const previewBlur = Math.round(stageBgBlur * 0.35)
 
   return (
     <div>
@@ -730,6 +735,18 @@ function StageBgPicker() {
             No background
           </div>
         )}
+        {image && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: previewBlur ? -previewBlur * 2 : 0,
+              backgroundImage: `url("${stageBg}")`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              filter: previewBlur ? `blur(${previewBlur}px)` : undefined,
+            }}
+          />
+        )}
         {video && (
           <video
             src={stageBg}
@@ -737,7 +754,14 @@ function StageBgPicker() {
             muted
             loop
             playsInline
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            style={{
+              position: 'absolute',
+              inset: previewBlur ? -previewBlur * 2 : 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              filter: previewBlur ? `blur(${previewBlur}px)` : undefined,
+            }}
           />
         )}
         {html && stageBg && (
@@ -745,7 +769,15 @@ function StageBgPicker() {
             srcDoc={htmlForIframe(stageBg)}
             sandbox="allow-scripts"
             title="Stage background preview"
-            style={{ width: '100%', height: '100%', border: 'none', pointerEvents: 'none' }}
+            style={{
+              position: 'absolute',
+              inset: previewBlur ? -previewBlur * 2 : 0,
+              width: '100%',
+              height: '100%',
+              border: 'none',
+              pointerEvents: 'none',
+              filter: previewBlur ? `blur(${previewBlur}px)` : undefined,
+            }}
           />
         )}
       </div>
@@ -769,6 +801,48 @@ function StageBgPicker() {
       <Hint>
         Images are re-encoded to 1920px wide JPEG. Video (mp4/webm) loops muted. HTML runs in a
         sandboxed, non-interactive frame. Saved locally, applied immediately.
+      </Hint>
+      <StageBgBlurControl disabled={!stageBg} />
+    </div>
+  )
+}
+
+// 壁纸模糊：与背景取同一份 store，拖动即时生效（不落盘在滑杆里，
+// 由 persist 一并写入 nerve-state —— 跟会话宽度那条一样）
+function StageBgBlurControl({ disabled }: { disabled: boolean }) {
+  const stageBgBlur = useChatStore((s) => s.stageBgBlur)
+  const setStageBgBlur = useChatStore((s) => s.setStageBgBlur)
+  const fill = (stageBgBlur / STAGE_BG_BLUR_MAX) * 100
+
+  return (
+    <div style={{ marginTop: 14, opacity: disabled ? 0.5 : 1 }}>
+      <div className="flex items-center" style={{ gap: 12 }}>
+        <span style={{ fontSize: 12, color: 'var(--text-on-surface-variant)', flexShrink: 0 }}>
+          Blur
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={STAGE_BG_BLUR_MAX}
+          step={1}
+          value={stageBgBlur}
+          disabled={disabled}
+          onChange={(e) => setStageBgBlur(Number(e.target.value))}
+          className="settings-slider flex-1"
+          style={{ '--fill': `${fill}%` } as React.CSSProperties}
+        />
+        <span
+          className="tabular-nums"
+          style={{ width: 42, textAlign: 'right', fontSize: 11, color: 'var(--text-outline)' }}
+        >
+          {stageBgBlur === 0 ? 'Sharp' : `${stageBgBlur}px`}
+        </span>
+        {stageBgBlur > 0 && (
+          <SecondaryButton onClick={() => setStageBgBlur(0)}>Reset</SecondaryButton>
+        )}
+      </div>
+      <Hint>
+        Softens the wallpaper so cards and text read over it. Applies to images, video and HTML.
       </Hint>
     </div>
   )

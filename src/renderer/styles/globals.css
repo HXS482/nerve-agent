@@ -766,10 +766,13 @@ html[data-theme="dark"] {
 /* Stage 背景层 —— 默认渲染 Predictive Arc 弧光动画（.stage-bg-predictive），自定义壁纸时由内联样式覆盖 */
 .stage-bg {
   position: absolute;
-  inset: 0;
+  /* 模糊会连边缘一起糊、内缩成半透明软边，所以按 --stage-bg-blur 外扩 2 倍：
+     糊掉的那圈落在可视区之外，贴边的仍是壁纸本体。0 时退回 inset: 0。 */
+  inset: calc(var(--stage-bg-blur, 0px) * -2);
   z-index: 0;
   pointer-events: none;
   background: var(--stage-paper);
+  filter: blur(var(--stage-bg-blur, 0px));
 }
 /* 视频背景（自定义 mp4/webm 等）：填满足位容器 */
 .stage-bg-media {
@@ -1948,12 +1951,16 @@ html[data-theme="dark"] {
    裁切圆角与窗口一致（同一 var(--app-window-radius)）：blur 采样不会探出壁纸边界 */
 .stage-frame-bg {
   position: absolute;
-  inset: 1px;
+  /* 与外层 .stage-bg 同一条模糊：这一层是外框毛玻璃环的 backdrop，
+     两层不同步的话，窗口边缘会露出一圈比内部锐利的壁纸。
+     同样按模糊半径外扩，糊掉的那圈落在可视区外（父级 clipPath 兜底裁切）。 */
+  inset: calc(1px - var(--stage-bg-blur, 0px) * 2);
   z-index: 0;
   pointer-events: none;
   border-radius: var(--app-window-radius);
   overflow: hidden;
   background: var(--stage-frame);
+  filter: blur(var(--stage-bg-blur, 0px));
 }
 /* Stage 外框毛玻璃环：与会话按钮同一质感（backdrop blur + 5% 白），
    xor mask 抠掉中间只留窗口边缘一环；圆角由 border-radius + mask-clip 承担 */
