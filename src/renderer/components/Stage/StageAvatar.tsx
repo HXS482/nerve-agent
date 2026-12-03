@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Glass } from 'glisse'
 import { useChatStore } from '../../stores/chatStore'
 
 interface Props {
@@ -32,7 +33,11 @@ export function StageAvatar({ onOpenSettings, onOpenAccount }: Props) {
   return (
     <div className="stage-avatar-root" ref={ref}>
       {open && (
-        <div className="stage-avatar-menu">
+        <Glass
+          variant="clear"
+          className="stage-avatar-menu"
+          style={{ ['--lg-blur' as string]: '2px' }}
+        >
           {/* 账号面板：独立毛玻璃浮层（AccountPanel，挂 StageShell 根层级） */}
           <button className="fab-menu-item" onClick={() => { setOpen(false); onOpenAccount() }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -67,11 +72,21 @@ export function StageAvatar({ onOpenSettings, onOpenAccount }: Props) {
             </svg>
             设置
           </button>
-        </div>
+        </Glass>
       )}
-      <button
+      <Glass
+        variant="clear"
+        interactive
+        role="button"
+        tabIndex={0}
         className="stage-avatar-btn"
+        style={{ ['--lg-blur' as string]: '2px' }}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e: React.KeyboardEvent) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          setOpen((v) => !v)
+        }}
         aria-label="账号"
       >
         <img
@@ -80,9 +95,11 @@ export function StageAvatar({ onOpenSettings, onOpenAccount }: Props) {
           className="stage-avatar-img"
           draggable={false}
         />
-        {/* 悬浮名字胶囊：hover 从头像下方浮现（账号体系未接，昵称在设置面板配置） */}
-        <span className="stage-avatar-name" aria-hidden>{displayName}</span>
-      </button>
+        {/* 悬浮名字胶囊：hover 从头像下方浮现（账号体系未接，昵称在设置面板配置）。
+            它也是 Glass —— 但立在玻璃按钮里，会被打上 data-within（组件自己认出来的
+            「我在另一块玻璃里」），底色改用内层令牌，不会叠成两层白。 */}
+        <Glass variant="clear" className="stage-avatar-name" aria-hidden>{displayName}</Glass>
+      </Glass>
     </div>
   )
 }

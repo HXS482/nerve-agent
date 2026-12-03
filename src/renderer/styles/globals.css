@@ -2148,16 +2148,12 @@ html[data-theme="dark"] {
   justify-content: center;
   width: 32px;
   height: 32px;
-  /* 内缩出环缝：照片与边框之间留一圈，缝里露的是按钮自己的毛玻璃底 */
+  /* 内缩出环缝：照片与玻璃边之间留一圈，缝里露的就是玻璃底。
+     Glass 的发丝边是 inset box-shadow 画的，不占盒子 —— 所以这一圈全是 padding，
+     不用再额外减 1px 描边。素材（底色/描边/受光）一律归组件，这里只管几何。 */
   padding: 2px;
-  border: 1px solid var(--stage-border-strong);
   border-radius: 999px;
-  background: var(--stage-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
 /* rounded-full 必须给图片本身：只靠父级 overflow:hidden 的话，图片被裁到的是
    内边距圆的边界而不是它自己的轮廓，会露出方角 */
@@ -2168,13 +2164,9 @@ html[data-theme="dark"] {
   object-fit: cover;
   display: block;
 }
-.stage-avatar-btn:hover {
-  background: var(--stage-glass-strong);
-  border-color: var(--stage-border-active);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
-}
 /* 悬浮名字胶囊：hover 时从头像下方浮现（缩放 + 上浮 + 渐现）。
-   挂在按钮内、定位到按钮下方，随按钮 hover 联动触发 */
+   挂在按钮内、定位到按钮下方，随按钮 hover 联动触发。
+   它本身也是 glisse 的 <Glass>，材质交给组件；这里只留几何与动效。 */
 .stage-avatar-name {
   position: absolute;
   top: calc(100% + 6px);
@@ -2183,11 +2175,6 @@ html[data-theme="dark"] {
   white-space: nowrap;
   padding: 3px 9px;
   border-radius: 999px;
-  background: var(--stage-glass-strong);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--stage-border);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
   font-size: 11px;
   font-weight: 600;
   color: var(--text-on-surface);
@@ -2200,6 +2187,8 @@ html[data-theme="dark"] {
   opacity: 1;
   transform: translateY(0) scale(1);
 }
+/* 头像菜单：容器本身就是 glisse 的 <Glass>，材质全归组件。
+   这里只留几何与动效 —— 别再写 background / border / box-shadow。 */
 .stage-avatar-menu {
   position: absolute;
   top: calc(100% + 8px);
@@ -2210,11 +2199,6 @@ html[data-theme="dark"] {
   gap: 2px;
   padding: 4px;
   border-radius: 12px;
-  background: var(--stage-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--stage-border);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
   animation: expand-in 0.2s ease-out;
   z-index: 60;
 }
