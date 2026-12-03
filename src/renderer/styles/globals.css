@@ -900,56 +900,63 @@ html[data-theme="dark"] {
 }
 
 /* ===== 统一画布：所有 Bot 竖着排在同一张布上 =====
-   每段是一张玻璃卡：段首是「谁干的」，下面是它说了什么、交了什么。
-   原来是 masonry 卡片流 —— 换 Bot 就得换窗口，几句话拼不起来；现在
-   一次只看一列，最新的在最下面。 */
+   内容直接落壁纸上，不套大容器：只有段首一枚小胶囊说「谁干的」，
+   下面就是正文和产物。原来 masonry 卡片流换 Bot 就得换窗口，几句话拼不起来。 */
 .stage-canvas-stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 26px;
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
 }
 .stage-section {
   position: relative;
-  padding: 14px 16px 16px;
-  border-radius: 16px;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 0;
+}
+/* 段首 = 证件胶囊：小头像 + 名字 +（交接答复）+ 时间 + 活着的点。
+   刻意做成一枚 inline 胶囊而不是整段的外框 —— 内容是主角，标签只是标签。 */
+.stage-section-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 12px;
+  padding: 3px 10px 3px 4px;
+  border-radius: 999px;
   background: var(--stage-glass);
   border: 1px solid var(--stage-border-faint);
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  user-select: none;
 }
-[data-theme="light"] .stage-section {
+[data-theme="light"] .stage-section-head {
   background: var(--stage-glass-strong);
   border-color: var(--stage-border);
 }
-.stage-section-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  min-width: 0;
-}
 .stage-section-fallback {
-  width: 26px;
-  height: 26px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 600;
   color: var(--text-on-surface);
   background: var(--stage-glass-strong);
 }
 .stage-section-name {
-  font-size: 12.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--text-on-surface);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.3;
 }
 /* 交接答复：这段话不是本会话 Bot 说的，标出来免得读错人 */
 .stage-section-relay {
@@ -959,15 +966,14 @@ html[data-theme="dark"] {
   letter-spacing: 0.04em;
   padding: 1px 6px;
   border-radius: 999px;
-  color: var(--text-on-surface-variant);
+  color: var(--text-outline);
   background: var(--stage-glass-strong);
-  border: 1px solid var(--stage-border-faint);
 }
 .stage-section-time {
-  margin-left: auto;
   flex-shrink: 0;
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--text-outline-variant);
+  line-height: 1.3;
 }
 /* 在干活：一颗呼吸的小圆点，比整段转圈安静 */
 .stage-section-live {
@@ -990,10 +996,14 @@ html[data-theme="dark"] {
   font-size: 12px;
   line-height: 1.6;
   color: var(--text-on-surface-variant);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
+}
+[data-theme="light"] .stage-section-prompt {
+  text-shadow: 0 1px 8px rgba(255, 255, 255, 0.55);
 }
 /* 正文：永远可见（这是这次改动的核心 —— 有产物也不许把话吞掉） */
 .stage-section-text {
@@ -1003,10 +1013,15 @@ html[data-theme="dark"] {
   margin-bottom: 0;
 }
 .stage-section-text p {
-  margin: 0 0 0.6em;
-  font-size: 13px;
-  line-height: 1.8;
+  margin: 0 0 0.55em;
+  font-size: 14px;
+  line-height: 1.85;
   color: var(--text-on-surface);
+  /* 文字直接贴壁纸，靠阴影立住（与旧旁白层同一套观感） */
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
+}
+[data-theme="light"] .stage-section-text p {
+  text-shadow: none;
 }
 .stage-section-text p:last-child {
   margin-bottom: 0;
@@ -1043,17 +1058,18 @@ html[data-theme="dark"] {
   color: var(--text-on-surface-variant);
   padding: 4px 0 2px;
 }
-/* 从派工栏/提示条跳过来时闪一下：滚过去之后要能确认「就是这一段」 */
-.stage-section-flash {
+/* 从派工栏/提示条跳过来时闪一下：滚过去之后要能确认「就是这一段」。
+   段本身不再有边框/底色，所以只闪段首那枚胶囊 + 一圈光晕。 */
+.stage-section-flash .stage-section-head {
   animation: section-flash 1.4s ease-out;
 }
 @keyframes section-flash {
   0% {
-    box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.55);
-    border-color: rgba(96, 165, 250, 0.75);
+    box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.6);
+    border-color: rgba(96, 165, 250, 0.8);
   }
   100% {
-    box-shadow: 0 0 0 14px rgba(96, 165, 250, 0);
+    box-shadow: 0 0 0 10px rgba(96, 165, 250, 0);
     border-color: var(--stage-border-faint);
   }
 }

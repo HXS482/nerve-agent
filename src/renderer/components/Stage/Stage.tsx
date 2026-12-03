@@ -195,10 +195,10 @@ function SectionView({
       animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
       transition={{ type: 'spring', stiffness: 260, damping: 30 }}
     >
-      {/* 谁干的：统一画布里唯一的身份线索，永远挂在段首 */}
+      {/* 谁干的：一枚小胶囊，不包住内容 —— 内容是主角，标签只是标签 */}
       <header className="stage-section-head">
         {bot ? (
-          <BotAvatar bot={bot} size={26} animate={section.streaming} status={section.streaming ? 'busy' : 'idle'} />
+          <BotAvatar bot={bot} size={18} animate={section.streaming} status={section.streaming ? 'busy' : 'idle'} />
         ) : (
           <span className="stage-section-fallback">{name.slice(0, 1).toUpperCase()}</span>
         )}
