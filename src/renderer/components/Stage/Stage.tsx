@@ -286,6 +286,14 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
   const isLoading = useChatStore((s) => s.isLoading)
   const hiddenCardIds = useStageStore((s) => s.hiddenCardIds)
   const hideCard = useStageStore((s) => s.hideCard)
+  /*
+   * 新建会话的空态标记。
+   *
+   * 统一画布上永远有别的 Bot 那一轮，所以「没内容」这件事永远不会自然发生 ——
+   * 点了新建会话还是满屏旧内容，用户以为没反应。这个标记让新建那一刻清屏，
+   * 露出设计好的新建界面；发出第一条消息时由 send() 清掉。
+   */
+  const draftSession = useStageStore((s) => s.draftSession)
   // 原子订阅（不能 select 新对象——useSyncExternalStore 要求快照稳定。
   // selectTodos 返回存储中的数组引用，缺省走模块级 EMPTY，不制造新对象。）
   const activeTodos = useTodoStore((s) => selectTodos(s, currentSessionId))
@@ -363,7 +371,10 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
     prevCountRef.current = sections.length
   }, [sections.length])
 
-  const showEmptyState = sections.length === 0 && !isLoading
+  // 空态：真没内容，或者刚点了「新建会话」。
+  // 新建那条不看 isLoading —— 上一轮还在后台跑时点新建，用户要的也是干净的一屏
+  // （旧内容留在别的 Bot 名下，回复回来自然会出现在画布上）。
+  const showEmptyState = draftSession || (sections.length === 0 && !isLoading)
   // 把空态上报给 StageShell：空会话时顶栏中央那只 Bot 要隐身，否则和中央这只叠成两个
   useEffect(() => { onEmptyChange?.(showEmptyState) }, [showEmptyState, onEmptyChange])
 
@@ -371,7 +382,7 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
     <div className="stage-root">
       {/* 固定右上角 todo 卡：容器本身就是 glisse 的 <Glass>，
           不套任何中间层 —— 材质、描边、受光全部由组件负责。 */}
-      {activeTodos.length > 0 && (
+      {activeTodos.length > 0 && !draftSession && (
         <div className="stage-todo-fixed">
           <Glass variant="clear" className="stage-todo-glass">
             <TaskRows todos={activeTodos} running={isLoading} />
@@ -379,7 +390,16 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
         </div>
       )}
       {showEmptyState ? (
-        <EmptyState onActivate={() => useStageStore.getState().setViewMode('chat')} activateTitle="返回聊天模式" />
+        /*
+         * 新建会话的界面：当前 Bot 站在中央等你（data-empty-avatar 是头像飞行的起点，
+         * 发出第一条消息后它会飞到顶栏那只的位置）。
+         *
+         * 只有「真的什么都没有」时才让头像可点回 chat；点了新建会话那一刻它是主角，
+         * 点它不该突然把界面换走。
+         */
+        <EmptyState
+          {...(draftSession ? {} : { onActivate: () => useStageStore.getState().setViewMode('chat'), activateTitle: '返回聊天模式' })}
+        />
       ) : (
         <div ref={canvasRef} className="stage-canvas flex-1 overflow-y-auto w-full" data-chat-scroll>
           <div className="stage-canvas-stack">
@@ -394,8 +414,9 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
           </div>
         </div>
       )}
-      {/* 左下角 CoverFlow 图片浏览（真实图片，X 关闭的图片收进这里）：有图后常驻 */}
-      {coverFlowImages.length > 0 && (
+      {/* 左下角 CoverFlow 图片浏览（真实图片，X 关闭的图片收进这里）：有图后常驻。
+          新建会话那一屏不摆它 —— 空态要的是干净的起点 */}
+      {coverFlowImages.length > 0 && !draftSession && (
         <div className="stage-coverflow">
           <CardCoverFlow images={coverFlowImages} focusRequest={coverFlowFocus} />
         </div>

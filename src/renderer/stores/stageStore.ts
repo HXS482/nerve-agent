@@ -7,6 +7,16 @@ interface StageState {
   viewMode: ViewMode
   // 回看的轮次（内存态，null = 跟随最新轮）
   selectedRoundId: string | null
+  /**
+   * 「刚点了新建会话、还没说话」。
+   *
+   * 统一画布永远画着每只 Bot 最近那一轮，所以它几乎不可能天然是空的 ——
+   * 光靠「没内容」判断空态，新建会话的界面就永远出不来。这个标记补上那件事：
+   * 点新建 → 清屏到设计好的空态；发出第一条消息 → 立刻撤销，回到正常画布。
+   */
+  draftSession: boolean
+  startDraftSession: () => void
+  clearDraftSession: () => void
   // 卡片相对自动落位的拖拽偏移（内存态，不持久化）
   cardOffsets: Record<string, { x: number; y: number }>
   // 图片卡的自由缩放宽度（内存态）
@@ -32,6 +42,9 @@ export const useStageStore = create<StageState>()(
     (set) => ({
       viewMode: 'stage',
       selectedRoundId: null,
+      draftSession: false,
+      startDraftSession: () => set({ draftSession: true }),
+      clearDraftSession: () => set({ draftSession: false }),
       cardOffsets: {},
       cardSizes: {},
       cardHeights: {},

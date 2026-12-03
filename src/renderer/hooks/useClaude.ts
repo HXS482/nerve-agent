@@ -229,6 +229,8 @@ export function useClaude() {
   ) => {
     setSessionId(sessionId)
     useStageStore.getState().setSelectedRoundId(null)
+    // 打开一条已有会话 = 离开「新建会话」空态，回到正常画布
+    useStageStore.getState().clearDraftSession()
     useChatStore.getState().setSessionUsage(null)
 
     const store = useChatStore.getState()
@@ -307,9 +309,13 @@ export function useClaude() {
      * 统一画布要同时画每只 Bot 那一轮，清空等于把别人的舞台一起擦掉；
      * 而且 chat 模式下列表里的会话重进时会因为「内存里没有」重新读一次盘，
      * 白费一次 IO。这里只把指针放下，send() 会用 activeBotId 建新会话。
+     *
+     * 另外置上 draftSession：统一画布上永远有旧内容，不靠这个标记，
+     * 新建会话的界面（中央那只 Bot）根本出不来。
      */
     useChatStore.getState().setSessionId(null)
     useStageStore.getState().setSelectedRoundId(null)
+    useStageStore.getState().startDraftSession()
   }, [])
 
   useEffect(() => {
@@ -799,7 +805,9 @@ export function useClaude() {
       })
 
       // 发新消息 → Stage 回看选中立即回最新轮（空轮还没进 rounds，等回复流入自动跳正）
+      // 同时撤销「新建会话」空态：第一句话已经发出去了，舞台该回到正常画布
       useStageStore.getState().setSelectedRoundId(null)
+      useStageStore.getState().clearDraftSession()
 
       addMessage({
         id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
