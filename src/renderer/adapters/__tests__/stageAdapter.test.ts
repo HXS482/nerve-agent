@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildStageView, extractCodeBlocks, extractImageRefs, listSessionImageCards } from '../stageAdapter'
+import { buildStageCanvas, buildStageView, extractCodeBlocks, extractImageRefs, listSessionImageCards } from '../stageAdapter'
 import type { ChatMessage, ContentBlock } from '../../../shared/types'
 
 const text = (t: string): ContentBlock => ({ type: 'text', text: t })
@@ -486,5 +486,93 @@ describe('buildStageView — coding 轮（Write 代码文件）的围栏改道',
     ])
     expect(vm.cards).toHaveLength(0)
     expect(vm.narrationText).toContain('is_palindrome')
+  })
+})
+
+describe('buildStageCanvas — 统一画布（所有 Bot 一块布）', () => {
+  const withSession = (m: ChatMessage, sessionId: string): ChatMessage => ({ ...m, sessionId })
+
+  it('正文不再因为「有产物」而消失：一张图 + 一段话，两样都在', () => {
+    const messages = [
+      withSession(msg('u1', 'user', 1000, text('做晨报')), 's_a'),
+      withSession(
+        msg('a1', 'assistant', 1100, text('晨报如下，今天有三件事。'), { type: 'image', src: '/g/1.png' }),
+        's_a',
+      ),
+    ]
+    const sections = buildStageCanvas(messages, [{ id: 's_a', botId: 'bot_a' }])
+    expect(sections).toHaveLength(1)
+    expect(sections[0].text).toContain('今天有三件事')
+    expect(sections[0].cards).toHaveLength(1)
+    expect(sections[0].botId).toBe('bot_a')
+    expect(sections[0].relayed).toBe(false)
+  })
+
+  it('多只 Bot 的会话各占一段，按时间排序', () => {
+    const messages = [
+      withSession(msg('u1', 'user', 1000, text('甲任务')), 's_a'),
+      withSession(msg('a1', 'assistant', 1100, text('甲的交付')), 's_a'),
+      withSession(msg('u2', 'user', 2000, text('乙任务')), 's_b'),
+      withSession(msg('a2', 'assistant', 2100, text('乙的交付')), 's_b'),
+    ]
+    const sections = buildStageCanvas(messages, [
+      { id: 's_a', botId: 'bot_a' },
+      { id: 's_b', botId: 'bot_b' },
+    ])
+    expect(sections.map((s) => s.botId)).toEqual(['bot_a', 'bot_b'])
+    expect(sections.map((s) => s.text)).toEqual(['甲的交付', '乙的交付'])
+  })
+
+  it('同一只 Bot 只留最近一轮（历史轮次不铺满画布）', () => {
+    const messages = [
+      withSession(msg('u1', 'user', 1000, text('第一轮')), 's_a'),
+      withSession(msg('a1', 'assistant', 1100, text('第一轮答复')), 's_a'),
+      withSession(msg('u2', 'user', 2000, text('第二轮')), 's_a'),
+      withSession(msg('a2', 'assistant', 2100, text('第二轮答复')), 's_a'),
+    ]
+    const sections = buildStageCanvas(messages, [{ id: 's_a', botId: 'bot_a' }])
+    expect(sections).toHaveLength(1)
+    expect(sections[0].text).toBe('第二轮答复')
+  })
+
+  it('交接答复按回答者归属，并标成 relayed（谁干的不靠窗口区分）', () => {
+    const messages: ChatMessage[] = [
+      withSession(msg('u1', 'user', 1000, text('让报告Bot 做晨报')), 's_a'),
+      withSession(msg('a1', 'assistant', 1100, text('我去问一下')), 's_a'),
+      withSession(
+        { ...msg('a2', 'assistant', 1200, text('晨报来了')), answeredBy: 'bot_report', answeredByName: '报告Bot' },
+        's_a',
+      ),
+    ]
+    const sections = buildStageCanvas(messages, [{ id: 's_a', botId: 'bot_a' }])
+    // 发起方一段 + 回答者一段：统一画布要把「谁干的」摆在各自的段上
+    expect(sections).toHaveLength(2)
+    const relayed = sections.find((s) => s.relayed)
+    expect(relayed?.botId).toBe('bot_report')
+    expect(relayed?.text).toBe('晨报来了')
+    const own = sections.find((s) => !s.relayed)
+    expect(own?.botId).toBe('bot_a')
+  })
+
+  it('刚发出指令还没产出：awaiting 为 true（画等待态而不是留白）', () => {
+    const messages = [withSession(msg('u1', 'user', 1000, text('开始干活')), 's_a')]
+    const sections = buildStageCanvas(messages, [{ id: 's_a', botId: 'bot_a' }])
+    expect(sections).toHaveLength(1)
+    expect(sections[0].awaiting).toBe(true)
+    expect(sections[0].cards).toHaveLength(0)
+  })
+
+  it('streaming 跟着传入的在跑会话集合走', () => {
+    const messages = [
+      withSession(msg('u1', 'user', 1000, text('甲任务')), 's_a'),
+      withSession(msg('a1', 'assistant', 1100, text('甲的交付')), 's_a'),
+      withSession(msg('u2', 'user', 2000, text('乙任务')), 's_b'),
+    ]
+    const sections = buildStageCanvas(messages, [
+      { id: 's_a', botId: 'bot_a' },
+      { id: 's_b', botId: 'bot_b' },
+    ], { streamingSessionIds: new Set(['s_b']) })
+    expect(sections.find((s) => s.sessionId === 's_a')?.streaming).toBe(false)
+    expect(sections.find((s) => s.sessionId === 's_b')?.streaming).toBe(true)
   })
 })

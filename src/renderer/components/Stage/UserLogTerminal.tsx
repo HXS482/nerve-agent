@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import type { ChatMessage } from '../../../shared/types'
-import { useStageStore } from '../../stores/stageStore'
-import { buildStageView } from '../../adapters/stageAdapter'
+import { buildStageCanvas, type StageCanvasSection } from '../../adapters/stageAdapter'
 import { useChatStore } from '../../stores/chatStore'
 import type { StageCardKind } from './StageCard'
 
 // 用户消息时间轴（右下角）：Hook Sidebar 式「钩轨」导航。
-// 左缘一根常驻导轨：焦点轮以主题色实线 + 圆角钩子标记；悬停行以虚线段预览跳转目标。
-// 点击整行切换回看该轮，再点回到最新轮。产物类型以小图标贴在文本前。
+// 左缘一根常驻导轨：最新一段以主题色实线 + 圆角钩子标记；悬停行以虚线段预览跳转目标。
+// 统一画布之后它不再「切换回看轮次」，而是把画布滚到那一段 —— 画布本身永远是全量。
 
 const CORNER = 6
 const DASH = 'repeating-linear-gradient(to top, transparent 0 2px, currentColor 2px 4px)'
@@ -98,25 +97,44 @@ function Rail({
   )
 }
 
+/**
+ * 把画布滚到某一段。
+ *
+ * 不通过 store 传「选中的段」—— 统一画布永远渲染全量，选中态没有意义；
+ * 这里只需要一次滚动。DOM 查询比再加一条状态链便宜，也不会和渲染打架。
+ */
+export function scrollToSection(sectionId: string) {
+  const el = document.querySelector<HTMLElement>(`[data-section-id="${CSS.escape(sectionId)}"]`)
+  if (!el) return
+  const canvas = el.closest('.stage-canvas')
+  if (canvas instanceof HTMLElement) {
+    canvas.scrollTo({ top: el.offsetTop - 24, behavior: 'smooth' })
+    return
+  }
+  el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+}
+
 export function UserLogTerminal({ messages }: { messages: ChatMessage[] }) {
+  const sessions = useChatStore((s) => s.sessions)
+  const workingBots = useChatStore((s) => s.workingBots)
   const currentSessionId = useChatStore((s) => s.currentSessionId)
-  const selectedRoundId = useStageStore((s) => s.selectedRoundId)
-  const setSelectedRoundId = useStageStore((s) => s.setSelectedRoundId)
-  // 焦点导轨色：dark 绿光压黑壁纸，light 换深绿保对比
+  const isLoading = useChatStore((s) => s.isLoading)
   const theme = useChatStore((s) => s.theme)
+  // 焦点导轨色：dark 绿光压黑壁纸，light 换深绿保对比
   const focusColor = theme === 'light' ? '#1a7f37' : '#3dff8f'
 
-  const vm = useMemo(() => {
-    const sessionMsgs = currentSessionId ? messages.filter((m) => m.sessionId === currentSessionId) : []
-    return buildStageView(sessionMsgs, selectedRoundId)
-  }, [messages, currentSessionId, selectedRoundId])
+  const sections: StageCanvasSection[] = useMemo(() => {
+    const streaming = new Set<string>(Object.values(workingBots))
+    if (isLoading && currentSessionId) streaming.add(currentSessionId)
+    return buildStageCanvas(messages, sessions, { streamingSessionIds: streaming })
+  }, [messages, sessions, workingBots, currentSessionId, isLoading])
 
-  // 新轮追加时滚到底，保证最新轮（钩子标记）在折叠视口内可见
   const listRef = useRef<HTMLDivElement>(null)
+  // 段追加时滚到底，保证最新那一段（钩子标记）在折叠视口内可见
   useEffect(() => {
     const el = listRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [vm.rounds.length])
+  }, [sections.length])
 
   // Hook Sidebar 的行中心测量（ResizeObserver，供导轨定位）
   const itemRefs = useRef<(HTMLElement | null)[]>([])
@@ -129,19 +147,17 @@ export function UserLogTerminal({ messages }: { messages: ChatMessage[] }) {
     const observer = new ResizeObserver(measure)
     observer.observe(list)
     return () => observer.disconnect()
-  }, [vm.rounds.length])
+  }, [sections.length])
 
   const [hoverIndex, setHoverIndex] = useState<number | null>(null)
   const [pointerInside, setPointerInside] = useState(false)
 
-  if (vm.rounds.length === 0) return null
+  if (sections.length === 0) return null
 
-  // 焦点轮可能是不进列表的孤儿轮（auto-*），此时无任何行高亮，与改动前一致
-  const activeIdx = vm.rounds.findIndex((r) => r.id === vm.focusRoundId)
-
-  const activeY = activeIdx < 0 ? null : (centers[activeIdx] ?? null)
+  // 最新一段就是焦点（画布没有「回看」概念，最新永远是视线所在）
+  const activeIdx = sections.length - 1
+  const activeY = centers[activeIdx] ?? null
   const hoverY = hoverIndex === null ? null : (centers[hoverIndex] ?? null)
-  // 焦点钩子上方的悬停段只画钩角（焦点实线已覆盖该跨度）
   const hoverFrom =
     activeY !== null && hoverY !== null && hoverY <= activeY
       ? Math.max(0, hoverY - CORNER)
@@ -161,24 +177,26 @@ export function UserLogTerminal({ messages }: { messages: ChatMessage[] }) {
       />
       <Rail y={activeY} visible={activeY !== null} color={focusColor} dashed />
 
-      {vm.rounds.map((r, i) => {
-        const state = i === activeIdx ? 'is-active' : activeIdx > 0 && i < activeIdx ? 'is-passed' : ''
-        const cls = ['user-log-entry', state, r.hasArtifacts ? 'has-artifacts' : ''].filter(Boolean).join(' ')
+      {sections.map((r, i) => {
+        const state = i === activeIdx ? 'is-active' : i < activeIdx ? 'is-passed' : ''
+        const kinds = [...new Set(r.cards.map((c) => c.kind))]
+        const cls = ['user-log-entry', state, kinds.length > 0 ? 'has-artifacts' : ''].filter(Boolean).join(' ')
+        const label = r.userText || r.text.split('\n')[0] || '这一段'
         return (
           <button
             key={r.id}
             type="button"
             ref={(el) => { itemRefs.current[i] = el }}
             className={cls}
-            title={r.userText}
-            aria-label={r.userText || '对话轮'}
+            title={label}
+            aria-label={label}
             aria-current={i === activeIdx ? 'true' : undefined}
             onMouseEnter={() => { setHoverIndex(i); setPointerInside(true) }}
-            onClick={() => setSelectedRoundId(selectedRoundId === r.id ? null : r.id)}
+            onClick={() => scrollToSection(r.id)}
           >
-            {r.artifactKinds.length > 0 && (
+            {kinds.length > 0 && (
               <span className="user-log-kinds" aria-hidden>
-                {r.artifactKinds.slice(0, 3).map((k) =>
+                {kinds.slice(0, 3).map((k) =>
                   KIND_ICON_PATHS[k] ? (
                     <svg key={k} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       {KIND_ICON_PATHS[k]}
@@ -187,7 +205,7 @@ export function UserLogTerminal({ messages }: { messages: ChatMessage[] }) {
                 )}
               </span>
             )}
-            <span className="user-log-text">{r.userText}</span>
+            <span className="user-log-text">{label}</span>
           </button>
         )
       })}

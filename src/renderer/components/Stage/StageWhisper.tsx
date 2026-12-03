@@ -58,10 +58,10 @@ export function StageWhisper({ onOpen }: Props) {
   const name = record?.toName || bot?.name || record?.toBotId || 'Bot'
   const done = record?.outcome === 'done'
   /*
-   * 答复现在固定落在发起方会话：用户多半就在这一屏。
-   * 「查看」若还写着跳转，点下去却什么都不发生，看起来像坏了 —— 这时改说「知道了」。
+   * 统一画布：答复和别的 Bot 的交付都在同一张布上，所以这条提示永远可以「查看」
+   * —— 点它就滚到那只 Bot 那一段并闪一下，不切会话。
    */
-  const sameThread = !!record && record.landedSessionId === currentSessionId
+  const sameThread = false
 
   return (
     <AnimatePresence>
@@ -81,14 +81,12 @@ export function StageWhisper({ onOpen }: Props) {
           transition={{ type: 'spring', stiffness: 420, damping: 30 }}
           onClick={() => {
             markSeen(record.id)
-            if (sameThread) return
             onOpen({ botId: record.toBotId, sessionId: record.landedSessionId })
           }}
           onKeyDown={(e: React.KeyboardEvent) => {
             if (e.key !== 'Enter' && e.key !== ' ') return
             e.preventDefault()
             markSeen(record.id)
-            if (sameThread) return
             onOpen({ botId: record.toBotId, sessionId: record.landedSessionId })
           }}
         >

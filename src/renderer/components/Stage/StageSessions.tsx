@@ -116,8 +116,13 @@ export function StageSessions({
             void window.claude
               .deleteSessionRemote(session.id)
               .then(() => {
-                // 删的就是正在看的那条：清掉指针与消息，抽屉保持打开
-                if (session.id === currentSessionId) useChatStore.getState().clearMessages()
+                /*
+                 * 只清这条会话自己的消息与指针。统一画布上别的 Bot 那几段都还在，
+                 * 用 clearMessages（连 messages 一起清）会把整张舞台擦掉。
+                 */
+                const store = useChatStore.getState()
+                store.removeSessionMessages(session.id)
+                if (session.id === currentSessionId) store.setSessionId(null)
                 deleteSession(session.id)
               })
               .catch((err) => {

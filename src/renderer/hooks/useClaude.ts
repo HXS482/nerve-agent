@@ -5,6 +5,7 @@ import { useSubagentTracker } from '../stores/subagentTracker'
 import { useHandoffStore } from '../stores/handoffStore'
 import { useTodoStore } from '../stores/todoStore'
 import { resolveConfigSessionId } from '../utils/sessionConfigId'
+import { latestSessionByBot } from '../lib/botSessions'
 import { ContentBlock, ClaudeConfig, ChatMessage, FileAttachment, TodoItem } from '../../shared/types'
 import type { SubagentTask } from '../stores/subagentTracker'
 
@@ -13,6 +14,70 @@ const SUBAGENT_TOOLS = new Set(['spawn_subagent', 'parallel_subagents', 'chain_s
 // 主进程心跳每 5s 一次；连续 STALL_MS 收不到才算卡死（12 次心跳的余量，跑得久不会被误杀）
 const HEARTBEAT_CHECK_MS = 5000
 const STALL_MS = 60000
+
+/**
+ * 盘上的一条 entry → ChatMessage。
+ *
+ * 抽成模块级纯函数是因为它有第二个调用方：Stage 的统一画布要一次读多只 Bot
+ * 的最近会话（loadStageWorld）。两份解析器各自演化一天就会开始撒谎 ——
+ * 一份认 answeredBy、另一份漏了，刷新页面之后「谁说的」就变了。
+ */
+function deserializeSessionMessage(m: any, sessionId: string): ChatMessage {
+  const raw = m.message?.content
+  const content: ContentBlock[] = typeof raw === 'string'
+    ? [{ type: 'text', text: raw }]
+    : !Array.isArray(raw)
+      ? []
+      : raw.map((c: any): ContentBlock => {
+          if (c.type === 'text') return { type: 'text', text: c.text }
+          if (c.type === 'thinking') return { type: 'thinking', thinking: c.thinking }
+          if (c.type === 'tool_use') return { type: 'tool_use', id: c.id, name: c.name, input: c.input }
+          if (c.type === 'tool_result') return {
+            type: 'tool_result',
+            toolCallId: c.toolCallId || c.tool_use_id,
+            content: typeof c.content === 'string'
+              ? c.content
+              : Array.isArray(c.content)
+                ? c.content.map((b: any) => b.text || JSON.stringify(b)).join('')
+                : String(c.content ?? ''),
+            is_error: c.is_error,
+          }
+          if (c.type === 'image') return { type: 'image', src: c.src, mimeType: c.mimeType, fileName: c.fileName, fileSize: c.fileSize }
+          if (c.type === 'file') return { type: 'file', fileName: c.fileName, fileSize: c.fileSize, mimeType: c.mimeType, fileContent: c.fileContent }
+          return { type: 'text', text: JSON.stringify(c) }
+        })
+
+  return {
+    // 优先用落盘 entry 自己的 id：重载时 id 必须稳定，否则增量合并（交接答复落地
+    // 之后要重新拉一次）会把整段历史重复插一遍。
+    id: m.uuid || m.id || `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    role: m.type as 'user' | 'assistant',
+    content,
+    timestamp: new Date(m.timestamp).getTime(),
+    sessionId,
+    // 交接答复的落款：历史加载时也要带上，否则刷新页面之后
+    // B 说的话又变回 A 说的了。
+    ...(typeof m.message?.answeredBy === 'string' && m.message.answeredBy
+      ? { answeredBy: m.message.answeredBy }
+      : {}),
+    ...(typeof m.message?.answeredByName === 'string' && m.message.answeredByName
+      ? { answeredByName: m.message.answeredByName }
+      : {}),
+    ...(m.message?.handoffReceipt && typeof m.message.handoffReceipt === 'object'
+      ? {
+          handoffReceipt: {
+            fromBotId: String(m.message.handoffReceipt.fromBotId ?? ''),
+            ...(typeof m.message.handoffReceipt.fromName === 'string'
+              ? { fromName: m.message.handoffReceipt.fromName }
+              : {}),
+            ...(typeof m.message.handoffReceipt.task === 'string'
+              ? { task: m.message.handoffReceipt.task }
+              : {}),
+          },
+        }
+      : {}),
+  }
+}
 
 export function useClaude() {
   const {
@@ -175,49 +240,7 @@ export function useClaude() {
 
         const loaded: ChatMessage[] = raw
           .filter((m: any) => m.type === 'user' || m.type === 'assistant')
-          .map((m: any) => ({
-            // 优先用落盘 entry 自己的 id：重载时 id 必须稳定，否则增量合并（交接答复落地
-            // 之后要重新拉一次）会把整段历史重复插一遍。
-            id: m.uuid || m.id || `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            role: m.type as 'user' | 'assistant',
-            content: (() => {
-              const raw = m.message?.content
-              if (typeof raw === 'string') return [{ type: 'text' as const, text: raw }]
-              if (!Array.isArray(raw)) return []
-              return raw.map((c: any) => {
-                if (c.type === 'text') return { type: 'text' as const, text: c.text }
-                if (c.type === 'thinking') return { type: 'thinking' as const, thinking: c.thinking }
-                if (c.type === 'tool_use') return { type: 'tool_use' as const, id: c.id, name: c.name, input: c.input }
-                if (c.type === 'tool_result') return { type: 'tool_result' as const, toolCallId: c.toolCallId || c.tool_use_id, content: typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? c.content.map((b: any) => b.text || JSON.stringify(b)).join('') : String(c.content ?? ''), is_error: c.is_error }
-                if (c.type === 'image') return { type: 'image' as const, src: c.src, mimeType: c.mimeType, fileName: c.fileName, fileSize: c.fileSize }
-                if (c.type === 'file') return { type: 'file' as const, fileName: c.fileName, fileSize: c.fileSize, mimeType: c.mimeType, fileContent: c.fileContent }
-                return { type: 'text' as const, text: JSON.stringify(c) }
-              })
-            })(),
-            timestamp: new Date(m.timestamp).getTime(),
-            sessionId,
-            // 交接答复的落款：历史加载时也要带上，否则刷新页面之后
-            // B 说的话又变回 A 说的了。
-            ...(typeof m.message?.answeredBy === 'string' && m.message.answeredBy
-              ? { answeredBy: m.message.answeredBy }
-              : {}),
-            ...(typeof m.message?.answeredByName === 'string' && m.message.answeredByName
-              ? { answeredByName: m.message.answeredByName }
-              : {}),
-            ...(m.message?.handoffReceipt && typeof m.message.handoffReceipt === 'object'
-              ? {
-                  handoffReceipt: {
-                    fromBotId: String((m.message.handoffReceipt as any).fromBotId ?? ''),
-                    ...(typeof (m.message.handoffReceipt as any).fromName === 'string'
-                      ? { fromName: (m.message.handoffReceipt as any).fromName }
-                      : {}),
-                    ...(typeof (m.message.handoffReceipt as any).task === 'string'
-                      ? { task: (m.message.handoffReceipt as any).task }
-                      : {}),
-                  },
-                }
-              : {}),
-          }))
+          .map((m: any) => deserializeSessionMessage(m, sessionId))
 
         const latest = useChatStore.getState()
         if (force) {
@@ -247,10 +270,47 @@ export function useClaude() {
   }, [setSessionId])
 
   const loadStageSession = useCallback((sessionId: string) => loadSessionMessages(sessionId), [loadSessionMessages])
+
+  /**
+   * 统一画布要把「每只 Bot 最近那一轮」一起画出来，所以必须把它们的会话内容都读进来。
+   *
+   * 只读每只 Bot 的最近一条会话（latestSessionByBot 同一口径），不按会话无限展开 ——
+   * 舞台上每个 Bot 只有一格，读多了纯属浪费。已经在内存里的跳过，只有新出现的才拉盘。
+   */
+  const loadStageWorld = useCallback(async () => {
+    const store = useChatStore.getState()
+    const latest = latestSessionByBot(store.sessions)
+    const loaded = new Set(store.messages.map((m) => m.sessionId))
+    const targets = [...latest.values()].filter((s) => !loaded.has(s.id)).slice(0, 12)
+    await Promise.all(
+      targets.map(async (s) => {
+        try {
+          const raw = await window.claude.getSessionMessages(s.id)
+          if (!Array.isArray(raw)) return
+          const parsed = raw
+            .filter((m: any) => m.type === 'user' || m.type === 'assistant')
+            .map((m: any) => deserializeSessionMessage(m, s.id))
+          const cur = useChatStore.getState()
+          const ids = new Set(cur.messages.map((m) => m.id))
+          cur.setMessages([...cur.messages, ...parsed.filter((m) => !ids.has(m.id))])
+        } catch (err) {
+          console.warn('[Nerve] loadStageWorld failed for', s.id, err)
+        }
+      }),
+    )
+  }, [])
+
   const newConversation = useCallback(() => {
-    clearMessages()
+    /*
+     * 只断开「当前会话」，不再清空 messages。
+     *
+     * 统一画布要同时画每只 Bot 那一轮，清空等于把别人的舞台一起擦掉；
+     * 而且 chat 模式下列表里的会话重进时会因为「内存里没有」重新读一次盘，
+     * 白费一次 IO。这里只把指针放下，send() 会用 activeBotId 建新会话。
+     */
+    useChatStore.getState().setSessionId(null)
     useStageStore.getState().setSelectedRoundId(null)
-  }, [clearMessages])
+  }, [])
 
   useEffect(() => {
     // Load config from backend
@@ -880,6 +940,7 @@ export function useClaude() {
     syncSessions,
     loadSessionMessages,
     loadStageSession,
+    loadStageWorld,
     newConversation,
     listBranches,
     switchBranch,

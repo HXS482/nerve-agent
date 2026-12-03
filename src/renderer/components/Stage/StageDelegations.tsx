@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useChatStore } from '../../stores/chatStore'
 import { useRoutineStore } from '../../stores/routineStore'
-import { recordsForThread, useHandoffStore } from '../../stores/handoffStore'
+import { useHandoffStore } from '../../stores/handoffStore'
 import { BotAvatar } from '../BotList'
 
 /**
@@ -12,13 +12,13 @@ import { BotAvatar } from '../BotList'
  * 没有这块，用户在 Stage 里看到的就是「我让它做晨报 → 一片安静 → 什么都没发生」，
  * 而实际上活正在别处干着、而且会自己把结果送回来。
  *
- * 与左侧 ToolSpot 对称：那边是「这一轮调了哪些工具」，这边是「这一轮请谁干活」。
+ * 与左侧 StageActBar 对称：那边是「这一轮在做什么动作」，这边是「这一轮请谁干活」。
  * 颜色只有三种 —— 转 = 在跑，绿勾 = 干完了，红叹号 = 没回来 —— 不给百分比：
  * 一跳是一整轮 agent，中途没有可靠的进度。
  */
 
 interface Props {
-  /** 点击条目：切到目标 Bot，并跳到答复真正落地的会话。 */
+  /** 点击条目：把那一只 Bot 那一段滚进视线（统一画布不再切会话）。 */
   onOpen: (target: { botId: string; sessionId: string }) => void
 }
 
@@ -53,11 +53,7 @@ export function StageDelegations({ onOpen }: Props) {
   const [fading, setFading] = useState<Record<string, number>>({})
   const prevRunning = useRef<Set<string>>(new Set())
   useEffect(() => {
-    const nowRunning = new Set(
-      Object.entries(workingBots)
-        .filter(([, threadId]) => threadId === currentSessionId)
-        .map(([botId]) => botId),
-    )
+    const nowRunning = new Set(Object.keys(workingBots))
     const stopped = [...prevRunning.current].filter((b) => !nowRunning.has(b))
     const started = [...nowRunning].filter((b) => !prevRunning.current.has(b))
     prevRunning.current = nowRunning
@@ -85,8 +81,15 @@ export function StageDelegations({ onOpen }: Props) {
   }, [workingBots, currentSessionId])
 
   const rows = useMemo<Row[]>(() => {
-    if (!currentSessionId) return []
-    const settled = recordsForThread(records, currentSessionId).map<Row>((r) => ({
+    /*
+     * 统一画布：派工栏不再只认「当前会话派出去的」。
+     *
+     * 几只 Bot 并行是常态，而且哪个 Bot 在跑和「我现在看着谁的会话」没有关系 ——
+     * 过滤掉别的会话会让半张舞台的活凭空消失。records 本身带 threadId，
+     * 这里按 Bot 取最新一条即可（recordsForThread 的单 Bot 去重逻辑不能复用，
+     * 它会把这些记录按会话筛掉）。
+     */
+    const settledRows = records.map<Row>((r) => ({
       kind: 'settled',
       botId: r.toBotId,
       at: r.at,
@@ -96,25 +99,27 @@ export function StageDelegations({ onOpen }: Props) {
       seen: r.seen,
       sessionId: r.landedSessionId,
     }))
-    const byBot = new Map(settled.map((r) => [r.botId, r]))
+    // 同一只 Bot 只留最新：它现在什么状态，比它历史上干过几次有用
+    const latestByBot = new Map<string, Row>()
+    for (const r of settledRows) {
+      const prev = latestByBot.get(r.botId)
+      if (!prev || r.at >= prev.at) latestByBot.set(r.botId, r)
+    }
     // 正在跑的那一跳盖住上一次的终态：它已经又开工了，画绿勾会误导。
-    for (const [botId, threadId] of Object.entries(workingBots)) {
-      if (threadId !== currentSessionId) continue
-      byBot.set(botId, { kind: 'running', botId, at: Number.MAX_SAFE_INTEGER })
+    for (const botId of Object.keys(workingBots)) {
+      latestByBot.set(botId, { kind: 'running', botId, at: Number.MAX_SAFE_INTEGER })
     }
     // 刚停下、答复还在路上的：继续画成在跑（见上面 fading 的注释）
     for (const botId of Object.keys(fading)) {
-      if (byBot.has(botId)) continue
-      const settledAt = settled.find((r) => r.botId === botId)?.at ?? 0
+      if (latestByBot.get(botId)?.kind === 'running') continue
+      const settledAt = latestByBot.get(botId)?.at ?? 0
       if (settledAt > fading[botId]) continue
-      byBot.set(botId, { kind: 'running', botId, at: Number.MAX_SAFE_INTEGER })
+      latestByBot.set(botId, { kind: 'running', botId, at: Number.MAX_SAFE_INTEGER })
     }
-    return [...byBot.values()].sort((a, b) => a.at - b.at)
-  }, [currentSessionId, workingBots, records, fading])
+    return [...latestByBot.values()].sort((a, b) => a.at - b.at)
+  }, [workingBots, records, fading])
 
   if (rows.length === 0) return null
-  // useMemo 已经保证只有 currentSessionId 非空时才可能非空；这里给 TS 收窄用
-  const viewingSessionId = currentSessionId!
 
   // 抽屉式列表：一次最多 4 个，多出来的收成 +N —— 右缘只有一条窄列。
   const visible = expanded ? rows : rows.slice(0, 4)
@@ -127,7 +132,6 @@ export function StageDelegations({ onOpen }: Props) {
           const bot = bots.find((b) => b.id === row.botId)
           const name = bot?.name ?? row.botId
           const running = row.kind === 'running'
-          const inline = !running && row.sessionId === viewingSessionId
           const status = running ? 'running' : row.outcome
           const title = running
             ? `${name} · 正在干活`
@@ -148,14 +152,16 @@ export function StageDelegations({ onOpen }: Props) {
               exit={{ opacity: 0, x: 10, scale: 0.8 }}
               transition={{ type: 'spring', stiffness: 480, damping: 26 }}
               onClick={() => {
-                if (running) {
-                  // 还在跑：没有可跳的答复，只把当前 Bot 切过去（便于看它那边的动静）
-                  onOpen({ botId: row.botId, sessionId: viewingSessionId })
-                  return
-                }
-                markSeen(row.recordId)
-                if (inline) return
-                onOpen({ botId: row.botId, sessionId: row.sessionId })
+                /*
+                 * 统一画布：不管在跑还是干完了，点它都只是「把那只 Bot 那一段
+                 * 滚进视线」。不切会话、不改 activeBotId —— 那是「下一句话归谁」
+                 * 的开关，点一张状态卡不该顺手把人换了。
+                 */
+                if (!running) markSeen(row.recordId)
+                onOpen({
+                  botId: row.botId,
+                  sessionId: row.kind === 'settled' ? row.sessionId : currentSessionId ?? '',
+                })
               }}
             >
               <span className="stage-deleg-face">

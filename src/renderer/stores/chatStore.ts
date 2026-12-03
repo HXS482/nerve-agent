@@ -122,6 +122,8 @@ interface ChatState {
   setSidebarWidth: (width: number) => void
   clearMessages: () => void
   setMessages: (messages: ChatMessage[]) => void
+  /** 只清某个会话的消息（删会话/换 Bot 时用；统一画布不会因为切人丢掉别人那几段） */
+  removeSessionMessages: (sessionId: string) => void
 
   // Theme actions
   toggleTheme: () => void
@@ -256,6 +258,8 @@ export const useChatStore = create<ChatState>()(
       setSidebarWidth: (width) => set({ sidebarWidth: Math.max(160, Math.min(360, width)) }),
       clearMessages: () => set({ currentSessionId: null, messages: [] }),
       setMessages: (messages) => set({ messages }),
+      removeSessionMessages: (sessionId) =>
+        set((s) => ({ messages: s.messages.filter((m) => m.sessionId !== sessionId) })),
       setBotWorking: (botId, threadId, working) =>
         set((s) => {
           const next = { ...s.workingBots }

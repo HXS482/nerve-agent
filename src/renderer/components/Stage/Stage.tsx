@@ -1,23 +1,24 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { motion } from 'motion/react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import rehypeHighlight from 'rehype-highlight'
 import type { ChatMessage } from '../../../shared/types'
 import { useStageStore } from '../../stores/stageStore'
 import { useChatStore } from '../../stores/chatStore'
+import { useRoutineStore } from '../../stores/routineStore'
 import { selectTodos, useTodoStore } from '../../stores/todoStore'
-import { buildStageView, listSessionImageCards } from '../../adapters/stageAdapter'
+import { buildStageCanvas, listSessionImageCards, type StageCanvasSection } from '../../adapters/stageAdapter'
 import { StageCard, type StageCardData } from './StageCard'
 import { TaskRows } from './TaskRows'
-import { WritingCard } from './WritingCard'
-import { NarrationLayer } from './NarrationLayer'
-import { SpeakerTag } from './SpeakerTag'
-import { StageReceipts } from './StageReceipts'
 import { CardCoverFlow } from './CardCoverFlow'
 import { EmptyState } from '../EmptyState'
+import { BotAvatar } from '../BotList'
 import { Glass } from 'glisse'
 
 // ─── 可拖拽卡片（外层出生飞入，内层拖拽偏移） ───
 
-function DraggableCard({ card, isNew, annotations, onClose }: { card: StageCardData; isNew: boolean; annotations?: string[]; onClose: () => void }) {
+function DraggableCard({ card, isNew, onClose }: { card: StageCardData; isNew: boolean; onClose: () => void }) {
   const offset = useStageStore((s) => s.cardOffsets[card.id]) ?? { x: 0, y: 0 }
   const setCardOffset = useStageStore((s) => s.setCardOffset)
   const imgWidth = useStageStore((s) => s.cardSizes[card.id])
@@ -96,8 +97,8 @@ function DraggableCard({ card, isNew, annotations, onClose }: { card: StageCardD
 
   if (isNew && !origin) {
     return (
-      <div ref={slotRef} className="stage-card-slot" style={{ visibility: 'hidden', ...sizeStyle }}>
-        <StageCard card={card} annotations={annotations} />
+      <div ref={slotRef} className="stage-card-slot" data-kind={card.kind} style={{ visibility: 'hidden', ...sizeStyle }}>
+        <StageCard card={card} />
       </div>
     )
   }
@@ -106,6 +107,7 @@ function DraggableCard({ card, isNew, annotations, onClose }: { card: StageCardD
     <motion.div
       ref={slotRef}
       className="stage-card-slot"
+      data-kind={card.kind}
       style={sizeStyle}
       initial={isNew && origin ? { x: origin.dx, y: origin.dy, scale: 0.2, opacity: 0 } : false}
       animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
@@ -121,7 +123,7 @@ function DraggableCard({ card, isNew, annotations, onClose }: { card: StageCardD
           setCardOffset(card.id, { x: offset.x + info.offset.x, y: offset.y + info.offset.y })
         }
       >
-        <StageCard card={card} annotations={annotations} />
+        <StageCard card={card} />
         {card.kind === 'image' && (
           <button
             type="button"
@@ -151,60 +153,176 @@ function DraggableCard({ card, isNew, annotations, onClose }: { card: StageCardD
   )
 }
 
-// ─── Stage 空间 ───
+// ─── 正文（Markdown，围栏代码随正文渲染） ───
 
-export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessage[]; onSend?: (prompt: string) => void; onEmptyChange?: (empty: boolean) => void }) {
-  // 写作重生成占位态：提交指令的瞬间置位（卡片原地清空重写，不卸载）
-  const [regenerating, setRegenerating] = useState(false)
-  const regenTextRef = useRef('')
-  // 写作卡专用的发送包装：提交修改指令的瞬间置 regenerating（卡片原地清空重写，不卸载）
-  const handleWritingSend = useCallback(
-    (prompt: string) => {
-      regenTextRef.current = 'pending'
-      setRegenerating(true)
-      onSend?.(prompt)
-    },
-    [onSend],
+function SectionText({ text }: { text: string }) {
+  return (
+    <div className="prose narration-md stage-section-text">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[[rehypeHighlight, { detect: false }]]}>
+        {text}
+      </ReactMarkdown>
+    </div>
   )
-  // 会话只有一条（chatStore 是权威源）；Stage 只是它的另一种画法
+}
+
+// ─── 一段：谁、用户说了什么、它说了什么、它交了什么 ───
+
+function SectionView({
+  section,
+  isNew,
+  onCloseCard,
+}: {
+  section: StageCanvasSection
+  isNew: boolean
+  onCloseCard: (card: StageCardData) => void
+}) {
+  const bots = useRoutineStore((s) => s.bots)
+  const bot = useMemo(
+    () => (section.botId ? bots.find((b) => b.id === section.botId) : undefined),
+    [bots, section.botId],
+  )
+  const name = section.speaker?.name || bot?.name || section.botId || 'Bot'
+  const time = new Date(section.ts)
+  const hhmm = `${time.getHours()}:${String(time.getMinutes()).padStart(2, '0')}`
+
+  return (
+    <motion.section
+      className="stage-section"
+      data-section-id={section.id}
+      data-bot={section.botId}
+      data-relayed={section.relayed ? 'true' : 'false'}
+      initial={isNew ? { opacity: 0, y: 18, filter: 'blur(6px)' } : false}
+      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      transition={{ type: 'spring', stiffness: 260, damping: 30 }}
+    >
+      {/* 谁干的：统一画布里唯一的身份线索，永远挂在段首 */}
+      <header className="stage-section-head">
+        {bot ? (
+          <BotAvatar bot={bot} size={26} animate={section.streaming} status={section.streaming ? 'busy' : 'idle'} />
+        ) : (
+          <span className="stage-section-fallback">{name.slice(0, 1).toUpperCase()}</span>
+        )}
+        <span className="stage-section-name">{name}</span>
+        {section.relayed && <span className="stage-section-relay">交接答复</span>}
+        <span className="stage-section-time tabular-nums">{hhmm}</span>
+        {section.streaming && <span className="stage-section-live" title="正在干活" />}
+      </header>
+
+      {section.userText && (
+        <div className="stage-section-prompt" title={section.userText}>
+          {section.userText.length > 160 ? `${section.userText.slice(0, 160)}…` : section.userText}
+        </div>
+      )}
+
+      {/* 正文永远在：有产物也照样把话说清楚，不再折进看不见的批注 */}
+      {section.text && <SectionText text={section.text} />}
+
+      {section.cards.length > 0 && (
+        <div className="stage-section-cards">
+          {section.cards.map((card) => (
+            <DraggableCard
+              key={card.id}
+              card={card}
+              isNew={isNew}
+              onClose={() => onCloseCard(card)}
+            />
+          ))}
+        </div>
+      )}
+
+      {section.awaiting && (
+        <div className="stage-section-waiting">
+          <span className="stage-section-dot" />
+          <span className="stage-section-dot" />
+          <span className="stage-section-dot" />
+          <span>正在处理…</span>
+        </div>
+      )}
+
+      {/* 派工回执：被派工那只 Bot 的窗口里只有这一条状态，它不是对话 */}
+      {(section.receipts ?? []).map((r) => (
+        <div
+          key={r.fromBotId + ':' + r.at}
+          className="stage-section-receipt"
+          title={r.task ? '委派内容：' + r.task : undefined}
+        >
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M20 6L9 17l-5-5" />
+          </svg>
+          <span>已完成来自 {r.fromName || r.fromBotId} 的委派</span>
+        </div>
+      ))}
+    </motion.section>
+  )
+}
+
+// ─── Stage 空间（统一画布） ───
+
+/**
+ * 把画布滚到某只 Bot 的那一段。
+ *
+ * 统一画布之后「点派工卡 = 跳到它那一屏」已经没有第二个屏可跳了 ——
+ * 结果就在下面。这里只负责把它滚进视线，不切会话、不动 activeBotId
+ * （切 Bot 会改掉「下一句话归谁」，那是另一件事，不该由一个提示条顺手做掉）。
+ */
+export function scrollToBotSection(botId: string) {
+  const nodes = document.querySelectorAll<HTMLElement>(`[data-bot="${CSS.escape(botId)}"]`)
+  const el = nodes[nodes.length - 1]
+  if (!el) return
+  const canvas = el.closest('.stage-canvas')
+  if (canvas instanceof HTMLElement) {
+    canvas.scrollTo({ top: el.offsetTop - 24, behavior: 'smooth' })
+  } else {
+    el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
+  el.classList.add('stage-section-flash')
+  window.setTimeout(() => el.classList.remove('stage-section-flash'), 1400)
+}
+
+export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; onEmptyChange?: (empty: boolean) => void }) {
   const currentSessionId = useChatStore((s) => s.currentSessionId)
-  const selectedRoundId = useStageStore((s) => s.selectedRoundId)
+  const sessions = useChatStore((s) => s.sessions)
+  const workingBots = useChatStore((s) => s.workingBots)
+  const isLoading = useChatStore((s) => s.isLoading)
   const hiddenCardIds = useStageStore((s) => s.hiddenCardIds)
   const hideCard = useStageStore((s) => s.hideCard)
-  const isLoading = useChatStore((s) => s.isLoading)
   // 原子订阅（不能 select 新对象——useSyncExternalStore 要求快照稳定。
   // selectTodos 返回存储中的数组引用，缺省走模块级 EMPTY，不制造新对象。）
   const activeTodos = useTodoStore((s) => selectTodos(s, currentSessionId))
-  const filtered = useMemo(
-    () => (currentSessionId ? messages.filter((m) => m.sessionId === currentSessionId) : []),
-    [messages, currentSessionId],
+
+  /*
+   * 正在跑的会话集合。
+   *
+   * 两处来源：主轮（当前会话的 isLoading），以及被派出去还在干的 Bot
+   * （workingBots 记的是「谁在哪个发起方会话里干活」）。统一画布上几只 Bot
+   * 并行是常态，只认 isLoading 会让别的段的转圈凭空消失。
+   */
+  const streamingSessionIds = useMemo(() => {
+    const set = new Set<string>(Object.values(workingBots))
+    if (isLoading && currentSessionId) set.add(currentSessionId)
+    return set
+  }, [workingBots, isLoading, currentSessionId])
+
+  const sections = useMemo(
+    () =>
+      buildStageCanvas(messages, sessions, { streamingSessionIds }).map((s) =>
+        // X 关掉的图片不进画布（它在 CoverFlow 里），其余卡片照常
+        Object.values(hiddenCardIds).length === 0
+          ? s
+          : { ...s, cards: s.cards.filter((c) => !hiddenCardIds[c.id]) },
+      ),
+    [messages, sessions, streamingSessionIds, hiddenCardIds],
   )
-  const vm = useMemo(() => buildStageView(filtered, selectedRoundId, isLoading), [filtered, selectedRoundId, isLoading])
-  const allCards = vm.cards.filter(({ card }) => !hiddenCardIds[card.id])
-  const narrationText = vm.narrationText
-  const writingText = vm.writingText
-  const writingStreaming = vm.writingStreaming
-  const textSpeaker = vm.textSpeaker
-  const receipts = vm.receipts
-  const focusRoundId = vm.focusRoundId
 
-  // 新一轮已产出写作正文 → 重生成完成
-  useEffect(() => {
-    if (writingText && regenerating) {
-      regenTextRef.current = writingText
-      setRegenerating(false)
-    }
-  }, [writingText, regenerating])
-
-  // CoverFlow 数据源：会话内全部已出图的图片卡（不随选轮/隐藏/画布清空变化——常驻收容所）
+  // CoverFlow 数据源：全部会话已出图的图片卡（不随隐藏/画布变化——常驻收容所）
   const coverFlowImages = useMemo(
     () =>
-      listSessionImageCards(filtered).map((card) => ({
+      listSessionImageCards(messages).map((card) => ({
         id: card.id,
         src: card.block!.src!,
         title: card.prompt ?? card.block!.src!.split(/[/\\]/).pop() ?? 'image',
       })),
-    [filtered],
+    [messages],
   )
 
   // 图片卡被 X 关闭 → 从画布撤下并收进 CoverFlow，聚焦到该图
@@ -218,12 +336,12 @@ export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessa
   }
 
   // 出生动画只播给「新增」卡片：首帧已存在的全部标记 seen
-  const seenRef = useRef<Set<string>>(new Set())
+  const seenSections = useRef<Set<string>>(new Set())
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])
   useEffect(() => {
-    allCards.forEach((c) => seenRef.current.add(c.card.id))
-  }, [allCards])
+    sections.forEach((s) => seenSections.current.add(s.id))
+  }, [sections])
 
   // 进入 Stage 时复位根窗口滚动位置（历史 bug 遗留的非零 offset 会把顶栏裁掉）
   useEffect(() => {
@@ -234,23 +352,18 @@ export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessa
     if (root) root.scrollTop = 0
   }, [])
 
-  // 只滚动 Stage 自己的画布，不能用 scrollIntoView 污染根窗口滚动位置。
+  // 新段出现时滚到底：几只 Bot 并行时最新交付永远在视线里
   const canvasRef = useRef<HTMLDivElement>(null)
-  const previousCardCountRef = useRef(allCards.length)
+  const prevCountRef = useRef(sections.length)
   useEffect(() => {
-    if (allCards.length > previousCardCountRef.current) {
+    if (sections.length > prevCountRef.current) {
       const canvas = canvasRef.current
       canvas?.scrollTo({ top: canvas.scrollHeight, behavior: 'smooth' })
     }
-    previousCardCountRef.current = allCards.length
-  }, [allCards.length])
+    prevCountRef.current = sections.length
+  }, [sections.length])
 
-  // 回执也是「这一屏有东西」：B 的窗口里只有那条回执时，不该退回空状态。
-  const hasReceipts = !!receipts && receipts.length > 0
-  // 只在「这一屏本来什么都没有」时把回执浮在中央；B 后来正常聊天了就让位给内容。
-  const showReceipts = hasReceipts && allCards.length === 0 && !narrationText && !writingText
-  // 生成中（等回复期间）不走空态：否则旁白清空后壁纸会随 .stage-bg 一起消失
-  const showEmptyState = allCards.length === 0 && !narrationText && !writingText && !isLoading && !showReceipts
+  const showEmptyState = sections.length === 0 && !isLoading
   // 把空态上报给 StageShell：空会话时顶栏中央那只 Bot 要隐身，否则和中央这只叠成两个
   useEffect(() => { onEmptyChange?.(showEmptyState) }, [showEmptyState, onEmptyChange])
 
@@ -265,51 +378,23 @@ export function Stage({ messages, onSend, onEmptyChange }: { messages: ChatMessa
           </Glass>
         </div>
       )}
-      {/*
-        产物轮的落款：这一轮最后说话的是交接答复（另一个 Bot），而画布上只有卡片、
-        没有正文可挂署名。钉在画布顶部居中，只占一行，不挡卡片。
-        纯文字轮由 NarrationLayer/WritingCard 自己署名，这里不重复。
-      */}
-      {textSpeaker && allCards.length > 0 && !narrationText && (
-        <div className="stage-card-speaker">
-          <SpeakerTag speaker={textSpeaker} />
-        </div>
-      )}
-      {showReceipts && <StageReceipts receipts={receipts!} />}
       {showEmptyState ? (
         <EmptyState onActivate={() => useStageStore.getState().setViewMode('chat')} activateTitle="返回聊天模式" />
       ) : (
         <div ref={canvasRef} className="stage-canvas flex-1 overflow-y-auto w-full" data-chat-scroll>
-          <div className="stage-masonry">
-            {allCards.map(({ card, annotations }) => (
-              <DraggableCard
-                key={card.id}
-                card={card}
-                annotations={annotations}
-                isNew={ready && !seenRef.current.has(card.id)}
-                onClose={() => closeCard(card)}
+          <div className="stage-canvas-stack">
+            {sections.map((section) => (
+              <SectionView
+                key={section.id}
+                section={section}
+                isNew={ready && !seenSections.current.has(section.id)}
+                onCloseCard={closeCard}
               />
             ))}
           </div>
         </div>
       )}
-      <AnimatePresence>
-        {(writingText || regenerating) && focusRoundId && (
-          <WritingCard
-            key="stage-writing"
-            text={writingText}
-            streaming={writingStreaming || regenerating}
-            regenerating={regenerating}
-            speaker={textSpeaker}
-            onSend={handleWritingSend}
-          />
-        )}
-        {!writingText && !regenerating && narrationText && focusRoundId && (
-          <NarrationLayer key={focusRoundId} text={narrationText} speaker={textSpeaker} />
-        )}
-      </AnimatePresence>
-      {/* 左下角 CoverFlow 图片浏览（会话真实图片，X 关闭的图片收进这里）：
-          会话内第一次有图生成后常驻，不随卡片关闭/选轮切换消失 */}
+      {/* 左下角 CoverFlow 图片浏览（真实图片，X 关闭的图片收进这里）：有图后常驻 */}
       {coverFlowImages.length > 0 && (
         <div className="stage-coverflow">
           <CardCoverFlow images={coverFlowImages} focusRequest={coverFlowFocus} />

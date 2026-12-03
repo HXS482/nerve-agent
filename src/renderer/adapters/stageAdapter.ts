@@ -15,6 +15,13 @@ export interface StageRound {
   artifactCards: StageCardData[]
   textSegments: string[]
   /**
+   * 逐段的落款（与 textSegments 一一对应，仅交接答复才有值）。
+   *
+   * 一轮里可能先由本会话 Bot 说「我去问一下」、再由目标 Bot 的原话追加进来；
+   * 统一画布要把这两句分到两只 Bot 名下，所以不能只有一个整轮落款。
+   */
+  textParts?: Array<{ text: string; speaker?: StageSpeaker }>
+  /**
    * 这一轮正文最后一段是谁写的。
    *
    * 交接（message_bot）的答复会以目标 Bot 的身份写进发起方会话；Stage 不画气泡，
@@ -82,6 +89,154 @@ export interface StageViewModel {
 export interface StageSpeaker {
   botId: string
   name?: string
+}
+
+// ─── 统一画布（Stage 新模式） ───
+/**
+ * 统一画布里的一段「谁干了什么」。
+ *
+ * 原来 Stage 是一条会话一个舞台：换 Bot 就是换窗口，用户要自己把几段工作
+ * 记在脑子里拼起来。现在所有 Bot 共用一个画布 —— 每个 Bot 的最近一轮按时间
+ * 竖着排下来，谁干的一律靠轮上的落款区分（交接答复就是被派工那只 Bot 的原话）。
+ *
+ * 文字永远和产物一起出现：以前「有产物」会把正文降级成看不见的批注，
+ * 交付一张卡片就只剩一张卡片，任何解释都没了 —— 那正是这次要修的问题。
+ */
+export interface StageCanvasSection {
+  /** 轮次 id（React key） */
+  id: string
+  sessionId: string
+  /** 这一段归哪只 Bot（交接答复优先，否则会话所属 Bot） */
+  botId?: string
+  /** 落款：只有「这段话是另一只 Bot 的原话」时才非空 */
+  speaker?: StageSpeaker
+  /** true = 这段是交接答复（派工回来的原话），UI 上要标出来 */
+  relayed: boolean
+  /** 这一轮的用户原话（时间轴的标签） */
+  userText: string
+  /** 正文（永远可见，不再折进批注） */
+  text: string
+  cards: StageCardData[]
+  /** 刚发出指令、还没有任何产出：画等待态而不是留白 */
+  awaiting: boolean
+  /** 这一轮仍在产出（该会话正在跑） */
+  streaming: boolean
+  receipts?: StageReceipt[]
+  ts: number
+}
+
+export interface StageCanvasOptions {
+  /** 正在跑的会话（isLoading 的当前会话 + 交接 workingBots 指向的会话） */
+  streamingSessionIds?: ReadonlySet<string>
+}
+
+/**
+ * 全部会话的消息 → 统一画布的分段。
+ *
+ * 每个 Bot 只留最近一轮（和原来「画布只展示焦点轮」同一套口径，只是从
+ * 「一个会话一轮」放宽到「一只 Bot 一轮」），这样几只 Bot 并行干活时
+ * 谁交了什么一眼排开，又不会被历史轮次淹掉。
+ */
+export function buildStageCanvas(
+  messages: ChatMessage[],
+  sessions: Array<{ id: string; botId?: string }>,
+  opts: StageCanvasOptions = {},
+): StageCanvasSection[] {
+  const sessionBot = new Map<string, string | undefined>()
+  for (const s of sessions) sessionBot.set(s.id, s.botId)
+
+  const bySession = new Map<string, ChatMessage[]>()
+  for (const m of messages) {
+    const sid = m.sessionId ?? ''
+    const list = bySession.get(sid)
+    if (list) list.push(m)
+    else bySession.set(sid, [m])
+  }
+
+  const streaming = opts.streamingSessionIds
+  /*
+   * 每只 Bot 的最近一段内容。
+   *
+   * 一段 = 同一只 Bot 在同一轮里连续说的那几句（交接答复苏自成一段：
+   * 「我去问一下」是本会话 Bot 说的，回来的原话是另一只 Bot 说的，
+   * 统一画布上必须分成两段才看得出谁干的）。
+   *
+   * key 用 botId；没有归属的会话退回用自己的 sessionId，不互相覆盖。
+   */
+  const latest = new Map<string, { sessionId: string; round: StageRound; botId?: string; parts?: StageRound['textParts']; cards: StageCardData[] }>()
+  for (const [sessionId, msgs] of bySession) {
+    const owner = sessionBot.get(sessionId)
+    for (const round of groupRounds(msgs)) {
+      const parts: Array<{ text: string; speaker?: StageSpeaker }> =
+        round.textParts ?? round.textSegments.map((t) => ({ text: t }))
+      // 按落款把这一段拆开：同一位说话人的连续文字归一段
+      const buckets: Array<{ botId?: string; speaker?: StageSpeaker; text: string[] }> = []
+      for (const p of parts) {
+        const lastBucket = buckets[buckets.length - 1]
+        if (lastBucket && lastBucket.botId === (p.speaker?.botId ?? owner)) {
+          lastBucket.text.push(p.text)
+        } else {
+          buckets.push({
+            botId: p.speaker?.botId ?? owner,
+            ...(p.speaker ? { speaker: p.speaker } : {}),
+            text: [p.text],
+          })
+        }
+      }
+      for (const bucket of buckets) {
+        const key = bucket.botId ?? sessionId
+        const prev = latest.get(key)
+        if (!prev || round.startTs >= prev.round.startTs) {
+          latest.set(key, {
+            sessionId,
+            round,
+            ...(bucket.botId ? { botId: bucket.botId } : {}),
+            ...(bucket.speaker ? { parts: [{ text: bucket.text.join('\n\n'), speaker: bucket.speaker }] } : { parts: [{ text: bucket.text.join('\n\n') }] }),
+            // 产物只挂在「这一轮的主人」那段上，避免同一张卡在两段里各画一遍
+            cards: bucket.botId === (round.textSpeaker?.botId ?? owner) ? round.artifactCards : [],
+          })
+        }
+      }
+      // 整轮没有任何正文（只有产物/回执）：仍按轮主归一段
+      if (buckets.length === 0) {
+        const key = round.textSpeaker?.botId ?? owner ?? sessionId
+        const prev = latest.get(key)
+        if (!prev || round.startTs >= prev.round.startTs) {
+          latest.set(key, {
+            sessionId,
+            round,
+            ...(round.textSpeaker?.botId ?? owner ? { botId: round.textSpeaker?.botId ?? owner } : {}),
+            cards: round.artifactCards,
+          })
+        }
+      }
+    }
+  }
+
+  const sections: StageCanvasSection[] = []
+  for (const { sessionId, round, botId, parts, cards } of latest.values()) {
+    const text = (parts ?? []).map((p) => p.text).join('\n\n').trim()
+    const speaker = parts?.find((p) => p.speaker)?.speaker
+    const empty = cards.length === 0 && !text
+    const hasReceipt = (round.receipts?.length ?? 0) > 0
+    // 彻底空、又没有用户那句话、也没有回执的孤儿轮不占画布
+    if (empty && !round.fromUser && !hasReceipt) continue
+    sections.push({
+      id: `${round.id}:${botId ?? sessionId}`,
+      sessionId,
+      ...(botId ? { botId } : {}),
+      ...(speaker ? { speaker } : {}),
+      relayed: !!speaker,
+      userText: round.userText,
+      text,
+      cards,
+      awaiting: empty && round.fromUser,
+      streaming: streaming?.has(sessionId) ?? false,
+      ...(round.receipts?.length ? { receipts: round.receipts } : {}),
+      ts: round.startTs,
+    })
+  }
+  return sections.sort((a, b) => a.ts - b.ts)
 }
 
 export interface StageReceipt {
@@ -266,6 +421,12 @@ function groupRounds(messages: ChatMessage[], isLoading = false): StageRound[] {
     const c = assistantContribution(msg, msg === messages[messages.length - 1], isLoading)
     r.artifactCards.push(...c.artifactCards)
     r.textSegments.push(...c.textSegments)
+    // 逐段落款：这一条消息说的每一段话都归它（交接答复的 answeredBy）
+    if (c.speaker) {
+      for (const t of c.textSegments) (r.textParts ??= []).push({ text: t, speaker: c.speaker })
+    } else {
+      for (const t of c.textSegments) (r.textParts ??= []).push({ text: t })
+    }
     /*
      * 落款跟着正文走，不跟着轮走：一轮里本会话 Bot 先说「我去问一下」、
      * 目标 Bot 的答复随后追加进来，前一段的落款必须留在原来那句话上。
@@ -317,7 +478,7 @@ function assistantContribution(msg: ChatMessage, isLastMsg: boolean, isLoading =
   // 结果与图片块分两条 IPC 事件到达，中间空窗期占位卡必须保持生成中状态（不卸载），
   // 图片块流入后同一张卡内完成动画→图片的浮现；只队尾消息可能有在途图片，历史消息不补。
   groupBlocks(msg.content).forEach((g, gi) => {
-    // 工具调用/thinking 抽离到全局 ToolSpot / ThinkSpot，不落卡；
+    // 工具调用/thinking 抽离到全局 StageActBar / ThinkSpot，不落卡；
     // 但 GenerateImage 未出结果时落一张「生成中」占位卡，结果到达后由真实图片卡替换
     if (g.kind === 'toolflow') {
       pairTools(g.blocks).tools.forEach((p, pi) => {
