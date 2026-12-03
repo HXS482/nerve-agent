@@ -1324,14 +1324,37 @@ select[class^='lg-'], select[class*=' lg-'] {
   width: 250px;
   max-width: 30vw;
   pointer-events: auto;
+  /* 折叠态的宽度变化走过渡；不写 box 尺寸的 transition 时宽度会瞬跳 */
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* 收起时整张卡收窄一点 —— 只剩一行 30px 的头栏时，250 的宽度显得左右空太多 */
+.stage-todo-fixed:has([data-open="false"]) {
+  width: 218px;
 }
 /* todo 卡：容器本身就是 glisse 的 <Glass>，材质全部由它负责。
    这里只留几何 —— 千万别再写 background / border / box-shadow：
-   任一属性都会盖掉组件自己画的底色、发丝边和投影。 */
+   任一属性都会盖掉组件自己画的底色、发丝边和投影。
+
+   圆角随折叠态一起放大：展开时 12（18 行正文配小圆角才不飘），
+   收起后只剩一条 36 高的头栏，16 更贴合它的比例。
+   glisse 的透镜圆角是 fit 时读的，宽度变了会触发 ResizeObserver 重新 fit，
+   所以这里必须同时改尺寸/内边距，只改圆角它不会重画那圈边。 */
 .stage-todo-glass {
   border-radius: 12px;
   padding: 4px;
   overflow: hidden;
+  transition:
+    border-radius 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stage-todo-glass:has([data-open="false"]) {
+  border-radius: 16px;
+  padding: 2px;
+}
+/* 收起态只剩一条头栏：把卡片自己的上下内边距也一起收紧，
+   44 高对这个只有 30 行内容的小胶囊太松，38 上下才紧凑 */
+.stage-todo-glass:has([data-open="false"]) .stage-task-card {
+  padding: 1px 6px;
 }
 .stage-task-card {
   --stage-task-line: var(--stage-border-strong);
@@ -1341,6 +1364,7 @@ select[class^='lg-'], select[class*=' lg-'] {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  transition: padding 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 [data-theme="light"] .stage-task-card {
   --stage-task-run: #2563eb;
