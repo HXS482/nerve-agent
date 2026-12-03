@@ -227,7 +227,9 @@ export function buildStageCanvas(
       ...(botId ? { botId } : {}),
       ...(speaker ? { speaker } : {}),
       relayed: !!speaker,
-      userText: round.userText,
+      // 用户那句话只挂在「这一轮的主段」上：交接答复那段是别人回的话，
+      // 再复述一遍提问会让人以为是它自己在回答另一个问题
+      userText: speaker ? '' : round.userText,
       text,
       cards,
       awaiting: empty && round.fromUser,
@@ -610,6 +612,13 @@ function assistantContribution(msg: ChatMessage, isLastMsg: boolean, isLoading =
   return contribution
 }
 
+/**
+ * 单会话的「焦点轮」视图模型。
+ *
+ * 历史包袱提示：Stage 现在走 buildStageCanvas（统一画布），不再用这个函数。
+ * 留着是因为它把「一轮怎么切分」的语义钉在测试里（stageAdapter.test.ts），
+ * 那些规则 groupRounds 仍在使用。接新 UI 前先想清楚要不要改成画布模型。
+ */
 export function buildStageView(messages: ChatMessage[], selectedRoundId?: string | null, isLoading = false): StageViewModel {
   const allRounds = groupRounds(messages, isLoading)
   // 空轮（用户只发了文字、agent 尚未回复的瞬间）不参与焦点/卡片，但进列表
