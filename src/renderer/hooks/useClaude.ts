@@ -231,6 +231,10 @@ export function useClaude() {
     useStageStore.getState().setSelectedRoundId(null)
     // 打开一条已有会话 = 离开「新建会话」空态，回到正常画布
     useStageStore.getState().clearDraftSession()
+    // 换了一条对话，「刚刚放出过谁」这件事不跨会话继承
+    useStageStore.getState().clearRevealedBots()
+    // 「全部 N 段」是临时窥视，不是长期偏好：换对话就回到只看这条
+    useStageStore.getState().setCanvasScope('current')
     useChatStore.getState().setSessionUsage(null)
 
     const store = useChatStore.getState()
@@ -316,6 +320,9 @@ export function useClaude() {
     useChatStore.getState().setSessionId(null)
     useStageStore.getState().setSelectedRoundId(null)
     useStageStore.getState().startDraftSession()
+    // 新会话从「只有这条对话」开始，不继承上一条里放出过的 Bot
+    useStageStore.getState().clearRevealedBots()
+    useStageStore.getState().setCanvasScope('current')
   }, [])
 
   useEffect(() => {
@@ -806,8 +813,10 @@ export function useClaude() {
 
       // 发新消息 → Stage 回看选中立即回最新轮（空轮还没进 rounds，等回复流入自动跳正）
       // 同时撤销「新建会话」空态：第一句话已经发出去了，舞台该回到正常画布
+      // 并收掉上一轮派出过的 Bot：新一轮开始了，画面从「只有这条对话」重新算
       useStageStore.getState().setSelectedRoundId(null)
       useStageStore.getState().clearDraftSession()
+      useStageStore.getState().clearRevealedBots()
 
       addMessage({
         id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

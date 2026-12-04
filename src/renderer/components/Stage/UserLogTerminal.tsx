@@ -3,6 +3,8 @@ import { motion, useReducedMotion } from 'motion/react'
 import type { ChatMessage } from '../../../shared/types'
 import { buildStageCanvas, type StageCanvasSection } from '../../adapters/stageAdapter'
 import { useChatStore } from '../../stores/chatStore'
+import { useStageStore } from '../../stores/stageStore'
+import { filterVisible } from '../../lib/stageVisibility'
 import type { StageCardKind } from './StageCard'
 
 // 用户消息时间轴（右下角）：Hook Sidebar 式「钩轨」导航。
@@ -120,14 +122,21 @@ export function UserLogTerminal({ messages }: { messages: ChatMessage[] }) {
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   const isLoading = useChatStore((s) => s.isLoading)
   const theme = useChatStore((s) => s.theme)
+  // 可见性：时间轴是画布的导航镜像，必须跟画布用同一套规则。
+  // 列一个滚不到的节点，比不列更糟 —— 点了没反应，用户以为坏了。
+  const canvasScope = useStageStore((s) => s.canvasScope)
+  const revealedBots = useStageStore((s) => s.revealedBots)
   // 焦点导轨色：dark 绿光压黑壁纸，light 换深绿保对比
   const focusColor = theme === 'light' ? '#1a7f37' : '#3dff8f'
 
   const sections: StageCanvasSection[] = useMemo(() => {
     const streaming = new Set<string>(Object.values(workingBots))
     if (isLoading && currentSessionId) streaming.add(currentSessionId)
-    return buildStageCanvas(messages, sessions, { streamingSessionIds: streaming })
-  }, [messages, sessions, workingBots, currentSessionId, isLoading])
+    return filterVisible(
+      buildStageCanvas(messages, sessions, { streamingSessionIds: streaming }),
+      { anchorSessionId: currentSessionId, scope: canvasScope, revealedBots },
+    )
+  }, [messages, sessions, workingBots, currentSessionId, isLoading, canvasScope, revealedBots])
 
   const listRef = useRef<HTMLDivElement>(null)
   // 段追加时滚到底，保证最新那一段（钩子标记）在折叠视口内可见

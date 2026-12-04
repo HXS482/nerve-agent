@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 export type ViewMode = 'chat' | 'stage'
+export type CanvasScope = 'current' | 'all'
 
 interface StageState {
   viewMode: ViewMode
@@ -34,6 +35,25 @@ interface StageState {
   toggleSection: (sectionId: string, collapsed: boolean) => void
   /** 回到「全部按自动策略」的状态 */
   clearSectionCollapse: () => void
+  /**
+   * 「看谁」：只看当前对话 / 全看。
+   *
+   * 默认 current —— 统一画布把所有 Bot 排一排，日常用法却是跟一只说话，
+   * 其余的成了噪音。切换不持久化：每次进来都从「当前对话」开始，
+   * 这是一种临时的窥视，不是长期偏好。
+   */
+  canvasScope: CanvasScope
+  setCanvasScope: (scope: CanvasScope) => void
+  /**
+   * 手动/自动放出的 Bot（botId → true）。
+   *
+   * 派工时自动写入（见 lib/stageVisibility.ts 的 botsToReveal），用户点派工卡
+   * 也会写。**只增不减到本会话下一条用户消息为止** —— 跑完立刻撤会让刚回来的
+   * 答复闪一下就不见，而那句答复正是用户想看的。
+   */
+  revealedBots: Record<string, true>
+  revealBots: (botIds: readonly string[]) => void
+  clearRevealedBots: () => void
   // 卡片相对自动落位的拖拽偏移（内存态，不持久化）
   cardOffsets: Record<string, { x: number; y: number }>
   // 图片卡的自由缩放宽度（内存态）
@@ -67,6 +87,22 @@ export const useStageStore = create<StageState>()(
       toggleSection: (sectionId, collapsed) =>
         set((s) => ({ collapsedSections: { ...s.collapsedSections, [sectionId]: collapsed } })),
       clearSectionCollapse: () => set({ collapsedSections: {} }),
+      canvasScope: 'current',
+      setCanvasScope: (canvasScope) => set({ canvasScope }),
+      revealedBots: {},
+      revealBots: (botIds) =>
+        set((s) => {
+          const next = { ...s.revealedBots }
+          let changed = false
+          for (const id of botIds) {
+            if (!id || next[id]) continue
+            next[id] = true
+            changed = true
+          }
+          // 没有新东西时返回原引用：这个函数被 effect 调用，每帧换新对象会抖
+          return changed ? { revealedBots: next } : s
+        }),
+      clearRevealedBots: () => set({ revealedBots: {} }),
       cardOffsets: {},
       cardSizes: {},
       cardHeights: {},

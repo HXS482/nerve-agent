@@ -1000,6 +1000,30 @@ html[data-theme="dark"] {
   color: var(--text-on-surface);
   background: var(--stage-glass-strong);
 }
+/* 工具栏两个开关并排时留一点间距（可见性 + 折叠，语义不同不要挤成一坨） */
+.stage-canvas-tools {
+  gap: 6px;
+  align-items: center;
+}
+/* 当前对话还没内容、但别的 Bot 有：就地说明，不抢中央空态 */
+.stage-scope-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 72px 16px;
+  text-align: center;
+}
+.stage-scope-empty-title {
+  font-size: 13px;
+  color: var(--text-on-surface);
+  text-shadow: var(--stage-ink-halo);
+}
+.stage-scope-empty-hint {
+  font-size: 11px;
+  color: var(--text-on-surface-variant);
+  text-shadow: var(--stage-ink-halo);
+}
 [data-theme="light"] .stage-section-head {
   background: var(--stage-glass-strong);
   border-color: var(--stage-border);
