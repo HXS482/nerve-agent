@@ -5,6 +5,7 @@ import { useRoutineStore } from '../stores/routineStore'
 import { useStageStore } from '../stores/stageStore'
 import { useGitStore } from '../stores/gitStore'
 import { ModelIsland } from './ModelIsland'
+import { useCurrentBot } from '../hooks/useCurrentBot'
 import { ContextRing } from './ContextRing'
 import { Glass } from 'glisse'
 import type { ClaudeConfig, FileAttachment } from '../../shared/types'
@@ -132,6 +133,14 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
 
   // 状态行的当前分支：只在 gitStore 的 cwd 与 stage 工作目录一致时可信
   //（chat 模式的 git 面板会往同一个 store 写自己的 cwd）
+  /*
+   * 「这句话发给谁」。
+   *
+   * 走 useCurrentBot：和顶栏那颗球、空会话中央的小人是同一套判定（显式选中的 >
+   * 会话绑定的 > 默认 Bot）。输入框不该自己再猜一遍 —— 两份判定迟早会不一致，
+   * 而那正好会显示成「你以为在跟 A 说话，其实发给了 B」。
+   */
+  const { name: listenerName, ink: listenerInk } = useCurrentBot()
   const gitCwd = useGitStore((s) => s.cwd)
   const gitStatus = useGitStore((s) => s.status)
   const gitBranches = useGitStore((s) => s.branches)
@@ -646,9 +655,10 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
             </div>
           </Glass>
 
-        {/* 状态行：左半 Local checkout + 当前分支，右半 context 用量环。
-            宽度扣掉 12px 两侧内边距，和胶囊的视觉边缘对齐 */}
-        {workingDirectory && (
+        {/* 状态行：左半「谁在听」+ Local checkout + 当前分支，右半 context 用量环。
+            宽度扣掉 12px 两侧内边距，和胶囊的视觉边缘对齐。
+            没有工作目录时也要渲染 —— 「这句话发给谁」与仓库无关，不能跟着一起消失 */}
+        {(workingDirectory || listenerName) && (
           <div
             className="flex items-center justify-between"
             style={{ minHeight: 20, width: 'calc(100% - 24px)', margin: '0 12px' }}
@@ -657,6 +667,33 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
               className="flex min-w-0 items-center gap-2 overflow-hidden text-[10px]"
               style={{ color: 'var(--text-on-surface-variant)', textShadow: 'var(--stage-ink-halo)' }}
             >
+              {/* 谁在听：切 Bot 只换顶栏小球，输入框永远写着「Ask anything」——
+                  发出去的消息归谁全靠记性。这里补一枚点名的小胶囊，颜色跟着 Bot 走 */}
+              {listenerName && (
+                <>
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1.5"
+                    title={`这句话发给「${listenerName}」`}
+                  >
+                    <span
+                      aria-hidden
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: '50%',
+                        background: listenerInk ?? 'currentColor',
+                        boxShadow: `0 0 6px ${listenerInk ?? 'transparent'}`,
+                      }}
+                    />
+                    <span className="truncate" style={{ maxWidth: 96 }}>{listenerName}</span>
+                  </span>
+                  {workingDirectory && (
+                    <span className="h-3 w-px shrink-0" style={{ background: 'var(--border-default)' }} />
+                  )}
+                </>
+              )}
+              {workingDirectory && (
+                <>
               <span className="inline-flex shrink-0 items-center gap-1.5" title={workingDirectory || 'Local checkout'}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M3 7.5A2.5 2.5 0 015.5 5H9l2 2h7.5A2.5 2.5 0 0121 9.5v7A2.5 2.5 0 0118.5 19h-13A2.5 2.5 0 013 16.5v-9z" />
@@ -677,6 +714,8 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                 </svg>
                 <span className="truncate">{currentBranch || 'unknown'}</span>
               </span>
+                </>
+              )}
             </div>
             <ContextRing compact />
           </div>

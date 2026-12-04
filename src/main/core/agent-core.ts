@@ -27,6 +27,7 @@ import {
   type HandoffCtx,
 } from './bot-handoff'
 import { createHandoffRunner, type HandoffWork, type HandoffOutcome } from './handoff-runner'
+import { nowContext, dutyContext } from './bot-duty'
 import { HopQueue } from '../store/hop-queue'
 import type { BotInfo } from './bot-registry'
 import { RoutineStore } from '../store/routine-store'
@@ -737,10 +738,31 @@ export class AgentCore {
       console.warn('[AgentCore] 读取同事名单失败，本轮不注入:', err)
     }
 
+    /*
+     * 时钟与岗位卡。
+     *
+     * 两样都现算，都不让模型自述：
+     *   - 时钟：主进程从来没告诉过模型现在几点，它只能拿「上一条消息的时间」当现在
+     *     （实测：下午 16:28 收到「早上好」，答「早上好」并祝人早安）。
+     *   - 岗位卡：模型会按「配置里应该有」倒推现状。实测 nerve 在 16:27 说
+     *     「今天榜单推送一条没落下」，而它的任务定在 18:00，那一刻还没到。
+     *
+     * routine 读取失败不影响本轮：拿不到清单就只注入时钟，比整轮失败好。
+     */
+    const now = Date.now()
+    let botRoutines: import('../store/routine-store').RoutineRow[] = []
+    try {
+      botRoutines = this.routineStoreForTools()?.listByBot(bot.id) ?? []
+    } catch (err) {
+      console.warn('[AgentCore] 读取本 Bot 的 routine 清单失败，本轮不注入岗位卡:', err)
+    }
+
     let systemPrompt = composeSystemPrompt({
+      now: nowContext(now),
       soul: this.settings.soul,
       bot: bot.instructions || undefined,
       botName: bot.name,
+      duty: dutyContext(bot.name, botRoutines, now),
       persona: recalledPersona,
       memoryContext,
       coworkers,
