@@ -918,20 +918,87 @@ html[data-theme="dark"] {
   border-radius: 0;
 }
 /* 段首 = 证件胶囊：小头像 + 名字 +（交接答复）+ 时间 + 活着的点。
-   刻意做成一枚 inline 胶囊而不是整段的外框 —— 内容是主角，标签只是标签。 */
+   刻意做成一枚 inline 胶囊而不是整段的外框 —— 内容是主角，标签只是标签。
+   整枚胶囊是按钮：点它就是展开 / 收起这一段（折叠态下它还是一行目录）。
+   注意用 max-width 而不是让它撑满：展开时要按内容收住，折叠摘要也不能撑破画布。 */
 .stage-section-head {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  max-width: 100%;
   margin-bottom: 12px;
-  padding: 3px 10px 3px 4px;
+  padding: 3px 8px 3px 4px;
   border-radius: 999px;
   background: var(--stage-glass);
   border: 1px solid var(--stage-border-faint);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   user-select: none;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transition: background 0.15s, border-color 0.15s;
+}
+.stage-section-head:hover {
+  background: var(--stage-glass-strong);
+  border-color: var(--stage-border);
+}
+.stage-section-head:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+/* 折叠态的胶囊更实一档：收起时它独自代表一整段，得站得住 */
+.stage-section[data-collapsed="true"] .stage-section-head {
+  margin-bottom: 0;
+  background: var(--stage-glass-strong);
+}
+/* 摘要：折叠时紧跟名字，占掉剩余宽度并截断；展开时不渲染 */
+.stage-section-summary {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  color: var(--text-on-surface-variant);
+}
+/* 展开箭头：收起朝右，展开朝下 */
+.stage-section-chevron {
+  flex-shrink: 0;
+  color: var(--text-outline-variant);
+  transition: transform 0.18s ease;
+  transform: rotate(-90deg);
+}
+.stage-section[data-collapsed="false"] .stage-section-chevron {
+  transform: rotate(0deg);
+}
+/* 展开内容块：折叠时高度 0、透明度 0（motion 驱动，这里只兜底不溢出） */
+.stage-section-body {
+  padding-left: 2px;
+}
+/* 画布工具栏：段多了才有（全部收起 / 全部展开） */
+.stage-canvas-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -10px;
+}
+.stage-canvas-tool {
+  font-size: 10.5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  color: var(--text-on-surface-variant);
+  background: var(--stage-glass);
+  border: 1px solid var(--stage-border-faint);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: color 0.15s, background 0.15s;
+}
+.stage-canvas-tool:hover {
+  color: var(--text-on-surface);
+  background: var(--stage-glass-strong);
 }
 [data-theme="light"] .stage-section-head {
   background: var(--stage-glass-strong);

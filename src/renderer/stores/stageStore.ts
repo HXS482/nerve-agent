@@ -17,6 +17,23 @@ interface StageState {
   draftSession: boolean
   startDraftSession: () => void
   clearDraftSession: () => void
+  /**
+   * 每段的折叠状态（段 id → 折叠与否）。
+   *
+   * 只记「用户手动改过的那几段」：没记录的段走自动策略（旧段收起、最新两段展开）。
+   * 存显式的 true/false 而不是「打过标记就反转」—— 反过来之后用户再点一次要能
+   * 回到自动，而不是卡在某个手工状态里说不清。
+   */
+  collapsedSections: Record<string, boolean>
+  /**
+   * 手动切换某一段的折叠态。
+   *
+   * 必须传「切换后的目标值」而不是让 store 自己反转：未记录的段走自动策略，
+   * store 不知道它现在实际是展开还是收起，反转会点反。
+   */
+  toggleSection: (sectionId: string, collapsed: boolean) => void
+  /** 回到「全部按自动策略」的状态 */
+  clearSectionCollapse: () => void
   // 卡片相对自动落位的拖拽偏移（内存态，不持久化）
   cardOffsets: Record<string, { x: number; y: number }>
   // 图片卡的自由缩放宽度（内存态）
@@ -45,6 +62,11 @@ export const useStageStore = create<StageState>()(
       draftSession: false,
       startDraftSession: () => set({ draftSession: true }),
       clearDraftSession: () => set({ draftSession: false }),
+      collapsedSections: {},
+      // 手动切换 = 记下「切换后的目标值」，渲染层知道当前实际状态
+      toggleSection: (sectionId, collapsed) =>
+        set((s) => ({ collapsedSections: { ...s.collapsedSections, [sectionId]: collapsed } })),
+      clearSectionCollapse: () => set({ collapsedSections: {} }),
       cardOffsets: {},
       cardSizes: {},
       cardHeights: {},

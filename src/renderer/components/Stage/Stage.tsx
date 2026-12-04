@@ -9,6 +9,7 @@ import { useChatStore } from '../../stores/chatStore'
 import { useRoutineStore } from '../../stores/routineStore'
 import { selectTodos, useTodoStore } from '../../stores/todoStore'
 import { buildStageCanvas, listSessionImageCards, type StageCanvasSection } from '../../adapters/stageAdapter'
+import { resolveCollapsed, sectionSummary, bulkTarget } from './stage-collapse'
 import { StageCard, type StageCardData } from './StageCard'
 import { TaskRows } from './TaskRows'
 import { CardCoverFlow } from './CardCoverFlow'
@@ -170,10 +171,17 @@ function SectionText({ text }: { text: string }) {
 function SectionView({
   section,
   isNew,
+  collapsed,
+  summary,
+  onToggle,
   onCloseCard,
 }: {
   section: StageCanvasSection
   isNew: boolean
+  collapsed: boolean
+  /** 折叠时显示的一行摘要（展开时为空串） */
+  summary: string
+  onToggle: () => void
   onCloseCard: (card: StageCardData) => void
 }) {
   const bots = useRoutineStore((s) => s.bots)
@@ -195,8 +203,14 @@ function SectionView({
       animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
       transition={{ type: 'spring', stiffness: 260, damping: 30 }}
     >
-      {/* 谁干的：一枚小胶囊，不包住内容 —— 内容是主角，标签只是标签 */}
-      <header className="stage-section-head">
+      {/* 谁干的 + 折叠摘要：一枚胶囊。点它就是展开 / 收起这一段 */}
+      <button
+        type="button"
+        className="stage-section-head"
+        aria-expanded={!collapsed}
+        title={collapsed ? '展开这一段' : '收起这一段'}
+        onClick={onToggle}
+      >
         {bot ? (
           <BotAvatar bot={bot} size={18} animate={section.streaming} status={section.streaming ? 'busy' : 'idle'} />
         ) : (
@@ -204,54 +218,69 @@ function SectionView({
         )}
         <span className="stage-section-name">{name}</span>
         {section.relayed && <span className="stage-section-relay">交接答复</span>}
+        {summary && <span className="stage-section-summary">{summary}</span>}
         <span className="stage-section-time tabular-nums">{hhmm}</span>
         {section.streaming && <span className="stage-section-live" title="正在干活" />}
-      </header>
+        <svg className="stage-section-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
 
-      {section.userText && (
-        <div className="stage-section-prompt" title={section.userText}>
-          {section.userText.length > 160 ? `${section.userText.slice(0, 160)}…` : section.userText}
-        </div>
-      )}
+      {/* 收起的段只留胶囊：内容整块折叠，高度动画带节奏，不是瞬间跳 */}
+      <motion.div
+        className="stage-section-body"
+        initial={false}
+        animate={{ opacity: collapsed ? 0 : 1, height: collapsed ? 0 : 'auto' }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        style={{ overflow: 'hidden' }}
+        aria-hidden={collapsed}
+      >
 
-      {/* 正文永远在：有产物也照样把话说清楚，不再折进看不见的批注 */}
-      {section.text && <SectionText text={section.text} />}
+        {section.userText && (
+          <div className="stage-section-prompt" title={section.userText}>
+            {section.userText.length > 160 ? `${section.userText.slice(0, 160)}…` : section.userText}
+          </div>
+        )}
 
-      {section.cards.length > 0 && (
-        <div className="stage-section-cards">
-          {section.cards.map((card) => (
-            <DraggableCard
-              key={card.id}
-              card={card}
-              isNew={isNew}
-              onClose={() => onCloseCard(card)}
-            />
-          ))}
-        </div>
-      )}
+        {/* 正文永远在：有产物也照样把话说清楚，不再折进看不见的批注 */}
+        {section.text && <SectionText text={section.text} />}
 
-      {section.awaiting && (
-        <div className="stage-section-waiting">
-          <span className="stage-section-dot" />
-          <span className="stage-section-dot" />
-          <span className="stage-section-dot" />
-          <span>正在处理…</span>
-        </div>
-      )}
+        {section.cards.length > 0 && (
+          <div className="stage-section-cards">
+            {section.cards.map((card) => (
+              <DraggableCard
+                key={card.id}
+                card={card}
+                isNew={isNew}
+                onClose={() => onCloseCard(card)}
+              />
+            ))}
+          </div>
+        )}
 
-      {/* 派工回执：被派工那只 Bot 的窗口里只有这一条状态，它不是对话 */}
-      {(section.receipts ?? []).map((r) => (
-        <div
-          key={r.fromBotId + ':' + r.at}
-          className="stage-section-receipt"
-          title={r.task ? '委派内容：' + r.task : undefined}
-        >
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M20 6L9 17l-5-5" />
-          </svg>
-          <span>已完成来自 {r.fromName || r.fromBotId} 的委派</span>
-        </div>
-      ))}
+        {section.awaiting && (
+          <div className="stage-section-waiting">
+            <span className="stage-section-dot" />
+            <span className="stage-section-dot" />
+            <span className="stage-section-dot" />
+            <span>正在处理…</span>
+          </div>
+        )}
+
+        {/* 派工回执：被派工那只 Bot 的窗口里只有这一条状态，它不是对话 */}
+        {(section.receipts ?? []).map((r) => (
+          <div
+            key={r.fromBotId + ':' + r.at}
+            className="stage-section-receipt"
+            title={r.task ? '委派内容：' + r.task : undefined}
+          >
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M20 6L9 17l-5-5" />
+            </svg>
+            <span>已完成来自 {r.fromName || r.fromBotId} 的委派</span>
+          </div>
+        ))}
+      </motion.div>
     </motion.section>
   )
 }
@@ -269,6 +298,9 @@ export function scrollToBotSection(botId: string) {
   const nodes = document.querySelectorAll<HTMLElement>(`[data-bot="${CSS.escape(botId)}"]`)
   const el = nodes[nodes.length - 1]
   if (!el) return
+  // 跳过来是要看内容：这一段若被收起，先展开（否则滚到一行胶囊上，什么也没看到）
+  const sectionId = el.dataset.sectionId
+  if (sectionId) useStageStore.getState().toggleSection(sectionId, false)
   const canvas = el.closest('.stage-canvas')
   if (canvas instanceof HTMLElement) {
     canvas.scrollTo({ top: el.offsetTop - 24, behavior: 'smooth' })
@@ -294,6 +326,9 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
    * 露出设计好的新建界面；发出第一条消息时由 send() 清掉。
    */
   const draftSession = useStageStore((s) => s.draftSession)
+  // 折叠：用户手动改过的段 + 自动策略（旧段收起、最新两段展开）
+  const collapsedSections = useStageStore((s) => s.collapsedSections)
+  const toggleSection = useStageStore((s) => s.toggleSection)
   // 原子订阅（不能 select 新对象——useSyncExternalStore 要求快照稳定。
   // selectTodos 返回存储中的数组引用，缺省走模块级 EMPTY，不制造新对象。）
   const activeTodos = useTodoStore((s) => selectTodos(s, currentSessionId))
@@ -375,6 +410,17 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
   // 新建那条不看 isLoading —— 上一轮还在后台跑时点新建，用户要的也是干净的一屏
   // （旧内容留在别的 Bot 名下，回复回来自然会出现在画布上）。
   const showEmptyState = draftSession || (sections.length === 0 && !isLoading)
+
+  /*
+   * 每段折叠与否。
+   *
+   * 旧段收起、最新两段展开、正在干活的那段永远展开；用户点过的段以用户为准。
+   * 规则本体在 stage-collapse.ts（纯函数，单测钉住），这里只负责接状态。
+   */
+  const collapsedFlags = useMemo(
+    () => resolveCollapsed(sections, collapsedSections),
+    [sections, collapsedSections],
+  )
   // 把空态上报给 StageShell：空会话时顶栏中央那只 Bot 要隐身，否则和中央这只叠成两个
   useEffect(() => { onEmptyChange?.(showEmptyState) }, [showEmptyState, onEmptyChange])
 
@@ -403,14 +449,35 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
       ) : (
         <div ref={canvasRef} className="stage-canvas flex-1 overflow-y-auto w-full" data-chat-scroll>
           <div className="stage-canvas-stack">
-            {sections.map((section) => (
-              <SectionView
-                key={section.id}
-                section={section}
-                isNew={ready && !seenSections.current.has(section.id)}
-                onCloseCard={closeCard}
-              />
-            ))}
+            {/* 段多到占满屏幕时，工具栏给一键「全部收起 / 全部展开」 */}
+            {sections.length > 2 && (
+              <div className="stage-canvas-tools">
+                <button
+                  type="button"
+                  className="stage-canvas-tool"
+                  onClick={() => {
+                    const target = bulkTarget(collapsedFlags)
+                    for (const s of sections) toggleSection(s.id, target)
+                  }}
+                >
+                  {bulkTarget(collapsedFlags) ? '全部收起' : '全部展开'}
+                </button>
+              </div>
+            )}
+            {sections.map((section) => {
+              const collapsed = collapsedFlags.get(section.id) ?? false
+              return (
+                <SectionView
+                  key={section.id}
+                  section={section}
+                  isNew={ready && !seenSections.current.has(section.id)}
+                  collapsed={collapsed}
+                  summary={collapsed ? sectionSummary(section) : ''}
+                  onToggle={() => toggleSection(section.id, !collapsed)}
+                  onCloseCard={closeCard}
+                />
+              )
+            })}
           </div>
         </div>
       )}
