@@ -507,11 +507,11 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                  圆角封顶 18 而不是 rounded-full：单行时 18 就是半高、观感和全圆一致；
                  长高后保持 18，才是「圆角矩形」而不是跑道形。
 
-                 材质（底色 / 发丝线 / 投影 / 霜化 / variant 的档位差异）全部在
-                 globals.css 的 `html[data-theme="light|dark"] .inputbar-dock` 里定 ——
-                 深浅两套配方要分开写，放内联没法按主题切，以前内联只写 --lg-blur
-                 就是这个原因打了一半补丁。这里只留几何，外加录音时那一次描边变色
-                 （内联优先级最高，能盖掉样式表里的 --lg-edge）。 */
+                 材质全部交给 glisse 自己：globals.css 里一个 --lg-* 令牌都不覆盖，
+                 输入面板吃的是组件默认（clear 14% 白 / 0.5px 霜化 / 0.30 边缘亮线）。
+                 这样它和输入面板里的模型下拉菜单、以及 chat/stage 两个模式完全同源。
+                 这里只留几何，外加录音时那一次描边变色（状态色，内联优先级最高，
+                 能盖掉组件自己的 --lg-edge）。 */
               padding: isStage ? '14px 12px 8px' : '3px',
               borderRadius: isStage ? 20 : 18,
               ['--lg-edge' as string]: voice.isRecording ? 'var(--error)' : undefined,
