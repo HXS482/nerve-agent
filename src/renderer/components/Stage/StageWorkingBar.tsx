@@ -6,6 +6,24 @@ import { BotAvatar } from '../BotList'
 import { Glass } from 'glisse'
 
 /**
+ * 头带下方那枚 Bot 名牌胶囊。
+ *
+ * 从零写的一枚，不带任何历史包袱：容器就是 glisse 的 <Glass>，材质全归它；
+ * 这里只管几何。浅色主题的四档玻璃令牌在 globals.css 的
+ * `html[data-theme="light"] .stage-bot-pill` 里定（按 iOS 截图逐像素采样反推）。
+ *
+ * 不给 interactive：它不是按钮，点它没有行为，多一层按压高亮反而脏。
+ */
+function BotNamePill({ name }: { name: string }) {
+  return (
+    <Glass variant="clear" className="stage-bot-pill" aria-hidden>
+      <span>当前</span>
+      <span className="stage-bot-pill-name">{name}</span>
+    </Glass>
+  )
+}
+
+/**
  * Stage 顶栏的 Bot 头带。
  *
  * 统一画布之后，「现在谁在干活」不能靠切窗口看了 —— 顶栏这一排就是唯一的实时指示：
@@ -98,10 +116,7 @@ export function StageWorkingBar({
           </div>
         </button>
         {working.length === 0 && (
-          <Glass variant="clear" className="stage-workbar-hint" aria-hidden>
-            <span>当前</span>
-            <span className="stage-workbar-hint-name">{activeBot.name}</span>
-          </Glass>
+          <BotNamePill name={activeBot.name} />
         )}
       </motion.div>
     </div>

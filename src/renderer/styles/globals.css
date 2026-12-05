@@ -796,18 +796,54 @@ html[data-theme="dark"] {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* 没人在跑时的一行小字：说明中间这只就是「当前」，点它回聊天 */
-.stage-workbar-hint {
+/* ===== 头带里的 Bot 名牌胶囊（单层 Glass） =====
+ *
+ * 浅色那四个量是按 iOS 原生液态玻璃的截图逐像素采样反推的
+ * （背景 243 / 玻璃面 252 / 发丝线 200 / 下沿投影 229）：
+ *
+ *   --lg-glass-clear 14% → 60%   面白到比底亮 +8，浅底上才「浮」得起来
+ *   --lg-edge         8% → 24%   那圈深色发丝线才是「分得清」的主力
+ *   --lg-drop         6% →  6%   下沿一道很淡的投影
+ *   --lg-rim-shine   .30 →  0    这一条是关键，见下
+ *
+ * 为什么必须压掉 rim-shine：组件会自己画一圈白色亮线盖在边缘上（默认 .30）。
+ * 白底上白线什么也看不见，却把 --lg-edge 的深色线整个盖掉 ——
+ * 实测 edge 提到 32% 时边缘亮度仍卡在 232 不动，就是因为白亮线压在上面；
+ * 归零之后深色线立刻露出来。
+ *
+ * 数值是在浅色纸面 #EEF1F6 上实测收敛的（3x 截图逐像素读）：
+ *   底 238 / 面 248（+10）/ 发丝线 195（-43）/ 下沿投影 228
+ * 和 iOS 那张（243 / 252 / 200 / 229）是同一组关系，不再往上加 ——
+ * edge 上到 32% 配 drop 8% 在浅底上会偏「硬框」。
+ *
+ * 深色主题绝不能归零：那里白亮线是唯一的高光来源，关掉整块玻璃就死了。
+ * 所以这套配方只 scope 在 light，暗色单独定档。
+ */
+.stage-bot-pill {
   margin-top: 2px;
-  padding: 1px 8px;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 10px;
-  color: var(--text-on-surface-variant);
+  font-size: 10.5px;
+  line-height: 1.3;
   white-space: nowrap;
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
+  color: var(--text-on-surface-variant);
 }
-.stage-workbar-hint-name {
+html[data-theme="light"] .stage-bot-pill {
+  --lg-rim-shine: 0;
+  --lg-glass-clear: rgb(255 255 255 / 0.6);
+  --lg-glass-clear-active: rgb(255 255 255 / 0.74);
+  --lg-edge: rgb(0 0 0 / 0.24);
+  --lg-drop: rgb(0 0 0 / 0.06);
+}
+/* 暗色：保留组件的白亮线（唯一高光），只把发丝边和投影按暗底重定档 */
+html[data-theme="dark"] .stage-bot-pill {
+  --lg-edge: rgb(255 255 255 / 0.1);
+  --lg-drop: rgb(0 0 0 / 0.3);
+}
+.stage-bot-pill-name {
   color: var(--text-on-surface);
   font-weight: 600;
 }
