@@ -483,25 +483,18 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
             className="inputbar-dock transition-all duration-300 group w-full"
             style={{
               minHeight: 36,
-              // 竖直 3 = (36-28)/2 - 1px 描边；水平 3 同理。四边「padding + 描边」都是 4，
-              // 于是按钮的圆心和胶囊左半圆圆心的距离 = 18-14 = 4，圆弧等间距。
-              // 圆角封顶 18 而不是 rounded-full：单行时 18 就是半高、观感和全圆一致；
-              // 长高后保持 18，才是「圆角矩形」而不是跑道形。
-              //
-              // variant="clear" 是关键：regular 那档底色是 62% 的深灰，压在壁纸上
-              // 就是一块实心板 —— 那正是「不像液态玻璃」的来源。clear 是苹果给
-              // 「浮在图片/视频之上」准备的玻璃，底色只有 12%，壁纸能直接透过来。
-              //
-              // 霜化 2px：clear 自带 0.5px 等于完全不糊，壁纸的岩纹会跟正文抢。
-              // 2px 只把背后揉柔一层，山体轮廓还看得见，边缘那圈透镜弯折也不至于
-              // 被糊掉 —— 再往上加（试过 4px）弯折基本就没了，只剩一块半透明板。
-              //
-              // 材质、描边、投影全部交给 Glass 自己，这里只管布局与几何。
-              // 录音时用组件自己的描边令牌 --lg-edge 染红（Glass 用的是
-              // inset box-shadow 画发丝边，没有 border 可改）
+              /* 竖直 3 = (36-28)/2 - 1px 描边；水平 3 同理。四边「padding + 描边」都是 4，
+                 于是按钮的圆心和胶囊左半圆圆心的距离 = 18-14 = 4，圆弧等间距。
+                 圆角封顶 18 而不是 rounded-full：单行时 18 就是半高、观感和全圆一致；
+                 长高后保持 18，才是「圆角矩形」而不是跑道形。
+
+                 材质（底色 / 发丝线 / 投影 / 霜化 / variant 的档位差异）全部在
+                 globals.css 的 `html[data-theme="light|dark"] .inputbar-dock` 里定 ——
+                 深浅两套配方要分开写，放内联没法按主题切，以前内联只写 --lg-blur
+                 就是这个原因打了一半补丁。这里只留几何，外加录音时那一次描边变色
+                 （内联优先级最高，能盖掉样式表里的 --lg-edge）。 */
               padding: '3px',
               borderRadius: 18,
-              ['--lg-blur' as string]: '2px',
               ['--lg-edge' as string]: voice.isRecording ? 'var(--error)' : undefined,
             }}
           >

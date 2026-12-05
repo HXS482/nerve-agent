@@ -372,11 +372,17 @@ select[class^='lg-'], select[class*=' lg-'] {
 
 /* 底部 Ask anything 输入容器：聚焦不改矩形外观。
    输入胶囊现在直接是 glisse 的 <Glass>（.lg-glass），所以两组选择器都要覆盖：
-   .inputbar-dock 是胶囊本体，.glass-dock 是顶栏 / 模型岛那些遗留的旧胶囊。 */
+   .inputbar-dock 是胶囊本体，.glass-dock 是顶栏 / 模型岛那些遗留的旧胶囊。
+
+   只关 outline 就够了 —— 别顺手写 box-shadow: none。
+   这里以前有一行 box-shadow: none，是胶囊还是普通 div 时清聚焦投影用的；
+   现在 Glass 用 box-shadow 画「外投影 + 发丝边」，那一行会把 --lg-drop
+   整个吃掉：实测把 --lg-drop 从 .08 一路加到 .45，渲染结果一个像素都不变。
+   而 textarea 是 autoFocus 的，元素几乎永远处于 :focus-within ——
+   等于输入胶囊从来没有过投影。 */
 .inputbar-dock:focus-within,
 .glass-dock:focus-within {
   outline: none;
-  box-shadow: none;
 }
 /* textarea 也要一并抑制：输入框从 input 换成 textarea 后，全局的
    :focus-visible 描边（2px accent）会在这块多行框上画出一圈亮框，
@@ -393,10 +399,39 @@ select[class^='lg-'], select[class*=' lg-'] {
   box-shadow: none;
 }
 
-/* 输入胶囊 = glisse 的 <Glass> 原样使用。
-   底色、描边、边缘高光、霜化距离、深浅主题全部由组件自己的 --lg-* 令牌负责 ——
-   这里不再覆盖任何玻璃参数，覆盖一次就退化成「一块灰板」，
-   跟组件真正想给的液态玻璃不是一回事。CSS 只负责布局（.inputbar-dock 的 flex 排布）。 */
+/* ===== 输入胶囊的玻璃材质 =====
+ *
+ * 材质从 JSX 内联搬到这里，只因为深浅两套配方要分开写。JSX 那边只剩几何。
+ * 浅色配方与 stage 头带的 Bot 名牌胶囊同源（按 iOS 液态玻璃截图采样反推），
+ * 但胶囊面积大、周长长，同样的 alpha 会更抢眼，所以逐项实测收敛：
+ *
+ *   --lg-glass-clear  62%   面 252 / 底 248 = 亮 +4，和 iOS 那块（252/243）同一档
+ *   --lg-edge         22%   发丝线 197，对照 iOS 的 200
+ *   --lg-drop          8%   下沿 227，对照 iOS 的 229
+ *   --lg-rim-shine      0   同名牌胶囊：白亮线在白底上啥也看不见，
+ *                           只会把 --lg-edge 的深线盖掉（旧配方卡在 232 就是这个）
+ *   --lg-blur         2px   只把背后揉柔一层。clear 自带 0.5px 等于完全不糊，
+ *                           壁纸的岩纹会跟正文抢；4px 又会让边缘那圈透镜弯折消失
+ *
+ * 白度上到 62% 是这套配方的代价，也是它成立的原因：浅色主题下这块玻璃
+ * 背后要么是 --bg-chat-surface，要么是壁纸。前者 62% 白刚好浮起来；
+ * 后者会被压成一块奶白板 —— 但 iOS 自己的输入框在照片上也是这个观感，
+ * 想保留壁纸就不该把输入框架在壁纸上，而不是让玻璃变透明（那就分不清了）。
+ *
+ * 暗色仍走组件自己的白亮线（那里它是唯一高光），只按深面板重定发丝边与投影，
+ * 见下面 html[data-theme="dark"] 全局那段。
+ */
+html[data-theme="light"] .inputbar-dock {
+  --lg-blur: 2px;
+  --lg-rim-shine: 0;
+  --lg-glass-clear: rgb(255 255 255 / 0.62);
+  --lg-glass-clear-active: rgb(255 255 255 / 0.74);
+  --lg-edge: rgb(0 0 0 / 0.22);
+  --lg-drop: rgb(0 0 0 / 0.08);
+}
+html[data-theme="dark"] .inputbar-dock {
+  --lg-blur: 2px;
+}
 
 /* ===== 暗色主题：真正的暗色玻璃 =====
  *
