@@ -31,6 +31,10 @@ const LINE_HEIGHT = 18
 const INPUT_PAD_Y = 5
 const MAX_INPUT_ROWS = 3
 const INPUT_MAX_HEIGHT = LINE_HEIGHT * MAX_INPUT_ROWS + INPUT_PAD_Y * 2
+const STAGE_LINE_HEIGHT = 20
+const STAGE_INPUT_PAD_Y = 4
+const STAGE_MAX_INPUT_ROWS = 4
+const STAGE_INPUT_MAX_HEIGHT = STAGE_LINE_HEIGHT * STAGE_MAX_INPUT_ROWS + STAGE_INPUT_PAD_Y * 2
 
 /**
  * 算出胶囊在两种排布下能给 textarea 的宽度。
@@ -64,6 +68,13 @@ const EFFORT_LABELS: Record<string, string> = {
   low: 'Low', medium: 'Medium', high: 'High', xhigh: 'X-high', max: 'Max',
 }
 const EFFORTS: Array<ClaudeConfig['effort']> = ['low', 'medium', 'high', 'xhigh', 'max']
+
+const PERMISSION_LABELS: Record<ClaudeConfig['permissionMode'], string> = {
+  default: '默认权限',
+  acceptEdits: '接受编辑',
+  auto: '自动执行',
+  bypassPermissions: '完全访问',
+}
 
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60)
@@ -123,8 +134,10 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
   const loadBots = useRoutineStore((s) => s.loadBots)
   const conversationWidth = useChatStore((s) => s.conversationWidth)
   const effort = useChatStore((s) => s.config.effort)
+  const permissionMode = useChatStore((s) => s.config.permissionMode)
   const setConfigEffort = useChatStore((s) => s.setConfig)
   const viewMode = useStageStore((s) => s.viewMode)
+  const isStage = viewMode === 'stage'
   // Stage 模式下侧边栏不存在，输入栏不预留其宽度
   const effectiveSidebarOpen = viewMode === 'stage' ? false : sidebarOpen
   const effectiveRightOpen = viewMode === 'stage' ? false : rightSidebarOpen
@@ -188,7 +201,10 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
     let raf = 0
     raf = requestAnimationFrame(() => {
       const pill = el.closest('.inputbar-dock') as HTMLElement | null
-      const oneLine = LINE_HEIGHT + INPUT_PAD_Y * 2
+      const lineHeight = isStage ? STAGE_LINE_HEIGHT : LINE_HEIGHT
+      const inputPadY = isStage ? STAGE_INPUT_PAD_Y : INPUT_PAD_Y
+      const maxInputHeight = isStage ? STAGE_INPUT_MAX_HEIGHT : INPUT_MAX_HEIGHT
+      const oneLine = lineHeight + inputPadY * 2
       // 单行内容高 = 行高 + 上下内边距 = 28，正好等于按钮高
 
       // 量某个宽度下的内容高度：临时改宽 → 归零高度 → 读 scrollHeight → 复原。
@@ -206,7 +222,9 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
 
       let needExpanded: boolean
       let targetWidth: number | null = null
-      if (pill) {
+      if (isStage) {
+        needExpanded = true
+      } else if (pill) {
         const { collapsedWidth, expandedWidth } = widthsOf(pill)
         needExpanded = collapsedWidth > 0
           ? measureAt(collapsedWidth) > oneLine
@@ -219,12 +237,12 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
       if (needExpanded !== expanded) setExpanded(needExpanded)
 
       const contentHeight = measureAt(targetWidth)
-      el.style.height = `${Math.min(contentHeight, INPUT_MAX_HEIGHT)}px`
+      el.style.height = `${Math.min(contentHeight, maxInputHeight)}px`
       // 没到顶不显示滚动条（否则单行态也会留一条细缝）；到顶之后才允许内部滚
-      el.style.overflowY = contentHeight > INPUT_MAX_HEIGHT ? 'auto' : 'hidden'
+      el.style.overflowY = contentHeight > maxInputHeight ? 'auto' : 'hidden'
     })
     return () => cancelAnimationFrame(raf)
-  }, [input, expanded])
+  }, [input, expanded, isStage])
 
   // 把整列高度写到根上：滚动区底部留白按它算，输入框长高多少，留白就多多少
   useEffect(() => {
@@ -460,7 +478,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
         {/* 与正文列共用 .chat-column：宽度只有一个来源，边缘才对得上 */}
         <div
           ref={columnRef}
-          className="chat-column flex flex-col gap-1 min-w-0"
+          className={`chat-column flex flex-col gap-1 min-w-0${isStage ? ' stage-input-column' : ''}`}
           style={
             conversationWidth > 0
               ? ({ '--conversation-max': `${conversationWidth}px` } as React.CSSProperties)
@@ -479,10 +497,11 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
               圆弧最窄处只剩 1px、最宽处 7px，肉眼就是「间距不均」）。 */}
           <Glass
             data-expanded={expanded}
+            data-input-mode={viewMode}
             variant="clear"
             className="inputbar-dock transition-all duration-300 group w-full"
             style={{
-              minHeight: 36,
+              minHeight: isStage ? 108 : 36,
               /* 竖直 3 = (36-28)/2 - 1px 描边；水平 3 同理。四边「padding + 描边」都是 4，
                  于是按钮的圆心和胶囊左半圆圆心的距离 = 18-14 = 4，圆弧等间距。
                  圆角封顶 18 而不是 rounded-full：单行时 18 就是半高、观感和全圆一致；
@@ -493,8 +512,8 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                  深浅两套配方要分开写，放内联没法按主题切，以前内联只写 --lg-blur
                  就是这个原因打了一半补丁。这里只留几何，外加录音时那一次描边变色
                  （内联优先级最高，能盖掉样式表里的 --lg-edge）。 */
-              padding: '3px',
-              borderRadius: 18,
+              padding: isStage ? '14px 12px 8px' : '3px',
+              borderRadius: isStage ? 20 : 18,
               ['--lg-edge' as string]: voice.isRecording ? 'var(--error)' : undefined,
             }}
           >
@@ -545,6 +564,14 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                 </svg>
               </button>
             </div>
+            {isStage && (
+              <span
+                className="inputbar-stage-access"
+                title={`权限模式：${PERMISSION_LABELS[permissionMode] ?? permissionMode}`}
+              >
+                {PERMISSION_LABELS[permissionMode] ?? permissionMode}
+              </span>
+            )}
             </div>
 
             {/* Input Field
@@ -561,11 +588,11 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={getPlaceholder()}
-                className="bg-transparent border-none focus:ring-0 text-[var(--text-on-surface)] placeholder-[var(--text-outline)] w-full text-[12px] outline-none focus:outline-none"
+                className={`bg-transparent border-none focus:ring-0 text-[var(--text-on-surface)] placeholder-[var(--text-outline)] w-full outline-none focus:outline-none ${isStage ? 'text-[14px]' : 'text-[12px]'}`}
                 style={{
                   caretColor: 'var(--accent-primary)',
-                  lineHeight: `${LINE_HEIGHT}px`,
-                  padding: `${INPUT_PAD_Y}px 0`,
+                  lineHeight: `${isStage ? STAGE_LINE_HEIGHT : LINE_HEIGHT}px`,
+                  padding: `${isStage ? STAGE_INPUT_PAD_Y : INPUT_PAD_Y}px 0`,
                   resize: 'none',
                   overflowY: 'hidden',
                 }}
@@ -588,7 +615,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                     <path d="M9.5 19h5" />
                     <path d="M10.5 21.5h3" />
                   </svg>
-                  {EFFORT_LABELS[effort] ?? effort}
+                  <span className="inputbar-effort-label">{EFFORT_LABELS[effort] ?? effort}</span>
                 </button>
               </div>
               {currentModel && onSelectModel && (
@@ -597,6 +624,8 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                   onSelectModel={onSelectModel}
                   dropdownAlign="right"
                   dropDirection="up"
+                  appearance={isStage ? 'plain' : 'glass'}
+                  meta={isStage ? EFFORT_LABELS[effort] ?? effort : undefined}
                 />
               )}
               {isLoading ? (
@@ -643,6 +672,20 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                       <line x1="8" y1="23" x2="16" y2="23" />
                     </svg>
                   )}
+                </button>
+              )}
+              {isStage && !isLoading && (
+                <button
+                  onClick={handleSubmit}
+                  disabled={!input.trim() || voice.isTranscribing}
+                  className="inputbar-send-btn"
+                  title="发送"
+                  aria-label="发送"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 19V5" />
+                    <path d="M6.5 10.5L12 5l5.5 5.5" />
+                  </svg>
                 </button>
               )}
             </div>

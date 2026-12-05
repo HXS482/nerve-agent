@@ -10,9 +10,19 @@ interface Props {
   dropdownAlign?: 'left' | 'right'
   // 下拉朝哪边弹：输入框在窗口底部，向上弹才不出屏
   dropDirection?: 'down' | 'up'
+  // Stage 输入栏按参考图使用纯文字触发器；Chat 仍保留原来的玻璃胶囊
+  appearance?: 'glass' | 'plain'
+  meta?: string
 }
 
-export function ModelIsland({ currentModel, onSelectModel, dropdownAlign = 'left', dropDirection = 'down' }: Props) {
+export function ModelIsland({
+  currentModel,
+  onSelectModel,
+  dropdownAlign = 'left',
+  dropDirection = 'down',
+  appearance = 'glass',
+  meta,
+}: Props) {
   const providers = useChatStore((s) => s.providers)
   const availableModels = useChatStore((s) => s.availableModels)
   const providerModels = useChatStore((s) => s.providerModels)
@@ -92,35 +102,67 @@ export function ModelIsland({ currentModel, onSelectModel, dropdownAlign = 'left
   }, [open])
 
   const label = activeProvider.charAt(0).toUpperCase() + activeProvider.slice(1)
+  const providerLabel: Record<string, string> = {
+    anthropic: 'Claude',
+    deepseek: 'DeepSeek',
+    google: 'Gemini',
+    openai: 'OpenAI',
+  }
+  const rawModelLabel = availableModels.find((model) => model.alias === currentModel)?.name ?? currentModel
+  const modelLabel = rawModelLabel === currentModel
+    ? currentModel
+      .split(/[-_]/)
+      .filter(Boolean)
+      .map((part) => part === 'deepseek' ? 'DeepSeek' : part.charAt(0).toUpperCase() + part.slice(1))
+      .join(' ')
+    : rawModelLabel
+  const plainProviderLabel = providerLabel[activeProvider] ?? label
+  const toggleOpen = () => {
+    if (open) setOpen(false)
+    else {
+      measure()
+      setOpen(true)
+    }
+  }
 
   return (
     <div className="relative shrink-0" ref={ref}>
       {/* Single pill: provider ▾
           胶囊本身就是 glisse 的 <Glass>，材质归它，这里只留几何与排版 */}
-      <Glass
-        variant="clear"
-        role="button"
-        tabIndex={0}
-        onClick={() => { if (open) { setOpen(false) } else { measure(); setOpen(true) } }}
-        onKeyDown={(e: React.KeyboardEvent) => {
-          if (e.key !== 'Enter' && e.key !== ' ') return
-          e.preventDefault()
-          if (open) { setOpen(false) } else { measure(); setOpen(true) }
-        }}
-        className="flex items-center gap-1.5 transition-colors cursor-pointer"
-        style={{
-          padding: '3px 8px',
-          height: 24,
-          borderRadius: 9,
-          fontSize: 10,
-          fontWeight: 500,
-          color: 'var(--text-on-surface-variant)',
-        }}
-      >
-        <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#27C93F', display: 'block', flexShrink: 0 }} />
-        {label}
-        <span style={{ color: 'var(--text-outline)', fontSize: 9 }}>{dropDirection === 'up' ? '▴' : '▾'}</span>
-      </Glass>
+      {appearance === 'plain' ? (
+        <button type="button" className="inputbar-model-plain" onClick={toggleOpen}>
+          <span className="inputbar-model-name">{modelLabel}</span>
+          <span className="inputbar-model-divider">·</span>
+          <span className="inputbar-model-provider">{plainProviderLabel}</span>
+          {meta && <span className="inputbar-model-meta">{meta}</span>}
+          <span className="inputbar-model-chevron">{dropDirection === 'up' ? '▴' : '▾'}</span>
+        </button>
+      ) : (
+        <Glass
+          variant="clear"
+          role="button"
+          tabIndex={0}
+          onClick={toggleOpen}
+          onKeyDown={(e: React.KeyboardEvent) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            e.preventDefault()
+            toggleOpen()
+          }}
+          className="flex items-center gap-1.5 transition-colors cursor-pointer"
+          style={{
+            padding: '3px 8px',
+            height: 24,
+            borderRadius: 9,
+            fontSize: 10,
+            fontWeight: 500,
+            color: 'var(--text-on-surface-variant)',
+          }}
+        >
+          <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#27C93F', display: 'block', flexShrink: 0 }} />
+          {label}
+          <span style={{ color: 'var(--text-outline)', fontSize: 9 }}>{dropDirection === 'up' ? '▴' : '▾'}</span>
+        </Glass>
+      )}
 
       {/* Dropdown：portal 到 body，复用思考强度滑轨那套毛玻璃（--stage-glass + blur(12px)）。
           挂在胶囊内部时 blur 采不到壁纸只会糊成灰，挪到根层级才有真磨砂 */}

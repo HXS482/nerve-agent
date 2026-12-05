@@ -582,6 +582,151 @@ html[data-theme="dark"] {
   margin-left: auto;
 }
 
+/* ===== Stage 输入面板 =====
+ *
+ * Stage 不复用 Chat 的 36px 单行胶囊，而是一块接近 Codex 的宽面板：
+ * 第一行只放输入文字，第二行左右分置工具与发送。Chat 仍走上面的胶囊规则。
+ */
+.chat-column.stage-input-column {
+  /* Stage 输入列也必须响应设置里的 Conversation width；
+     Full 档没有内联变量时跟随可用宽度。 */
+  max-width: var(--conversation-max, 100%);
+}
+
+.inputbar-dock[data-input-mode='stage'] {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  align-content: space-between;
+  gap: 8px;
+}
+
+.inputbar-dock[data-input-mode='stage'] .inputbar-field {
+  order: 1;
+  flex: 0 0 100%;
+  min-height: 28px;
+  align-items: flex-start;
+  padding: 0;
+}
+
+.inputbar-dock[data-input-mode='stage'] textarea {
+  font-size: 13px;
+}
+
+.inputbar-dock[data-input-mode='stage'] .inputbar-left {
+  order: 2;
+  gap: 4px;
+}
+
+.inputbar-dock[data-input-mode='stage'] .inputbar-right {
+  order: 3;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.inputbar-dock[data-input-mode='stage'] .inputbar-left .stage-icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  flex: none;
+}
+
+.inputbar-dock[data-input-mode='stage'] .inputbar-right .stage-icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  flex: none;
+}
+
+.inputbar-dock[data-input-mode='stage'] .inputbar-effort-label {
+  display: none;
+}
+
+.inputbar-stage-access {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 5px 0 3px;
+  color: #f07a2d;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.inputbar-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  flex: none;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  color: #fff;
+  cursor: pointer;
+  transition: transform 140ms ease, opacity 140ms ease, filter 140ms ease;
+}
+
+.inputbar-send-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.inputbar-send-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.inputbar-send-btn:disabled {
+  cursor: default;
+  opacity: 0.52;
+}
+
+.inputbar-model-plain {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  max-width: min(360px, 34vw);
+  padding: 0 3px;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-on-surface-variant);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inputbar-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inputbar-model-divider,
+.inputbar-model-meta {
+  color: var(--text-outline);
+}
+
+.inputbar-model-chevron {
+  color: var(--text-outline);
+  font-size: 9px;
+}
+
+.inputbar-dock[data-input-mode='stage'] svg {
+  width: 14px;
+  height: 14px;
+}
+
+.inputbar-dock[data-input-mode='stage'] .inputbar-send-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
 /* ===== Glass panel ===== */
 .glass-panel {
   background: var(--glass-bg);
