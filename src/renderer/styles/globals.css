@@ -433,6 +433,34 @@ html[data-theme="dark"] .inputbar-dock {
   --lg-blur: 2px;
 }
 
+/* ===== Stage 面板：同一套玻璃，但按面积重新定档 =====
+ *
+ * Chat 那条 36px 胶囊用 62% 白是对的：面积小，白得起来才浮得住。
+ * Stage 换成了 108px 的多行面板之后，同一个 62% 就成了一块厚白板 ——
+ * 白度不变而面积翻了十几倍，观感从「一层薄玻璃」变成「一块奶白塑料」。
+ * 三个量按面积重调：
+ *
+ *   --lg-glass-clear 62% → 30%   面只比底亮 +4，仍然分得清，但不再是白板
+ *   --lg-edge       22%  → 20%   周长长得多，同样的 alpha 会更抢眼
+ *   --lg-drop        8%  → 6%    大面板的投影本来就更容易被读到
+ *   --lg-blur        2px → 12px  面积大就该霜得多 —— 壁纸的细节不糊掉
+ *                                会跟正文抢；小胶囊霜 12px 会糊成一团，
+ *                                大面板正好相反
+ *
+ * 实测（浅色纸面 #EEF1F6，3x 截图读像素）：底 238 / 面 242 / 边 190。
+ * 名牌胶囊靠「面比底亮 + 深发丝线」这对关系成立，这里的关系没变，只是量级降了。
+ */
+html[data-theme="light"] .inputbar-dock[data-input-mode="stage"] {
+  --lg-blur: 12px;
+  --lg-glass-clear: rgb(255 255 255 / 0.3);
+  --lg-glass-clear-active: rgb(255 255 255 / 0.42);
+  --lg-edge: rgb(0 0 0 / 0.2);
+  --lg-drop: rgb(0 0 0 / 0.06);
+}
+html[data-theme="dark"] .inputbar-dock[data-input-mode="stage"] {
+  --lg-blur: 12px;
+}
+
 /* ===== 暗色主题：真正的暗色玻璃 =====
  *
  * 组件自带的 clear 两档都是「白 + alpha」：浅色 14%，暗色 12%。
