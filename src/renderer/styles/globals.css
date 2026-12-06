@@ -2549,6 +2549,87 @@ html[data-theme="dark"] .stage-bot-pill {
   100% { opacity: 1; transform: translateX(0); }
 }
 
+/* ===== 窗口红绿灯（关闭 / 最小化 / 最大化） =====
+ *
+ * 三颗点包在一枚 glisse 的 <Glass> 里，材质与输入面板、模型菜单同源：
+ * 不覆盖任何 --lg-* 令牌，吃组件默认的 clear 档。
+ *
+ * 为什么在胶囊上而不是给每颗点各套一层玻璃：三颗点本身是 12px 的实心圆，
+ * 各自套玻璃等于三块互相独立的小玻璃并排，边缘亮线会互相打架；包成一枚
+ * 胶囊则是一整块玻璃，点和玻璃是「嵌在里面」的关系，跟 iOS 的红绿灯一致。
+ *
+ * 尺寸：点 12，间距 8，胶囊内边距 6 —— 三颗点 + 两道间距 + 两侧留白 = 68×24。
+ * 比裸点大一圈，但比侧栏里其它控件矮，视觉上仍是"窗口装饰"而不是按钮组。
+ */
+.traffic-lights {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  /* 拖拽区里必须自己声明 no-drag，否则整条胶囊会被当成窗口拖动区，
+     点按钮变成拖窗口 */
+  -webkit-app-region: no-drag;
+}
+.traffic-light {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 图形平时不显示：静止时就是三颗纯色点，和 macOS 一样 */
+  color: transparent;
+  transition: filter 120ms ease;
+}
+.traffic-light svg {
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+/* 只有指针进到胶囊里才把图形露出来，三颗一起 —— 单颗 hover 才显示的话，
+   扫过去会一闪一闪，看着像在抖 */
+.traffic-lights:hover .traffic-light svg {
+  opacity: 1;
+}
+.traffic-light:hover {
+  filter: brightness(1.08);
+}
+.traffic-light:active {
+  filter: brightness(0.92);
+}
+.traffic-light-close { background: #ff5f56; }
+.traffic-light-min { background: #ffbd2e; }
+.traffic-light-max { background: #27c93f; }
+
+/* ===== 最大化：撤掉圆角与外框 =====
+ *
+ * 无边框窗口最大化之后必须变方、贴边，跟同屏其它 Windows 应用一致；
+ * 留着 17px 圆角和 1.5px 描边，看着就像一张被撑大的卡片，不是最大化。
+ *
+ * 由 main/index.ts 算好矩形、通过 window:maximized-changed 告诉渲染层，
+ * 渲染层落到 <html data-window-maximized>。用属性而不是 class：
+ * 它跟 data-theme 是同一族的窗口级状态，放一起好找。
+ */
+html[data-window-maximized='true'] #root,
+html[data-window-maximized='true'] .app-shell-root {
+  border-radius: 0 !important;
+  clip-path: none !important;
+  border-width: 0 !important;
+}
+html[data-window-maximized='true'] .app-main {
+  border-radius: 0 !important;
+  margin: 0 !important;
+}
+html[data-window-maximized='true'] .stage-shell {
+  border-radius: 0 !important;
+  margin: 0 !important;
+}
+
 /* ===== StageShell：Stage 模式独立界面 ===== */
 .stage-shell {
   flex: 1;

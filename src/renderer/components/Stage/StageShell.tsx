@@ -18,6 +18,7 @@ import { UserLogTerminal } from './UserLogTerminal'
 import { StageWorkingBar } from './StageWorkingBar'
 import { latestSessionByBot } from '../../lib/botSessions'
 import { ApprovalBar } from '../ApprovalBar'
+import { TrafficLights } from '../TrafficLights'
 import { SelectionActions } from '../SelectionActions'
 
 interface Props {
@@ -84,17 +85,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
       <div className="stage-topbar" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
         <div className="stage-topbar-left" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           {/* 交通灯（chat 模式它们在侧边栏，Stage 需要自己的）。模型岛已移到底部输入胶囊内 */}
-          <div className="flex gap-2 group/tl" style={{ marginRight: '4px' }}>
-            <div className="w-3 h-3 rounded-full bg-[#FF5F56] cursor-pointer flex items-center justify-center" onClick={() => window.claude.windowClose()}>
-              <svg className="w-2 h-2 opacity-0 group-hover/tl:opacity-100 transition-opacity duration-150" viewBox="0 0 12 12" fill="none" stroke="#4a0002" strokeWidth="2" strokeLinecap="round"><path d="M3 3l6 6M9 3l-6 6" /></svg>
-            </div>
-            <div className="w-3 h-3 rounded-full bg-[#FFBD2E] cursor-pointer flex items-center justify-center" onClick={() => window.claude.windowMinimize()}>
-              <svg className="w-2 h-2 opacity-0 group-hover/tl:opacity-100 transition-opacity duration-150" viewBox="0 0 12 12" fill="none" stroke="#5a3e00" strokeWidth="2" strokeLinecap="round"><path d="M2 6h8" /></svg>
-            </div>
-            <div className="w-3 h-3 rounded-full bg-[#27C93F] cursor-pointer flex items-center justify-center" onClick={() => window.claude.windowMaximize()}>
-              <svg className="w-2 h-2 opacity-0 group-hover/tl:opacity-100 transition-opacity duration-150" viewBox="0 0 12 12" fill="none" stroke="#003a00" strokeWidth="1.5" strokeLinecap="round"><path d="M2 8l4-4 4 4M2 4l4 4 4-4" /></svg>
-            </div>
-          </div>
+          <TrafficLights style={{ marginRight: '8px' }} />
           {/* 会话入口：紧贴交通灯右侧（与参考分支 .stage-window-controls 的排布一致） */}
           <button
             className="stage-icon-btn"

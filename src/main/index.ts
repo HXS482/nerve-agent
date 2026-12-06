@@ -1,5 +1,5 @@
 import './proxy-bootstrap' // 必须在最前面，全局代理 HTTP/HTTPS
-import { app, BrowserWindow, shell, ipcMain, protocol, net, Menu } from 'electron'
+import { app, BrowserWindow, shell, ipcMain, protocol, net, Menu, screen } from 'electron'
 import { join, resolve } from 'path'
 import { homedir } from 'os'
 import { existsSync, statSync, createReadStream } from 'fs'
@@ -45,11 +45,64 @@ let quitDrain: ReturnType<typeof createQuitDrain> | null = null
 const MAIN_WINDOW_RADIUS = 19
 const MAIN_WINDOW_SHAPE_GUARD_RADIUS = 19
 
-ipcMain.on('window:minimize', () => currentMainWindow?.minimize())
+/** 上一次「手动最大化」前的窗口矩形；null = 当前没处在最大化状态 */
+let restoreBounds: Electron.Rectangle | null = null
+
+/** 没有历史矩形时（例如启动即最大化）还原成这个尺寸并居中 */
+const DEFAULT_WINDOW_SIZE = { width: 1200, height: 800 }
+
+/**
+ * 最大化 / 还原。
+ *
+ * 为什么不用原生 `win.maximize()`：这是 `frame: false` + `transparent: true` 的
+ * 无边框窗口，Windows 下原生最大化不按 workArea 裁，会连任务栏一起盖住 ——
+ * 看着像全屏，但和同屏其它应用不是一回事，Alt+Tab / Win+↑ 之后也对不上。
+ * 所以自己算：目标矩形取当前显示器 `workArea`（已经排除了任务栏和停靠栏）。
+ *
+ * 还原也自己记：原生 unmaximize 只认它自己那次最大化记下的矩形，我们走的是
+ * setBounds，它那边「没有最大化过」，点第二下就是空操作 —— 正是「放大了收不
+ * 回来」。这里把放大前的矩形存进 restoreBounds，第二次点击原样放回去；
+ * 万一没有（或那块显示器已经拔了），退回默认尺寸居中。
+ */
 ipcMain.on('window:maximize', () => {
-  if (currentMainWindow?.isMaximized()) currentMainWindow.unmaximize()
-  else currentMainWindow?.maximize()
+  const win = currentMainWindow
+  if (!win || win.isDestroyed()) return
+
+  if (restoreBounds) {
+    const target = restoreBounds
+    restoreBounds = null
+    // 显示器可能在放大期间被拔掉：目标矩形要落在现存显示器的工作区里
+    const area = screen.getDisplayMatching(target).workArea
+    win.setBounds({
+      x: Math.max(area.x, Math.min(target.x, area.x + area.width - 200)),
+      y: Math.max(area.y, Math.min(target.y, area.y + area.height - 200)),
+      width: Math.min(target.width, area.width),
+      height: Math.min(target.height, area.height),
+    })
+  } else {
+    const from = win.getBounds()
+    restoreBounds = from
+    const area = screen.getDisplayMatching(from).workArea
+    if (area.width === 0 || area.height === 0) {
+      // 极端情况：拿不到工作区就别动窗口，保留可操作性
+      const { width, height } = DEFAULT_WINDOW_SIZE
+      const fallback = screen.getPrimaryDisplay().workArea
+      win.setBounds({
+        x: Math.round(fallback.x + (fallback.width - width) / 2),
+        y: Math.round(fallback.y + (fallback.height - height) / 2),
+        width,
+        height,
+      })
+    } else {
+      win.setBounds(area)
+    }
+  }
+
+  // 无边框窗口最大化了就不再需要圆角和描边，交给渲染层撤掉
+  win.webContents.send('window:maximized-changed', !!restoreBounds)
 })
+
+ipcMain.handle('window:is-maximized', () => !!restoreBounds)
 ipcMain.on('window:close', () => {
   // 最小化到托盘，而不是关闭窗口
   currentMainWindow?.hide()
@@ -57,6 +110,12 @@ ipcMain.on('window:close', () => {
 ipcMain.handle('window:get-bounds', () => currentMainWindow?.getBounds())
 ipcMain.on('window:set-bounds', (_event, bounds: Electron.Rectangle) => {
   if (currentMainWindow && !currentMainWindow.isDestroyed()) {
+    // 从最大化状态拖边改大小 = 主动退出最大化，否则还原时会把刚刚拖出来的
+    // 尺寸又覆盖回放大前那一个
+    if (restoreBounds) {
+      restoreBounds = null
+      currentMainWindow.webContents.send('window:maximized-changed', false)
+    }
     currentMainWindow.setBounds(bounds)
   }
 })

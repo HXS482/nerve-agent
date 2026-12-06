@@ -130,9 +130,28 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
 
+  /*
+   * 最大化状态由主进程自己算（见 main/index.ts 的 window:maximize），这里只
+   * 把它落到 <html data-window-maximized> 上，让 CSS 撤掉圆角和描边。
+   *
+   * 为什么渲染层也要知道：Windows 里最大化的窗口是方的、贴着屏幕边，不会留
+   * 一圈圆角和外框。我们不跟着变，最大化之后看着就还是"一个卡片被放大"，
+   * 和别的应用不是一回事。
+   */
+  useEffect(() => {
+    const apply = (maximized: boolean) => {
+      document.documentElement.setAttribute('data-window-maximized', maximized ? 'true' : 'false')
+    }
+    void window.claude.windowIsMaximized?.().then(apply).catch(() => {})
+    const off = window.claude.onMaximizedChanged?.(apply)
+    return () => off?.()
+  }, [])
+
   return (
     <div
-      className="h-screen w-screen flex overflow-hidden"
+      /* app-shell-root 是窗口级样式的挂点：最大化时靠它撤掉圆角和外框
+         （见 globals.css 的 html[data-window-maximized='true'] 段） */
+      className="app-shell-root h-screen w-screen flex overflow-hidden"
       style={{
         background: viewMode === 'stage' ? 'transparent' : 'var(--bg-background)',
         borderRadius: 'var(--app-window-radius)',

@@ -65,6 +65,15 @@ const api = {
   windowMinimize: () => ipcRenderer.send('window:minimize'),
   windowMaximize: () => ipcRenderer.send('window:maximize'),
   windowClose: () => ipcRenderer.send('window:close'),
+  windowIsMaximized: (): Promise<boolean> => ipcRenderer.invoke('window:is-maximized'),
+  /** 主进程自己算的最大化状态（不是原生 isMaximized，那个看不到 setBounds 的结果） */
+  onMaximizedChanged: (callback: (maximized: boolean) => void) => {
+    const handler = (_event: any, maximized: boolean) => callback(maximized)
+    ipcRenderer.on('window:maximized-changed', handler)
+    return () => {
+      ipcRenderer.removeListener('window:maximized-changed', handler)
+    }
+  },
   windowGetBounds: () => ipcRenderer.invoke('window:get-bounds'),
   windowSetBounds: (bounds: { x: number; y: number; width: number; height: number }) => ipcRenderer.send('window:set-bounds', bounds),
   onMessage: (callback: (data: any) => void) => {
