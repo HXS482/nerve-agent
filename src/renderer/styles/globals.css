@@ -603,10 +603,46 @@ html[data-theme="dark"] {
 .chat-column.stage-input-column {
   /* Stage 输入列也必须响应设置里的 Conversation width；
      Full 档没有内联变量时跟随可用宽度。 */
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 4px;
+  align-items: start;
   max-width: var(--conversation-max, 100%);
 }
 
+.inputbar-stage-plus-root {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: center;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+}
+
+.inputbar-stage-plus-root[data-expanded='true'] {
+  align-self: start;
+  margin-top: 11px;
+}
+
+.inputbar-stage-plus-root > .inputbar-stage-glass-action {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+}
+
 .inputbar-dock[data-input-mode='stage'] {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.inputbar-stage-status {
+  grid-column: 2;
+}
+
+.inputbar-dock[data-input-mode='stage'] {
+  --stage-compact-gap: 8px;
   flex-wrap: wrap;
   align-items: flex-end;
   align-content: space-between;
@@ -740,6 +776,37 @@ html[data-theme="dark"] {
 .inputbar-dock[data-input-mode='stage'] .inputbar-send-btn svg {
   width: 15px;
   height: 15px;
+}
+
+.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) {
+  flex-wrap: nowrap;
+  align-items: center;
+  align-content: center;
+  gap: var(--stage-compact-gap);
+}
+
+.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) .inputbar-left {
+  order: 0;
+}
+
+.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) .inputbar-field {
+  order: 1;
+  flex: 1 1 auto;
+  min-height: 24px;
+  align-items: center;
+}
+
+.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) .inputbar-right {
+  order: 2;
+  margin-left: 0;
+}
+
+.inputbar-stage-glass-action:focus-visible {
+  --tw-ring-color: transparent;
+  --tw-ring-offset-width: 0px;
+  border-radius: 999px;
+  outline: 1px solid var(--stage-border-active);
+  outline-offset: 2px;
 }
 
 /* ===== Glass panel ===== */

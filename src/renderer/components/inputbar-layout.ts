@@ -14,6 +14,15 @@ export interface StageInputWidthMetrics {
   gap: number
 }
 
+export interface StageControlWidths {
+  leftWidth: number
+  rightWidth: number
+}
+
+export function stageControlWidthsChanged(previous: StageControlWidths, next: StageControlWidths): boolean {
+  return previous.leftWidth !== next.leftWidth || previous.rightWidth !== next.rightWidth
+}
+
 export function stageInputWidths({ compactContentWidth, expandedContentWidth, leftWidth, rightWidth, gap }: StageInputWidthMetrics) {
   return {
     collapsedWidth: compactContentWidth - leftWidth - rightWidth - gap * 2,

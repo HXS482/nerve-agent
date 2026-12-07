@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make the Stage composer compact for one-line drafts and expand it into a full-width multiline editor with a lower toolbar for longer drafts.
+**Goal:** Keep the Stage composer compact for one-line drafts and expand it into a full-width multiline editor for longer drafts, with a standalone circular add-file button beside the input shell.
 
-**Architecture:** Keep the existing `Glass` composer shell and native controlled `textarea`; extract the Stage expansion decision into a pure helper and test it. Reuse the fixed collapsed-width measurement to prevent layout oscillation, and use the installed Liquid Glass UI `GlassButton` for the circular add and send actions.
+**Architecture:** Keep the existing `Glass` composer shell and native controlled `textarea`; extract the Stage expansion decision into pure helpers and test them. Reuse fixed short/long width measurements to prevent layout oscillation, observe control group width changes, and use the installed Liquid Glass UI `GlassButton` for a standalone add button left of the shell and the send action inside it.
 
 **Tech Stack:** React 19, TypeScript, Tailwind CSS v4, Vitest, existing `glisse` Glass shell, Liquid Glass UI `GlassButton`.
 
@@ -25,9 +25,10 @@
 - Create: `src/renderer/components/__tests__/inputbar-layout.test.ts`
 
 **Interfaces:**
-- Produces `STAGE_COMPACT_MIN_WIDTH`, `stageInputWidths({ compactContentWidth, expandedContentWidth, leftWidth, rightWidth, gap })`, and `shouldExpandStageInput({ collapsedWidth, contentHeight, oneLineHeight })` for `InputBar.tsx`.
+- Produces `STAGE_COMPACT_MIN_WIDTH`, `stageInputWidths({ compactContentWidth, expandedContentWidth, leftWidth, rightWidth, gap })`, `stageControlWidthsChanged(previous, next)`, and `shouldExpandStageInput({ collapsedWidth, contentHeight, oneLineHeight })` for `InputBar.tsx`.
 - The helper returns `true` when the collapsed text width is under 120px or the measured text height exceeds one line.
 - `stageInputWidths` returns the compact text width after subtracting both control groups and two gaps, plus the full expanded content width.
+- `stageControlWidthsChanged` reports when the permission/tool or right action group changes width independently of the Stage column.
 
 - [ ] **Step 1: Write the failing unit tests**
 
@@ -35,7 +36,7 @@ Create `src/renderer/components/__tests__/inputbar-layout.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest'
-import { shouldExpandStageInput, stageInputWidths } from '../inputbar-layout'
+import { shouldExpandStageInput, stageControlWidthsChanged, stageInputWidths } from '../inputbar-layout'
 
 describe('shouldExpandStageInput', () => {
   it('keeps a one-line draft compact when at least 120px remain for text', () => {
@@ -55,6 +56,20 @@ describe('shouldExpandStageInput', () => {
       collapsedWidth: 264,
       expandedWidth: 592,
     })
+  })
+
+  it('requests remeasurement when a control group changes width', () => {
+    expect(stageControlWidthsChanged(
+      { leftWidth: 80, rightWidth: 240 },
+      { leftWidth: 80, rightWidth: 264 },
+    )).toBe(true)
+  })
+
+  it('skips remeasurement when both control groups keep their widths', () => {
+    expect(stageControlWidthsChanged(
+      { leftWidth: 80, rightWidth: 240 },
+      { leftWidth: 80, rightWidth: 240 },
+    )).toBe(false)
   })
 })
 ```
@@ -86,6 +101,15 @@ export interface StageInputWidthMetrics {
   gap: number
 }
 
+export interface StageControlWidths {
+  leftWidth: number
+  rightWidth: number
+}
+
+export function stageControlWidthsChanged(previous: StageControlWidths, next: StageControlWidths): boolean {
+  return previous.leftWidth !== next.leftWidth || previous.rightWidth !== next.rightWidth
+}
+
 export function stageInputWidths({ compactContentWidth, expandedContentWidth, leftWidth, rightWidth, gap }: StageInputWidthMetrics) {
   return {
     collapsedWidth: compactContentWidth - leftWidth - rightWidth - gap * 2,
@@ -106,7 +130,7 @@ export function shouldExpandStageInput({
 
 Run: `npm test -- src/renderer/components/__tests__/inputbar-layout.test.ts`
 
-Expected: all 4 tests pass.
+Expected: all 6 tests pass.
 
 - [ ] **Step 5: Commit the independently tested layout rule**
 
@@ -122,7 +146,7 @@ git commit -m "test(stage): cover compact input expansion threshold"
 - Modify: `src/renderer/styles/globals.css`
 
 **Interfaces:**
-- Consumes `stageInputWidths` and `shouldExpandStageInput` from Task 1.
+- Consumes `stageInputWidths`, `stageControlWidthsChanged`, and `shouldExpandStageInput` from Task 1.
 - Keeps existing `onSend`, `onCancel`, file picker, permission, model, voice, effort, and attachment-menu interfaces unchanged.
 
 - [ ] **Step 1: Add Stage-only width measurement and replace the forced expanded state**
@@ -130,10 +154,10 @@ git commit -m "test(stage): cover compact input expansion threshold"
 Import the tested helper in `InputBar.tsx`:
 
 ```ts
-import { shouldExpandStageInput, stageInputWidths } from './inputbar-layout'
+import { shouldExpandStageInput, stageControlWidthsChanged, stageInputWidths } from './inputbar-layout'
 ```
 
-Use the tested `stageInputWidths` helper to measure Stage widths beside the existing `widthsOf`. Compute both content widths independently of the current state: `clientWidth` excludes the shell border, and subtracting the fixed compact padding of 8px on each side yields the compact content width; subtracting the expanded padding of 12px on each side yields the expanded content width. Read the compact gap from a CSS variable so it stays 8px even while the expanded layout is active. Stage fields have no horizontal padding in either layout, so the compact field receives the compact width minus both tool groups and their two gaps; the expanded field receives the expanded width:
+Use the tested `stageInputWidths` helper to measure the Stage shell beside the existing `widthsOf`. Compute both content widths independently of the current state: `clientWidth` excludes the shell border, and subtracting the fixed compact padding of 8px on each side yields the compact content width; subtracting the expanded padding of 12px on each side yields the expanded content width. Read the compact gap from a CSS variable so it stays 8px even while the expanded layout is active. Stage fields have no horizontal padding in either layout, so the compact field receives the compact width minus both in-shell control groups and their two gaps; the expanded field receives the expanded width:
 
 ```ts
 function stageWidthsOf(pill: HTMLElement) {
@@ -146,6 +170,8 @@ function stageWidthsOf(pill: HTMLElement) {
   return stageInputWidths({ compactContentWidth, expandedContentWidth, leftWidth: leftW, rightWidth: rightW, gap })
 }
 ```
+
+The Stage `.inputbar-left` contains its permission control only; the add-file button occupies a separate grid column outside the `Glass` shell. Extend the existing column `ResizeObserver` to observe `.inputbar-left` and `.inputbar-right` too, and use `stageControlWidthsChanged` to bump the measurement revision when either group width changes. This covers model-name, permission-label, and loading-control changes when the overall column width is unchanged.
 
 Replace the `if (isStage) { needExpanded = true }` branch in the auto-size effect with:
 
@@ -186,15 +212,16 @@ borderRadius: isStage && expanded ? 20 : 18,
 
 Keep the existing voice-recording `--lg-edge` override. At 42px, the compact shell contains its two-pixel border, four-pixel vertical padding, and 32px controls without clipping.
 
-- [ ] **Step 3: Put the Stage add action on `GlassButton`**
+- [ ] **Step 3: Put the Stage add action in a separate circular grid cell**
 
-Import `GlassButton` from `@/components/liquid-glass/glass-button`. Keep the `.inputbar-plus-root` wrapper and `plusRootRef` so the existing file menu remains anchored correctly. Replace only its Stage-rendered add button with this Stage branch, keeping the existing button for Chat:
+Import `GlassButton` from `@/components/liquid-glass/glass-button`. Keep the `.inputbar-plus-root` wrapper and `plusRootRef` so the existing file menu remains anchored correctly. Render the Stage add button as a sibling immediately before the `Glass` shell:
 
 ```tsx
-{isStage ? (
+{isStage && (
+  <div className="inputbar-plus-root inputbar-stage-plus-root" ref={plusRootRef} data-expanded={expanded}>
   <GlassButton
     size="sm"
-    className="inputbar-stage-glass-action w-8 !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
+    className="inputbar-stage-glass-action !h-8 !w-8 !min-w-8 !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
     aria-label="添加文件"
     title="添加文件"
     onClick={togglePlusMenu}
@@ -204,13 +231,22 @@ Import `GlassButton` from `@/components/liquid-glass/glass-button`. Keep the `.i
       <path d="M12 5v14" />
     </svg>
   </GlassButton>
-) : (
+  </div>
+)}
+```
+
+Inside `.inputbar-left`, render the existing plus button only in Chat; Stage keeps only its permission control there. Keep `plusRootRef` on Chat's existing wrapper and Stage's outside wrapper so the attachment menu remains anchored to the clicked button in each mode:
+
+```tsx
+{!isStage && (
+  <div className="inputbar-plus-root" ref={plusRootRef}>
   <button className="stage-icon-btn" onClick={togglePlusMenu} title="添加文件" style={{ borderRadius: 999 }}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
       <path d="M5 12h14" />
       <path d="M12 5v14" />
     </svg>
   </button>
+  </div>
 )}
 ```
 
@@ -242,6 +278,31 @@ Keep the existing stop-generation and voice buttons unchanged.
 Add the following after the existing Stage input rules in `globals.css`; keep the current expanded Stage rules as the long state:
 
 ```css
+.chat-column.stage-input-column {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 4px;
+  align-items: start;
+}
+.inputbar-stage-plus-root {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: center;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+}
+.inputbar-stage-plus-root[data-expanded='true'] {
+  align-self: start;
+  margin-top: 11px;
+}
+.inputbar-dock[data-input-mode='stage'],
+.inputbar-stage-status {
+  grid-column: 2;
+}
+.inputbar-dock[data-input-mode='stage'] { grid-row: 1; }
+
 .inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) {
   flex-wrap: nowrap;
   align-items: center;
@@ -273,7 +334,7 @@ Define `--stage-compact-gap: 8px` in the existing `.inputbar-dock[data-input-mod
 
 Run: `npm test -- src/renderer/components/__tests__/inputbar-layout.test.ts`
 
-Expected: all 4 helper tests pass.
+Expected: all 6 helper tests pass.
 
 Then run in order:
 
@@ -287,7 +348,7 @@ Expected: each command exits with code 0.
 
 - [ ] **Step 7: Inspect both Stage states in dev**
 
-Run `npm run dev` if the existing dev process is not active. In Stage, verify an empty or short draft uses one row; type enough text to wrap and verify the editor uses the full top row with controls beneath; delete back to one line and verify it returns to compact. Also verify Shift+Enter, IME confirmation, Enter send, attachment menu alignment, permission and effort controls, model selection, voice, disabled send state, and that the taller composer does not cover the last canvas message. Confirm Chat still uses its prior layout.
+Run `npm run dev` if the existing dev process is not active. In Stage, verify an empty or short draft uses one row and the standalone circular add button sits outside the shell; type enough text to wrap and verify the editor uses the full top row with controls beneath and the add button aligns to the first text row; delete back to one line and verify it returns to compact. Also verify the attachment menu remains anchored to the external button, the status row aligns under the shell, Shift+Enter, IME confirmation, Enter send, permission and effort controls, model selection, voice, disabled send state, and that the taller composer does not cover the last canvas message. Confirm Chat still uses its prior layout.
 
 - [ ] **Step 8: Commit the Stage composer change**
 

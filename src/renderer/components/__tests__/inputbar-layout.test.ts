@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shouldExpandStageInput, stageInputWidths } from '../inputbar-layout'
+import { shouldExpandStageInput, stageControlWidthsChanged, stageInputWidths } from '../inputbar-layout'
 
 describe('shouldExpandStageInput', () => {
   it('keeps a one-line draft compact when at least 120px remain for text', () => {
@@ -19,5 +19,19 @@ describe('shouldExpandStageInput', () => {
       collapsedWidth: 264,
       expandedWidth: 592,
     })
+  })
+
+  it('requests remeasurement when a control group changes width', () => {
+    expect(stageControlWidthsChanged(
+      { leftWidth: 80, rightWidth: 240 },
+      { leftWidth: 80, rightWidth: 264 },
+    )).toBe(true)
+  })
+
+  it('skips remeasurement when both control groups keep their widths', () => {
+    expect(stageControlWidthsChanged(
+      { leftWidth: 80, rightWidth: 240 },
+      { leftWidth: 80, rightWidth: 240 },
+    )).toBe(false)
   })
 })

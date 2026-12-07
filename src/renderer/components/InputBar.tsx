@@ -8,6 +8,8 @@ import { ModelIsland } from './ModelIsland'
 import { useCurrentBot } from '../hooks/useCurrentBot'
 import { ContextRing } from './ContextRing'
 import { Glass } from 'glisse'
+import { GlassButton } from './liquid-glass/glass-button'
+import { shouldExpandStageInput, stageControlWidthsChanged, stageInputWidths } from './inputbar-layout'
 import type { ClaudeConfig, FileAttachment } from '../../shared/types'
 
 interface Props {
@@ -57,6 +59,16 @@ function widthsOf(pill: HTMLElement) {
   }
 }
 
+function stageWidthsOf(pill: HTMLElement) {
+  const cs = getComputedStyle(pill)
+  const compactContentWidth = Math.max(0, pill.clientWidth - 16)
+  const expandedContentWidth = Math.max(0, pill.clientWidth - 24)
+  const leftWidth = (pill.querySelector('.inputbar-left') as HTMLElement | null)?.offsetWidth ?? 0
+  const rightWidth = (pill.querySelector('.inputbar-right') as HTMLElement | null)?.offsetWidth ?? 0
+  const gap = parseFloat(cs.getPropertyValue('--stage-compact-gap')) || 0
+  return stageInputWidths({ compactContentWidth, expandedContentWidth, leftWidth, rightWidth, gap })
+}
+
 // field 容器的水平内边距。收起态 4/8（文字离左按钮一点距离、右侧给光标留余量），
 // 展开态左右各 7（和「文字到上边框的 12px」对齐）。判定展开时要用它算可用宽度，
 // 所以必须和 CSS 里的数值同源 —— 改这里就等于改了样式。
@@ -104,6 +116,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
   // 是否已「展开」（内容超过一行）。展开后布局从「按钮与文字同一行」切成
   // 「文字独占整行 + 按钮落在下面一行」，见下方胶囊的 data-expanded。
   const [expanded, setExpanded] = useState(false)
+  const [layoutRevision, setLayoutRevision] = useState(0)
   const plusRootRef = useRef<HTMLDivElement>(null)
   // + 弹条几何：打开瞬间实测 + 按钮相对根的偏移（弹条挂在根层级，见下方 JSX 注释）。
   // 写死数字会飘位——按钮距根左缘受胶囊内边距影响，chat 模式根还有侧边栏 marginLeft
@@ -192,8 +205,8 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
   // 一条「在宽处刚好一行、在窄处要两行」的文字，就会让状态来回翻：
   //   收起 → 变窄 → 换行 → 量到两行 → 展开 → 变宽 → 变回一行 → 收起 → …
   //
-  // 所以判定一律用「收起态的宽度」量。那个宽度只由两侧按钮组决定，与当前是否
-  // 展开无关，判定结果因此稳定。高度则按「这套布局真正会给的宽度」量，
+  // 所以判定一律用「收起态的宽度」量。Stage 的宽度按两种状态各自固定的左右
+  // padding 推算，避免状态变化本身影响测量；高度则按目标布局实际可用宽度量，
   // 免得按旧宽度算出的高度把文字裁掉。
   useEffect(() => {
     const el = inputRef.current
@@ -222,8 +235,17 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
 
       let needExpanded: boolean
       let targetWidth: number | null = null
-      if (isStage) {
-        needExpanded = true
+      if (isStage && pill) {
+        const { collapsedWidth, expandedWidth } = stageWidthsOf(pill)
+        const collapsedHeight = collapsedWidth > 0 ? measureAt(collapsedWidth) : el.scrollHeight
+        needExpanded = shouldExpandStageInput({
+          collapsedWidth,
+          contentHeight: collapsedHeight,
+          oneLineHeight: oneLine,
+        })
+        targetWidth = needExpanded ? expandedWidth : collapsedWidth
+      } else if (isStage) {
+        needExpanded = el.scrollHeight > oneLine
       } else if (pill) {
         const { collapsedWidth, expandedWidth } = widthsOf(pill)
         needExpanded = collapsedWidth > 0
@@ -242,16 +264,43 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
       el.style.overflowY = contentHeight > maxInputHeight ? 'auto' : 'hidden'
     })
     return () => cancelAnimationFrame(raf)
-  }, [input, expanded, isStage])
+  }, [input, expanded, isStage, layoutRevision, conversationWidth])
 
   // 把整列高度写到根上：滚动区底部留白按它算，输入框长高多少，留白就多多少
   useEffect(() => {
     const el = columnRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
+    const dock = el.querySelector('.inputbar-dock')
+    const leftControls = dock?.querySelector('.inputbar-left') as HTMLElement | null
+    const rightControls = dock?.querySelector('.inputbar-right') as HTMLElement | null
+    let lastWidth = el.getBoundingClientRect().width
+    let lastControlWidths = {
+      leftWidth: leftControls?.getBoundingClientRect().width ?? 0,
+      rightWidth: rightControls?.getBoundingClientRect().width ?? 0,
+    }
     const ro = new ResizeObserver(() => {
       document.documentElement.style.setProperty('--input-dock-height', `${el.offsetHeight}px`)
+      const width = el.getBoundingClientRect().width
+      let shouldRemeasure = false
+      if (width !== lastWidth) {
+        lastWidth = width
+        shouldRemeasure = true
+      }
+      const controlWidths = {
+        leftWidth: leftControls?.getBoundingClientRect().width ?? 0,
+        rightWidth: rightControls?.getBoundingClientRect().width ?? 0,
+      }
+      if (stageControlWidthsChanged(lastControlWidths, controlWidths)) {
+        lastControlWidths = controlWidths
+        shouldRemeasure = true
+      }
+      if (shouldRemeasure) {
+        setLayoutRevision((revision) => revision + 1)
+      }
     })
     ro.observe(el)
+    if (leftControls) ro.observe(leftControls)
+    if (rightControls) ro.observe(rightControls)
     return () => {
       ro.disconnect()
       document.documentElement.style.removeProperty('--input-dock-height')
@@ -485,6 +534,27 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
               : undefined
           }
         >
+          {isStage && (
+            <div
+              className="inputbar-plus-root inputbar-stage-plus-root"
+              ref={plusRootRef}
+              data-expanded={expanded}
+            >
+              <GlassButton
+                size="sm"
+                className="inputbar-stage-glass-action !h-8 !w-8 !min-w-8 !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
+                onClick={togglePlusMenu}
+                title="添加文件"
+                aria-label="添加文件"
+                aria-expanded={plusMenuOpen}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transition: 'transform 0.2s', transform: plusMenuOpen ? 'rotate(45deg)' : 'none' }}>
+                  <path d="M5 12h14" />
+                  <path d="M12 5v14" />
+                </svg>
+              </GlassButton>
+            </div>
+          )}
           {/* Main Input Container */}
           {/* 内边距必须写内联：globals.css 顶部的 `* { padding: 0 }` 不在 @layer 里，
               优先级压过 Tailwind 的 utilities 层，`p-1.5` 实际算出来是 0，胶囊里所有
@@ -508,7 +578,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                  + 内边距 12 + 8 = 20
                  + 上下描边 2
                  = 84。原来写 108，比内容高出 24，面板里空着一大块。 */
-              minHeight: isStage ? 84 : 36,
+              minHeight: isStage ? (expanded ? 84 : 42) : 36,
               /* 竖直 3 = (36-28)/2 - 1px 描边；水平 3 同理。四边「padding + 描边」都是 4，
                  于是按钮的圆心和胶囊左半圆圆心的距离 = 18-14 = 4，圆弧等间距。
                  圆角封顶 18 而不是 rounded-full：单行时 18 就是半高、观感和全圆一致；
@@ -519,15 +589,14 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                  这样它和输入面板里的模型下拉菜单、以及 chat/stage 两个模式完全同源。
                  这里只留几何，外加录音时那一次描边变色（状态色，内联优先级最高，
                  能盖掉组件自己的 --lg-edge）。 */
-              padding: isStage ? '12px 12px 8px' : '3px',
-              borderRadius: isStage ? 20 : 18,
+              padding: isStage ? (expanded ? '12px 12px 8px' : '4px 8px') : '3px',
+              borderRadius: isStage && expanded ? 20 : 18,
               ['--lg-edge' as string]: voice.isRecording ? 'var(--error)' : undefined,
             }}
           >
             {/* 左侧按钮组。展开态下这一组整块落到第二行（见 globals.css 的
                 .inputbar-dock[data-expanded] 规则），所以外层必须有自己的盒子 */}
             <div className="inputbar-left">
-            {/* + 按钮（容器内左侧）：点开向上弹 Add photo & files bar（弹条挂在根层级，见上） */}
             {/* Routines 入口：点击开右栏并切到 Routines 视图，再点一次收起。
                 判断用「右栏开着 且 视图是 routines」而不是单纯 toggle —— 右栏可能停在
                 别的 tab（flow/git…），那时这一点应该是「切过去」而不是「整个关掉」。
@@ -558,19 +627,21 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                 </svg>
               </button>
             )}
-            <div className="inputbar-plus-root" ref={plusRootRef}>
-              <button
-                className="stage-icon-btn"
-                onClick={togglePlusMenu}
-                title="添加文件"
-                style={{ borderRadius: 999 }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ transition: 'transform 0.2s', transform: plusMenuOpen ? 'rotate(45deg)' : 'none' }}>
-                  <path d="M5 12h14" />
-                  <path d="M12 5v14" />
-                </svg>
-              </button>
-            </div>
+            {!isStage && (
+              <div className="inputbar-plus-root" ref={plusRootRef}>
+                <button
+                  className="stage-icon-btn"
+                  onClick={togglePlusMenu}
+                  title="添加文件"
+                  style={{ borderRadius: 999 }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ transition: 'transform 0.2s', transform: plusMenuOpen ? 'rotate(45deg)' : 'none' }}>
+                    <path d="M5 12h14" />
+                    <path d="M12 5v14" />
+                  </svg>
+                </button>
+              </div>
+            )}
             {isStage && (
               <span
                 className="inputbar-stage-access"
@@ -682,18 +753,20 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                 </button>
               )}
               {isStage && !isLoading && (
-                <button
+                <GlassButton
+                  size="sm"
+                  material="tinted"
                   onClick={handleSubmit}
                   disabled={!input.trim() || voice.isTranscribing}
-                  className="inputbar-send-btn"
+                  className="inputbar-send-btn inputbar-stage-glass-action !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
                   title="发送"
                   aria-label="发送"
                 >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M12 19V5" />
                     <path d="M6.5 10.5L12 5l5.5 5.5" />
                   </svg>
-                </button>
+                </GlassButton>
               )}
             </div>
           </Glass>
@@ -703,7 +776,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
             没有工作目录时也要渲染 —— 「这句话发给谁」与仓库无关，不能跟着一起消失 */}
         {(workingDirectory || listenerName) && (
           <div
-            className="flex items-center justify-between"
+            className={`flex items-center justify-between${isStage ? ' inputbar-stage-status' : ''}`}
             style={{ minHeight: 20, width: 'calc(100% - 24px)', margin: '0 12px' }}
           >
             <div
