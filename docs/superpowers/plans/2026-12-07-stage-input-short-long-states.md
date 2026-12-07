@@ -1,0 +1,276 @@
+# Stage Input Short/Long States Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Make the Stage composer compact for one-line drafts and expand it into a full-width multiline editor with a lower toolbar for longer drafts.
+
+**Architecture:** Keep the existing `Glass` composer shell and native controlled `textarea`; extract the Stage expansion decision into a pure helper and test it. Reuse the fixed collapsed-width measurement to prevent layout oscillation, and use the installed Liquid Glass UI `GlassButton` for the circular add and send actions.
+
+**Tech Stack:** React 19, TypeScript, Tailwind CSS v4, Vitest, existing `glisse` Glass shell, Liquid Glass UI `GlassButton`.
+
+## Global Constraints
+
+- Keep `src/renderer/components/liquid-glass/` files unchanged; adapt components only through public props, `className`, and project CSS.
+- Keep the native `textarea` for multiline input; Liquid Glass UI has no multiline `GlassTextarea`.
+- Change Stage layout only; preserve Chat layout and send behavior.
+- Use `npm test`, which runs Vitest with Electron's Node ABI; do not invoke `npx vitest`.
+- Run `npm run typecheck`, `npm test`, and `npm run build` in that order; inspect Stage short and long states with `npm run dev`.
+
+---
+
+### Task 1: Add a tested Stage expansion decision
+
+**Files:**
+- Create: `src/renderer/components/inputbar-layout.ts`
+- Create: `src/renderer/components/__tests__/inputbar-layout.test.ts`
+
+**Interfaces:**
+- Produces `STAGE_COMPACT_MIN_WIDTH` and `shouldExpandStageInput({ collapsedWidth, contentHeight, oneLineHeight })` for `InputBar.tsx`.
+- The helper returns `true` when the collapsed text width is under 120px or the measured text height exceeds one line.
+
+- [ ] **Step 1: Write the failing unit tests**
+
+Create `src/renderer/components/__tests__/inputbar-layout.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest'
+import { shouldExpandStageInput } from '../inputbar-layout'
+
+describe('shouldExpandStageInput', () => {
+  it('keeps a one-line draft compact when at least 120px remain for text', () => {
+    expect(shouldExpandStageInput({ collapsedWidth: 120, contentHeight: 28, oneLineHeight: 28 })).toBe(false)
+  })
+
+  it('expands a draft that wraps beyond one line', () => {
+    expect(shouldExpandStageInput({ collapsedWidth: 240, contentHeight: 48, oneLineHeight: 28 })).toBe(true)
+  })
+
+  it('expands when controls leave less than 120px for the text', () => {
+    expect(shouldExpandStageInput({ collapsedWidth: 119, contentHeight: 28, oneLineHeight: 28 })).toBe(true)
+  })
+})
+```
+
+- [ ] **Step 2: Run the test and confirm the missing helper fails**
+
+Run: `npm test -- src/renderer/components/__tests__/inputbar-layout.test.ts`
+
+Expected: the test file fails to resolve `../inputbar-layout`.
+
+- [ ] **Step 3: Implement the minimal helper**
+
+Create `src/renderer/components/inputbar-layout.ts`:
+
+```ts
+export const STAGE_COMPACT_MIN_WIDTH = 120
+
+export interface StageInputLayoutMetrics {
+  collapsedWidth: number
+  contentHeight: number
+  oneLineHeight: number
+}
+
+export function shouldExpandStageInput({
+  collapsedWidth,
+  contentHeight,
+  oneLineHeight,
+}: StageInputLayoutMetrics): boolean {
+  return collapsedWidth < STAGE_COMPACT_MIN_WIDTH || contentHeight > oneLineHeight
+}
+```
+
+- [ ] **Step 4: Re-run the focused test**
+
+Run: `npm test -- src/renderer/components/__tests__/inputbar-layout.test.ts`
+
+Expected: all 3 tests pass.
+
+- [ ] **Step 5: Commit the independently tested layout rule**
+
+```bash
+git add src/renderer/components/inputbar-layout.ts src/renderer/components/__tests__/inputbar-layout.test.ts
+git commit -m "test(stage): cover compact input expansion threshold"
+```
+
+### Task 2: Apply the two layouts and Liquid Glass actions
+
+**Files:**
+- Modify: `src/renderer/components/InputBar.tsx`
+- Modify: `src/renderer/styles/globals.css`
+
+**Interfaces:**
+- Consumes `shouldExpandStageInput` and `STAGE_COMPACT_MIN_WIDTH` from Task 1.
+- Keeps existing `onSend`, `onCancel`, file picker, permission, model, voice, effort, and attachment-menu interfaces unchanged.
+
+- [ ] **Step 1: Add Stage-only width measurement and replace the forced expanded state**
+
+Import the tested helper in `InputBar.tsx`:
+
+```ts
+import { shouldExpandStageInput } from './inputbar-layout'
+```
+
+Add a Stage-specific measurement beside the existing `widthsOf`. Stage fields have no horizontal padding in either layout, so the compact field receives the shell content width minus both tool groups and their two gaps; the expanded field receives the full shell content width:
+
+```ts
+function stageWidthsOf(pill: HTMLElement) {
+  const cs = getComputedStyle(pill)
+  const contentWidth = pill.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+  const leftW = (pill.querySelector('.inputbar-left') as HTMLElement | null)?.offsetWidth ?? 0
+  const rightW = (pill.querySelector('.inputbar-right') as HTMLElement | null)?.offsetWidth ?? 0
+  const gap = parseFloat(cs.columnGap) || 0
+  return {
+    collapsedWidth: contentWidth - leftW - rightW - gap * 2,
+    expandedWidth: contentWidth,
+  }
+}
+```
+
+Replace the `if (isStage) { needExpanded = true }` branch in the auto-size effect with:
+
+```ts
+if (isStage && pill) {
+  const { collapsedWidth, expandedWidth } = stageWidthsOf(pill)
+  const collapsedHeight = collapsedWidth > 0 ? measureAt(collapsedWidth) : el.scrollHeight
+  needExpanded = shouldExpandStageInput({
+    collapsedWidth,
+    contentHeight: collapsedHeight,
+    oneLineHeight: oneLine,
+  })
+  targetWidth = needExpanded ? expandedWidth : collapsedWidth
+} else if (isStage) {
+  needExpanded = el.scrollHeight > oneLine
+} else if (pill) {
+  const { collapsedWidth, expandedWidth } = widthsOf(pill)
+  needExpanded = collapsedWidth > 0
+    ? measureAt(collapsedWidth) > oneLine
+    : el.scrollHeight > oneLine
+  targetWidth = needExpanded ? expandedWidth : collapsedWidth
+} else {
+  needExpanded = el.scrollHeight > oneLine
+}
+```
+
+Keep the later height clamp and `overflowY` assignment unchanged so Stage drafts still cap at four lines and then scroll internally.
+
+- [ ] **Step 2: Make Stage shell geometry depend on the measured state**
+
+In the `Glass` inline style, replace the Stage-only fixed dimensions with state-dependent values:
+
+```tsx
+minHeight: isStage ? (expanded ? 84 : 42) : 36,
+padding: isStage ? (expanded ? '12px 12px 8px' : '4px 8px') : '3px',
+borderRadius: isStage && expanded ? 20 : 18,
+```
+
+Keep the existing voice-recording `--lg-edge` override. At 42px, the compact shell contains its two-pixel border, four-pixel vertical padding, and 32px controls without clipping.
+
+- [ ] **Step 3: Put the Stage add action on `GlassButton`**
+
+Import `GlassButton` from `@/components/liquid-glass/glass-button`. Keep the `.inputbar-plus-root` wrapper and `plusRootRef` so the existing file menu remains anchored correctly. Replace only its Stage-rendered add button with this Stage branch, keeping the existing button for Chat:
+
+```tsx
+{isStage ? (
+  <GlassButton
+    size="sm"
+    className="inputbar-stage-glass-action w-8 !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
+    aria-label="添加文件"
+    title="添加文件"
+    onClick={togglePlusMenu}
+  >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" style={{ transform: plusMenuOpen ? 'rotate(45deg)' : undefined }}>
+      <path d="M5 12h14" />
+      <path d="M12 5v14" />
+    </svg>
+  </GlassButton>
+) : (
+  <button className="stage-icon-btn" onClick={togglePlusMenu} title="添加文件" style={{ borderRadius: 999 }}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <path d="M5 12h14" />
+      <path d="M12 5v14" />
+    </svg>
+  </button>
+)}
+```
+
+- [ ] **Step 4: Put the Stage send action on `GlassButton`**
+
+Replace the current Stage-only send `<button>` with:
+
+```tsx
+<GlassButton
+  size="sm"
+  material="tinted"
+  className="inputbar-send-btn inputbar-stage-glass-action !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
+  onClick={handleSubmit}
+  disabled={!input.trim() || voice.isTranscribing}
+  title="发送"
+  aria-label="发送"
+>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 19V5" />
+    <path d="M6.5 10.5L12 5l5.5 5.5" />
+  </svg>
+</GlassButton>
+```
+
+Keep the existing stop-generation and voice buttons unchanged.
+
+- [ ] **Step 5: Add compact Stage CSS and neutral GlassButton focus treatment**
+
+Add the following after the existing Stage input rules in `globals.css`; keep the current expanded Stage rules as the long state:
+
+```css
+.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) {
+  flex-wrap: nowrap;
+  align-items: center;
+  align-content: center;
+  gap: 8px;
+}
+.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) .inputbar-left {
+  order: 0;
+}
+.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) .inputbar-field {
+  order: 1;
+  flex: 1 1 auto;
+  min-height: 24px;
+  align-items: center;
+}
+.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) .inputbar-right {
+  order: 2;
+  margin-left: 0;
+}
+.inputbar-stage-glass-action:focus-visible {
+  outline: 1px solid var(--stage-border-active);
+  outline-offset: 2px;
+}
+```
+
+- [ ] **Step 6: Verify the layout helper, project types, and full test suite**
+
+Run: `npm test -- src/renderer/components/__tests__/inputbar-layout.test.ts`
+
+Expected: all 3 helper tests pass.
+
+Then run in order:
+
+```bash
+npm run typecheck
+npm test
+npm run build
+```
+
+Expected: each command exits with code 0.
+
+- [ ] **Step 7: Inspect both Stage states in dev**
+
+Run `npm run dev` if the existing dev process is not active. In Stage, verify an empty or short draft uses one row; type enough text to wrap and verify the editor uses the full top row with controls beneath; delete back to one line and verify it returns to compact. Also verify Shift+Enter, IME confirmation, Enter send, attachment menu alignment, permission and effort controls, model selection, voice, disabled send state, and that the taller composer does not cover the last canvas message. Confirm Chat still uses its prior layout.
+
+- [ ] **Step 8: Commit the Stage composer change**
+
+```bash
+git add src/renderer/components/InputBar.tsx src/renderer/styles/globals.css
+git commit -m "feat(stage): compact short input and expand long drafts"
+```
+
+Push `master` after the verification commands and confirm `git status -sb` reports the local branch synchronized with `origin/master`.
