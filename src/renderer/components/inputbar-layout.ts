@@ -7,16 +7,17 @@ export interface StageInputLayoutMetrics {
 }
 
 export interface StageInputWidthMetrics {
-  contentWidth: number
+  compactContentWidth: number
+  expandedContentWidth: number
   leftWidth: number
   rightWidth: number
   gap: number
 }
 
-export function stageInputWidths({ contentWidth, leftWidth, rightWidth, gap }: StageInputWidthMetrics) {
+export function stageInputWidths({ compactContentWidth, expandedContentWidth, leftWidth, rightWidth, gap }: StageInputWidthMetrics) {
   return {
-    collapsedWidth: contentWidth - leftWidth - rightWidth - gap * 2,
-    expandedWidth: contentWidth,
+    collapsedWidth: compactContentWidth - leftWidth - rightWidth - gap * 2,
+    expandedWidth: expandedContentWidth,
   }
 }
 

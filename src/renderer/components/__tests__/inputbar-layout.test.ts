@@ -15,9 +15,9 @@ describe('shouldExpandStageInput', () => {
   })
 
   it('reserves both control groups and gaps in the compact layout', () => {
-    expect(stageInputWidths({ contentWidth: 600, leftWidth: 80, rightWidth: 240, gap: 8 })).toEqual({
+    expect(stageInputWidths({ compactContentWidth: 600, expandedContentWidth: 592, leftWidth: 80, rightWidth: 240, gap: 8 })).toEqual({
       collapsedWidth: 264,
-      expandedWidth: 600,
+      expandedWidth: 592,
     })
   })
 })
