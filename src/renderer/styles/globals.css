@@ -610,13 +610,15 @@ html[data-theme="dark"] {
   flex-wrap: wrap;
   align-items: flex-end;
   align-content: space-between;
-  gap: 8px;
+  /* 6 = 文字行到按钮行的呼吸。原来是 8，配上 28 高的两行显得中间空了一大块 */
+  gap: 6px;
 }
 
 .inputbar-dock[data-input-mode='stage'] .inputbar-field {
   order: 1;
   flex: 0 0 100%;
-  min-height: 28px;
+  /* 24 而不是 28：单行态下这不是按钮行，不需要跟按钮等高 */
+  min-height: 24px;
   align-items: flex-start;
   padding: 0;
 }
@@ -3897,104 +3899,47 @@ html[data-window-maximized='true'] .stage-shell {
   border-radius: 9px;
 }
 
-/* ===== 用户消息时间轴（右下角）：Hook Sidebar 钩轨导航 =====
-   左缘一根常驻导轨（焦点=绿色实线+圆角钩子；悬停=灰色虚线预览），
-   钩子按行中心独立定位（ResizeObserver 测量），行文本右贴。 */
-.user-log-timeline {
+/* ===== Stage 画布导航轨 =====
+ *
+ * 直接复用 chat 模式右边那一排刻度（components/motion/preview-rail.tsx）。
+ * 之前这里是自绘的「钩轨」：绿线 + 每段一行文字，一行至少占 128px 宽，
+ * 压着壁纸还挡内容，而它要表达的只有「有几段、现在在哪」。同一个需求，
+ * chat 那边早有更省地方的答法，没理由各画一套。
+ *
+ * 这层只负责定位和配色；刻度/预览卡的形状由 PreviewRail 和
+ * .preview-rail-* 规则决定，和 chat 完全同源。
+ */
+.stage-log-rail {
   position: absolute;
-  right: 40px;
-  /* 抬到输入区之上：stage 输入区从窗口底起占 74px（bottom 14 + 胶囊 36 + gap 4 + 状态行 20），
-     .stage-main 底边又高 4.5px（根描边 1.5 + shell margin 2 + shell 描边 1） */
-  bottom: 90px;
+  /* 右贴 + 竖直落在画布可视区：上沿避开顶栏，下沿让开输入面板
+     （root bottom 14 + 面板 84 + gap 8 + 状态行 20 = 126，再留 14 空档） */
+  right: 20px;
+  top: 12px;
+  bottom: 140px;
+  width: 28px;
   z-index: 35;
-  --log-row: 18px; /* 单行高：11px 字号 × 1.45 行高 + 上下各 1px */
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  /* 视口固定 10 行（+ 上下 4px 内边距），更多轮次靠滚动翻阅 */
-  max-height: calc(var(--log-row) * 10 + 8px);
-  overflow-y: auto;
-  padding: 4px 0;
-  scrollbar-width: none;
-  /* 上下渐隐：滚动方向的视觉提示 */
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
+
+  /* 刻度颜色：chat 那边靠 --border-strong(#3a3a3a) 与页面底色区分，
+     但 stage 底下是壁纸 —— 深色壁纸上 #3a3a3a 可能比壁纸还暗，直接看不见。
+     所以这里把三个 token 就地改成「压任意壁纸都读得出」的一组值，
+     不动全局、也不改 preview-rail 组件本身。 */
+  --text-on-surface: #ffffff;
+  --text-on-surface-variant: rgba(255, 255, 255, 0.62);
+  --border-strong: rgba(255, 255, 255, 0.30);
 }
-.user-log-timeline::-webkit-scrollbar { display: none; }
-/* 导轨层：覆盖时间轴，pointer-events 全透 */
-.rail-root {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  opacity: 0;
+/* 暗壁纸上再补一层极淡的投影，浅色刻度压到亮部时不至于糊掉 */
+.stage-log-rail [data-slot='preview-rail-tick'] {
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.45));
 }
-.rail-line {
-  position: absolute;
-  left: 0.5px;
-  width: 2px;
-  filter: drop-shadow(0 0 3px currentColor);
+[data-theme='light'] .stage-log-rail {
+  --text-on-surface: #111111;
+  --text-on-surface-variant: rgba(0, 0, 0, 0.62);
+  --border-strong: rgba(0, 0, 0, 0.28);
 }
-.rail-hook {
-  position: absolute;
-  left: 0.5px;
-  filter: drop-shadow(0 0 3px currentColor);
+[data-theme='light'] .stage-log-rail [data-slot='preview-rail-tick'] {
+  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.7));
 }
-.user-log-entry {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  height: var(--log-row);
-  padding: 0 0 0 14px;
-  border: none;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  animation: userLogEntryIn 0.2s ease-out;
-  transition: transform 0.15s ease-out;
-}
-.user-log-entry:hover { transform: translateX(2px); }
-/* 产物类型标记：文本前的小图标列 */
-.user-log-kinds {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-  color: var(--text-on-surface);
-  opacity: 0.45;
-  transition: opacity 0.15s;
-}
-.user-log-kinds svg {
-  width: 8px;
-  height: 8px;
-}
-.user-log-entry:hover .user-log-kinds { opacity: 0.85; }
-.user-log-entry.is-active .user-log-kinds { opacity: 0.9; }
-/* 行文本：白字压壁纸（亮色主题翻深字 + 深色光晕） */
-.user-log-text {
-  user-select: none;
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.45;
-  color: #fff;
-  opacity: 0.55;
-  transition: opacity 0.15s, color 0.2s;
-}
-[data-theme="light"] .user-log-text { color: #1a1a1a; }
-.user-log-entry.is-passed .user-log-text { opacity: 0.4; }
-.user-log-entry:hover .user-log-text { opacity: 0.9; color: #fff; text-shadow: 0 0 8px rgba(255, 255, 255, 0.45); }
-.user-log-entry.is-active .user-log-text { opacity: 1; color: #fff; text-shadow: 0 0 8px rgba(255, 255, 255, 0.55); }
-[data-theme="light"] .user-log-entry:hover .user-log-text { color: #1a1a1a; text-shadow: 0 0 8px rgba(255, 255, 255, 0.9); }
-[data-theme="light"] .user-log-entry.is-active .user-log-text { color: #1a1a1a; text-shadow: 0 0 8px rgba(255, 255, 255, 1); }
-@keyframes userLogEntryIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+
 
 /* 全局思考点（Stage 形态）：顶栏 loader 正下方，悬浮展开思考内容 */
 .think-spot {

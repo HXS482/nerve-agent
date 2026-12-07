@@ -16,7 +16,7 @@ import { StageDelegations } from './StageDelegations'
 import { StageWhisper } from './StageWhisper'
 import { UserLogTerminal } from './UserLogTerminal'
 import { StageWorkingBar } from './StageWorkingBar'
-import { latestSessionByBot } from '../../lib/botSessions'
+import { latestSessionByBot, resolveCurrentBot } from '../../lib/botSessions'
 import { ApprovalBar } from '../ApprovalBar'
 import { TrafficLights } from '../TrafficLights'
 import { SelectionActions } from '../SelectionActions'
@@ -55,10 +55,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
   }, [claude.loadStageWorld, sessionsCount])
   const stageBot = useMemo(() => {
     const botId = useChatStore.getState().sessions.find((s) => s.id === currentSessionId)?.botId
-    const byActive = activeBotId ? bots.find((b) => b.id === activeBotId) : null
-    if (byActive) return byActive
-    const bySession = botId ? bots.find((b) => b.id === botId) : null
-    return bySession ?? bots.find((b) => b.isDefault) ?? bots[0] ?? null
+    return resolveCurrentBot(bots, activeBotId, botId)
   }, [bots, currentSessionId, activeBotId])
 
   return (

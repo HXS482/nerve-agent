@@ -1,5 +1,23 @@
 import type { Session } from '../stores/chatStore'
 
+export interface BotSelection {
+  id: string
+  isDefault?: boolean
+}
+
+/** Stage 头部和新会话都按同一优先级解析当前 Bot。 */
+export function resolveCurrentBot<T extends BotSelection>(
+  bots: readonly T[],
+  activeBotId?: string | null,
+  sessionBotId?: string | null,
+): T | null {
+  const active = activeBotId ? bots.find((bot) => bot.id === activeBotId) : undefined
+  if (active) return active
+
+  const session = sessionBotId ? bots.find((bot) => bot.id === sessionBotId) : undefined
+  return session ?? bots.find((bot) => bot.isDefault) ?? bots[0] ?? null
+}
+
 /**
  * 每个 Bot 只对应一条「最近会话」。
  *

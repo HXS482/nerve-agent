@@ -501,7 +501,14 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
             variant="clear"
             className="inputbar-dock transition-all duration-300 group w-full"
             style={{
-              minHeight: isStage ? 108 : 36,
+              /* stage 高度是算出来的，不是拍的：
+                 textarea 单行 20 + 上下 4×2 = 28
+                 + 行间距 6
+                 + 第二行按钮 28
+                 + 内边距 12 + 8 = 20
+                 + 上下描边 2
+                 = 84。原来写 108，比内容高出 24，面板里空着一大块。 */
+              minHeight: isStage ? 84 : 36,
               /* 竖直 3 = (36-28)/2 - 1px 描边；水平 3 同理。四边「padding + 描边」都是 4，
                  于是按钮的圆心和胶囊左半圆圆心的距离 = 18-14 = 4，圆弧等间距。
                  圆角封顶 18 而不是 rounded-full：单行时 18 就是半高、观感和全圆一致；
@@ -512,7 +519,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                  这样它和输入面板里的模型下拉菜单、以及 chat/stage 两个模式完全同源。
                  这里只留几何，外加录音时那一次描边变色（状态色，内联优先级最高，
                  能盖掉组件自己的 --lg-edge）。 */
-              padding: isStage ? '14px 12px 8px' : '3px',
+              padding: isStage ? '12px 12px 8px' : '3px',
               borderRadius: isStage ? 20 : 18,
               ['--lg-edge' as string]: voice.isRecording ? 'var(--error)' : undefined,
             }}

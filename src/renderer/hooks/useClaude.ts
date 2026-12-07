@@ -4,8 +4,9 @@ import { useStageStore } from '../stores/stageStore'
 import { useSubagentTracker } from '../stores/subagentTracker'
 import { useHandoffStore } from '../stores/handoffStore'
 import { useTodoStore } from '../stores/todoStore'
+import { useRoutineStore } from '../stores/routineStore'
 import { resolveConfigSessionId } from '../utils/sessionConfigId'
-import { latestSessionByBot } from '../lib/botSessions'
+import { latestSessionByBot, resolveCurrentBot } from '../lib/botSessions'
 import { ContentBlock, ClaudeConfig, ChatMessage, FileAttachment, TodoItem } from '../../shared/types'
 import type { SubagentTask } from '../stores/subagentTracker'
 
@@ -754,6 +755,12 @@ export function useClaude() {
       if (!prompt.trim() || isLoading) return
 
       const store = useChatStore.getState()
+      const sessionBotId = store.sessions.find((s) => s.id === store.currentSessionId)?.botId
+      const botId = resolveCurrentBot(
+        useRoutineStore.getState().bots,
+        store.activeBotId,
+        sessionBotId,
+      )?.id
       // 会话只有一条：视图只决定消息怎么画，不再决定消息发往哪个 session
       let sid = store.currentSessionId
       // 临时 id（session-<ts>）只存在于渲染层，后端不认识：传过去会让它当真实会话 id
@@ -773,7 +780,7 @@ export function useClaude() {
           updatedAt: Date.now(),
           mode: useStageStore.getState().viewMode,
           cwd: store.config.cwd,
-          botId: store.activeBotId ?? undefined,
+          botId,
         })
         setSessionId(sid)
         useStageStore.getState().setSelectedRoundId(null)
@@ -862,8 +869,8 @@ export function useClaude() {
           files,
           runId,
           sessionCwd,
-          // 侧栏选中的 Bot：主进程据此决定本轮角色并写入会话 meta
-          useChatStore.getState().activeBotId ?? undefined,
+          // 解析结果也写入临时会话，避免默认 Bot 仅显示在 Stage 头部、会话却没有归属。
+          botId,
         )
         clearWatchdog()
       } catch (err: unknown) {

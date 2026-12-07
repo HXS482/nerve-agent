@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Session } from '../../stores/chatStore'
-import { latestSessionByBot } from '../botSessions'
+import { latestSessionByBot, resolveCurrentBot } from '../botSessions'
 
 const session = (over: Partial<Session> & Pick<Session, 'id'>): Session => ({
   title: 't',
@@ -32,5 +32,26 @@ describe('latestSessionByBot', () => {
   it('没有 botId 的会话归入空 key', () => {
     const map = latestSessionByBot([session({ id: 'legacy', updatedAt: 3 })])
     expect(map.get('')?.id).toBe('legacy')
+  })
+})
+
+describe('resolveCurrentBot', () => {
+  it('新建会话未显式选择 Bot 时沿用 Stage 显示的默认 Bot', () => {
+    const bots = [
+      { id: 'assistant', name: 'Assistant', isDefault: true },
+      { id: 'helper', name: 'Helper', isDefault: false },
+    ]
+
+    expect(resolveCurrentBot(bots, null, null)).toEqual(bots[0])
+  })
+
+  it('显式选择优先，其次沿用当前会话所属 Bot', () => {
+    const bots = [
+      { id: 'assistant', name: 'Assistant', isDefault: true },
+      { id: 'helper', name: 'Helper', isDefault: false },
+    ]
+
+    expect(resolveCurrentBot(bots, 'helper', 'assistant')).toEqual(bots[1])
+    expect(resolveCurrentBot(bots, null, 'helper')).toEqual(bots[1])
   })
 })
