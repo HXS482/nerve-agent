@@ -25,8 +25,9 @@
 - Create: `src/renderer/components/__tests__/inputbar-layout.test.ts`
 
 **Interfaces:**
-- Produces `STAGE_COMPACT_MIN_WIDTH` and `shouldExpandStageInput({ collapsedWidth, contentHeight, oneLineHeight })` for `InputBar.tsx`.
+- Produces `STAGE_COMPACT_MIN_WIDTH`, `stageInputWidths({ contentWidth, leftWidth, rightWidth, gap })`, and `shouldExpandStageInput({ collapsedWidth, contentHeight, oneLineHeight })` for `InputBar.tsx`.
 - The helper returns `true` when the collapsed text width is under 120px or the measured text height exceeds one line.
+- `stageInputWidths` returns the compact text width after subtracting both control groups and two gaps, plus the full content width for expanded text.
 
 - [ ] **Step 1: Write the failing unit tests**
 
@@ -34,7 +35,7 @@ Create `src/renderer/components/__tests__/inputbar-layout.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest'
-import { shouldExpandStageInput } from '../inputbar-layout'
+import { shouldExpandStageInput, stageInputWidths } from '../inputbar-layout'
 
 describe('shouldExpandStageInput', () => {
   it('keeps a one-line draft compact when at least 120px remain for text', () => {
@@ -47,6 +48,13 @@ describe('shouldExpandStageInput', () => {
 
   it('expands when controls leave less than 120px for the text', () => {
     expect(shouldExpandStageInput({ collapsedWidth: 119, contentHeight: 28, oneLineHeight: 28 })).toBe(true)
+  })
+
+  it('reserves both control groups and gaps in the compact layout', () => {
+    expect(stageInputWidths({ contentWidth: 600, leftWidth: 80, rightWidth: 240, gap: 8 })).toEqual({
+      collapsedWidth: 264,
+      expandedWidth: 600,
+    })
   })
 })
 ```
@@ -70,6 +78,20 @@ export interface StageInputLayoutMetrics {
   oneLineHeight: number
 }
 
+export interface StageInputWidthMetrics {
+  contentWidth: number
+  leftWidth: number
+  rightWidth: number
+  gap: number
+}
+
+export function stageInputWidths({ contentWidth, leftWidth, rightWidth, gap }: StageInputWidthMetrics) {
+  return {
+    collapsedWidth: contentWidth - leftWidth - rightWidth - gap * 2,
+    expandedWidth: contentWidth,
+  }
+}
+
 export function shouldExpandStageInput({
   collapsedWidth,
   contentHeight,
@@ -83,7 +105,7 @@ export function shouldExpandStageInput({
 
 Run: `npm test -- src/renderer/components/__tests__/inputbar-layout.test.ts`
 
-Expected: all 3 tests pass.
+Expected: all 4 tests pass.
 
 - [ ] **Step 5: Commit the independently tested layout rule**
 
@@ -99,7 +121,7 @@ git commit -m "test(stage): cover compact input expansion threshold"
 - Modify: `src/renderer/styles/globals.css`
 
 **Interfaces:**
-- Consumes `shouldExpandStageInput` and `STAGE_COMPACT_MIN_WIDTH` from Task 1.
+- Consumes `stageInputWidths` and `shouldExpandStageInput` from Task 1.
 - Keeps existing `onSend`, `onCancel`, file picker, permission, model, voice, effort, and attachment-menu interfaces unchanged.
 
 - [ ] **Step 1: Add Stage-only width measurement and replace the forced expanded state**
@@ -107,10 +129,10 @@ git commit -m "test(stage): cover compact input expansion threshold"
 Import the tested helper in `InputBar.tsx`:
 
 ```ts
-import { shouldExpandStageInput } from './inputbar-layout'
+import { shouldExpandStageInput, stageInputWidths } from './inputbar-layout'
 ```
 
-Add a Stage-specific measurement beside the existing `widthsOf`. Stage fields have no horizontal padding in either layout, so the compact field receives the shell content width minus both tool groups and their two gaps; the expanded field receives the full shell content width:
+Use the tested `stageInputWidths` helper to measure Stage widths beside the existing `widthsOf`. Stage fields have no horizontal padding in either layout, so the compact field receives the shell content width minus both tool groups and their two gaps; the expanded field receives the full shell content width:
 
 ```ts
 function stageWidthsOf(pill: HTMLElement) {
@@ -119,10 +141,7 @@ function stageWidthsOf(pill: HTMLElement) {
   const leftW = (pill.querySelector('.inputbar-left') as HTMLElement | null)?.offsetWidth ?? 0
   const rightW = (pill.querySelector('.inputbar-right') as HTMLElement | null)?.offsetWidth ?? 0
   const gap = parseFloat(cs.columnGap) || 0
-  return {
-    collapsedWidth: contentWidth - leftW - rightW - gap * 2,
-    expandedWidth: contentWidth,
-  }
+  return stageInputWidths({ contentWidth, leftWidth: leftW, rightWidth: rightW, gap })
 }
 ```
 
@@ -250,7 +269,7 @@ Add the following after the existing Stage input rules in `globals.css`; keep th
 
 Run: `npm test -- src/renderer/components/__tests__/inputbar-layout.test.ts`
 
-Expected: all 3 helper tests pass.
+Expected: all 4 helper tests pass.
 
 Then run in order:
 
