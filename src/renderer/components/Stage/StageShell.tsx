@@ -128,6 +128,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
           <div className="stage-drawer-mask" onClick={() => setSessionsOpen(false)} />
           <div className="stage-drawer">
             <StageSessions
+              onBotCreated={() => claude.newConversation()}
               onSelectSession={(id) => {
                 claude.loadStageSession(id)
                 setSessionsOpen(false)

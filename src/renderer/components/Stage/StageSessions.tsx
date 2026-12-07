@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Bot as BotIcon, Check, Plus, Search } from 'lucide-react'
+import { GlassButton } from '@/components/liquid-glass/glass-button'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { useChatStore } from '../../stores/chatStore'
 import { useRoutineStore } from '../../stores/routineStore'
 import { baseName } from '../../utils/projectPaths'
@@ -9,6 +12,7 @@ import { StageBotStudio } from './StageBotStudio'
 interface Props {
   onSelectSession: (sessionId: string) => void
   onNewSession: () => void
+  onBotCreated: () => void
   onSelectProject: (path: string) => void
   onNewProject: () => void
   status?: 'idle' | 'thinking' | 'busy' | 'done' | 'error'
@@ -20,6 +24,7 @@ interface Props {
 export function StageSessions({
   onSelectSession,
   onNewSession,
+  onBotCreated,
   onSelectProject,
   onNewProject,
   status = 'idle',
@@ -27,8 +32,14 @@ export function StageSessions({
   const configCwd = useChatStore((s) => s.config.cwd)
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   const deleteSession = useChatStore((s) => s.deleteSession)
+  const createBot = useRoutineStore((s) => s.createBot)
+  const clearRoutineError = useRoutineStore((s) => s.clearError)
   const [menuOpen, setMenuOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [addingBot, setAddingBot] = useState(false)
+  const [newBotName, setNewBotName] = useState('')
+  const [creatingBot, setCreatingBot] = useState(false)
+  const [createBotError, setCreateBotError] = useState('')
 
   /*
    * 定制台跟着「当前选中的 Bot」走。
@@ -54,6 +65,41 @@ export function StageSessions({
   }, [])
 
   const repo = configCwd ? baseName(configCwd) : ''
+
+  const beginAddBot = () => {
+    setQuery('')
+    setNewBotName('')
+    setCreateBotError('')
+    clearRoutineError()
+    setAddingBot(true)
+  }
+
+  const cancelAddBot = () => {
+    setAddingBot(false)
+    setNewBotName('')
+    setCreateBotError('')
+  }
+
+  const submitNewBot = async () => {
+    const name = newBotName.trim()
+    if (!name || creatingBot) return
+
+    setCreatingBot(true)
+    setCreateBotError('')
+    clearRoutineError()
+    const botId = await createBot({ name })
+    setCreatingBot(false)
+
+    if (!botId) {
+      setCreateBotError(useRoutineStore.getState().error || '创建 Bot 失败')
+      return
+    }
+
+    setAddingBot(false)
+    setNewBotName('')
+    useChatStore.getState().setActiveBotId(botId)
+    onBotCreated()
+  }
 
   return (
     <div className="stage-browser">
@@ -97,29 +143,43 @@ export function StageSessions({
         )}
       </div>
 
-      {/* 搜索：与 chat 侧栏同一套行为（名字 / 分组 / 角色设定） */}
-      <div className="stage-sessions-search">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--text-outline-variant)" strokeWidth="2" strokeLinecap="round" style={{ flexShrink: 0 }}>
-          <circle cx="11" cy="11" r="8" />
-          <path d="M21 21l-4.35-4.35" />
-        </svg>
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setQuery('')
+      {/* 搜索与新增并排：玻璃圆条 + 独立的圆形加号 */}
+      <div className="stage-bot-controls">
+        <GlassInput
+          key={addingBot ? 'create-bot' : 'search-bots'}
+          size="sm"
+          value={addingBot ? newBotName : query}
+          onValueChange={(value) => (addingBot ? setNewBotName(value) : setQuery(value))}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              if (addingBot) cancelAddBot()
+              else setQuery('')
+            } else if (addingBot && event.key === 'Enter') {
+              event.preventDefault()
+              void submitNewBot()
+            }
           }}
-          placeholder="搜索 Bot"
+          autoFocus={addingBot}
+          aria-label={addingBot ? '新 Bot 名称' : '搜索 Bot'}
+          placeholder={addingBot ? '输入 Bot 名称' : '搜索 Bot'}
+          start={addingBot ? <BotIcon /> : <Search />}
+          clearLabel={addingBot ? '清空 Bot 名称' : '清除搜索'}
+          className="stage-bot-search min-w-0 flex-1 w-full"
+          inputClassName="!text-[11px]"
           spellCheck={false}
         />
-        {query && (
-          <button onClick={() => setQuery('')} title="清除" className="stage-sessions-search-clear">
-            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-              <path d="M18 6L6 18M6 6l12 12" />
-            </svg>
-          </button>
-        )}
+        <GlassButton
+          size="sm"
+          icon={addingBot ? <Check /> : <Plus />}
+          iconPosition="start"
+          className="stage-bot-add w-8 !px-0"
+          aria-label={addingBot ? '创建 Bot' : '添加 Bot'}
+          title={addingBot ? (creatingBot ? '正在创建 Bot' : '创建 Bot') : '添加 Bot'}
+          disabled={creatingBot || (addingBot && !newBotName.trim())}
+          onClick={() => (addingBot ? void submitNewBot() : beginAddBot())}
+        />
       </div>
+      {createBotError && <div className="stage-bot-create-error" role="alert">{createBotError}</div>}
 
       <div className="stage-sessions-list">
         <BotList

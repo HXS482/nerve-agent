@@ -2292,6 +2292,20 @@ html[data-theme="dark"] .stage-bot-pill {
 .narration-md p:last-child {
   margin-bottom: 0;
 }
+.stage-section-text {
+  font-size: 12px;
+  line-height: 1.65;
+}
+.stage-section-text p {
+  font-size: 12px;
+  line-height: 1.65;
+}
+.prose.stage-section-text table {
+  font-size: 11px;
+}
+.prose.stage-section-text th {
+  font-size: 10px;
+}
 .writing-card .narration-md p {
   text-shadow: none;
 }
@@ -3852,46 +3866,36 @@ html[data-window-maximized='true'] .stage-shell {
   flex-direction: column;
   gap: clamp(2px, 1.2cqw, 4px);
 }
-/* 搜索框：和 chat 侧栏同一个交互（有输入时描边变主题色） */
-.stage-sessions-search {
+/* 搜索条与新增按钮：圆条和独立圆形玻璃按钮 */
+.stage-bot-controls {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   flex-shrink: 0;
-  height: 28px;
   margin: 0 2px 6px;
-  padding: 0 8px;
-  border: 1px solid var(--stage-border-faint);
-  border-radius: 8px;
-  background: var(--stage-hover);
 }
-.stage-sessions-search:focus-within {
-  border-color: var(--accent-primary);
-}
-.stage-sessions-search > input {
+.stage-bot-search {
   flex: 1;
   min-width: 0;
-  border: none;
+}
+/* UI SDK 默认会在 input-group 和 input 上叠加蓝色 focus-visible 外框；
+   这条玻璃搜索栏已有自身轮廓，只在此处移除额外的焦点圈。 */
+.stage-bot-search:has(input:focus-visible) {
+  border-color: var(--stage-border-faint);
   outline: none;
-  background: transparent;
-  font-size: 11px;
-  color: var(--text-on-surface);
 }
-.stage-sessions-search > input::placeholder {
-  color: var(--text-outline-variant);
+.stage-bot-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
-.stage-sessions-search-clear {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: transparent;
-  color: var(--text-outline-variant);
-  cursor: pointer;
+.stage-bot-add {
+  flex: 0 0 32px;
+}
+.stage-bot-create-error {
+  margin: -2px 2px 6px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--error);
 }
 
 /* BotList 在抽屉里：卡片圆角/内距跟随抽屉宽度（BotList 自身是 chat 侧栏的像素值） */
