@@ -257,7 +257,7 @@ Replace the current Stage-only send `<button>` with:
 ```tsx
 <GlassButton
   size="sm"
-  material="tinted"
+  material="clear"
   className="inputbar-send-btn inputbar-stage-glass-action !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
   onClick={handleSubmit}
   disabled={!input.trim() || voice.isTranscribing}

@@ -755,7 +755,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
               {isStage && !isLoading && (
                 <GlassButton
                   size="sm"
-                  material="tinted"
+                  material="clear"
                   onClick={handleSubmit}
                   disabled={!input.trim() || voice.isTranscribing}
                   className="inputbar-send-btn inputbar-stage-glass-action !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
