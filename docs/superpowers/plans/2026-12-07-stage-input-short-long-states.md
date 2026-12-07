@@ -132,15 +132,15 @@ Import the tested helper in `InputBar.tsx`:
 import { shouldExpandStageInput, stageInputWidths } from './inputbar-layout'
 ```
 
-Use the tested `stageInputWidths` helper to measure Stage widths beside the existing `widthsOf`. Stage fields have no horizontal padding in either layout, so the compact field receives the shell content width minus both tool groups and their two gaps; the expanded field receives the full shell content width:
+Use the tested `stageInputWidths` helper to measure Stage widths beside the existing `widthsOf`. Compute the compact content width independently of the current state: `clientWidth` excludes the shell border, and subtracting the fixed 8px compact padding on each side avoids reading the expanded state's different 12px padding. Read the compact gap from a CSS variable so it stays 8px even while the expanded layout is active. Stage fields have no horizontal padding in either layout, so the compact field receives this width minus both tool groups and their two gaps; the expanded field receives the full compact content width:
 
 ```ts
 function stageWidthsOf(pill: HTMLElement) {
   const cs = getComputedStyle(pill)
-  const contentWidth = pill.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+  const contentWidth = pill.clientWidth - 16
   const leftW = (pill.querySelector('.inputbar-left') as HTMLElement | null)?.offsetWidth ?? 0
   const rightW = (pill.querySelector('.inputbar-right') as HTMLElement | null)?.offsetWidth ?? 0
-  const gap = parseFloat(cs.columnGap) || 0
+  const gap = parseFloat(cs.getPropertyValue('--stage-compact-gap')) || 0
   return stageInputWidths({ contentWidth, leftWidth: leftW, rightWidth: rightW, gap })
 }
 ```
@@ -244,7 +244,7 @@ Add the following after the existing Stage input rules in `globals.css`; keep th
   flex-wrap: nowrap;
   align-items: center;
   align-content: center;
-  gap: 8px;
+  gap: var(--stage-compact-gap);
 }
 .inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) .inputbar-left {
   order: 0;
@@ -264,6 +264,8 @@ Add the following after the existing Stage input rules in `globals.css`; keep th
   outline-offset: 2px;
 }
 ```
+
+Define `--stage-compact-gap: 8px` in the existing `.inputbar-dock[data-input-mode='stage']` rule so width measurement stays tied to the compact geometry while the expanded layout is active.
 
 - [ ] **Step 6: Verify the layout helper, project types, and full test suite**
 
