@@ -45,6 +45,7 @@ import type {
   ContentBlock,
   BotActivity,
   HandoffSettled,
+  DoneReason,
 } from '../../shared/types'
 import { SessionContext, SessionContextManager, createSessionContext } from './session-context'
 import { mergeConfig, mergeConfigForSession } from './session-config'
@@ -60,6 +61,39 @@ const HEARTBEAT_MS = 5000
 
 // 工具审批等待上限：超过就按拒绝处理，别让整轮永久挂起（人不在 / 窗口卡住）
 const APPROVAL_TIMEOUT_MS = 300_000
+
+export const ROUTINE_TIMEOUT_MS = 10 * 60_000
+
+export type RoutineRunWaitResult<T> =
+  | { timedOut: false; value: T }
+  | { timedOut: true }
+
+export async function awaitRoutineRun<T>(
+  run: Promise<T>,
+  timeoutMs: number,
+  onTimeout: () => void,
+): Promise<RoutineRunWaitResult<T>> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const timeout = new Promise<{ timedOut: true }>((resolve) => {
+    timer = setTimeout(() => {
+      try {
+        onTimeout()
+      } catch (err) {
+        console.warn('[AgentCore] routine timeout cancellation failed:', err)
+      }
+      resolve({ timedOut: true })
+    }, timeoutMs)
+  })
+
+  try {
+    return await Promise.race([
+      run.then((value) => ({ timedOut: false as const, value })),
+      timeout,
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
 
 function buildUserContentBlocks(files: FileAttachment[], prompt: string): ContentBlock[] {
   const blocks: ContentBlock[] = []
@@ -164,6 +198,19 @@ export class AgentCore {
     // 会话可能已被删除：回落到 Bot 的 home 会话；仍没有就留在原 id（sendMessage 会重建它）。
     let sessionId = d.sessionId
     let botId = d.botId ?? ''
+    const appendRoutineMessage = async (text: string) => {
+      try {
+        await store.append({ sessionId }, [{
+          type: 'assistant',
+          message: { content: [{ type: 'text', text }] },
+          timestamp: new Date().toISOString(),
+        }])
+      } catch (err) {
+        console.error(`[AgentCore] routine session ${sessionId} could not save its result:`, err)
+      }
+      this.notifySessionUpdated(sessionId)
+    }
+
     try {
       if (!(await store.exists(sessionId))) {
         const reg = await this.getBotRegistry()
@@ -189,9 +236,15 @@ export class AgentCore {
     // 判断本轮成败；否则失败永远被记成成功、疲劳规则形同虚设。
     class ErrorCapturingChannel extends NullOutputChannel {
       errored = false
+      errorMessage = ''
+      doneReason: DoneReason | undefined
       sendError(message: string, _runId?: string): void {
         this.errored = true
+        this.errorMessage = message
         console.warn('[AgentCore] routine run reported error:', message)
+      }
+      sendDone(_sessionId: string, _cost: number, _maxContextTokens: number, reason?: DoneReason): void {
+        this.doneReason = reason
       }
     }
     const channel = new ErrorCapturingChannel()
@@ -199,14 +252,34 @@ export class AgentCore {
       const ctx = this.getSessionContextManager().getOrCreate(sessionId)
       // 显式带 botId：会话 meta 可能属于另一个 Bot（上面刻意没抢），
       // 而这一轮必须按 routine 创建时的 Bot 身份跑。
-      await this.sendMessage(
-        { prompt: d.text, sessionId, botId: botId || undefined, bindSession: false, cwd: this.config.cwd },
-        channel,
-        ctx,
+      const outcome = await awaitRoutineRun(
+        this.sendMessage(
+          { prompt: d.text, sessionId, botId: botId || undefined, bindSession: false, cwd: this.config.cwd },
+          channel,
+          ctx,
+        ),
+        ROUTINE_TIMEOUT_MS,
+        () => ctx.abort.abort(),
       )
-      return !channel.errored
+      if (outcome.timedOut) {
+        await appendRoutineMessage('Routine 执行超时（10 分钟），本轮已取消。')
+        return false
+      }
+      if (channel.errored) {
+        const detail = channel.errorMessage.trim().slice(0, 1000)
+        await appendRoutineMessage(`Routine 执行失败：${detail || '未知错误'}`)
+        return false
+      }
+      if (channel.doneReason === 'cancelled') {
+        await appendRoutineMessage('Routine 已取消，未完成。')
+        return false
+      }
+      this.notifySessionUpdated(sessionId)
+      return true
     } catch (err) {
       console.error('[AgentCore] dispatchRoutine failed:', err)
+      const detail = err instanceof Error ? err.message : String(err)
+      await appendRoutineMessage(`Routine 执行失败：${detail.slice(0, 1000) || '未知错误'}`)
       return false
     }
   }
