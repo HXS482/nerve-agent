@@ -9,7 +9,8 @@ import { useCurrentBot } from '../hooks/useCurrentBot'
 import { ContextRing } from './ContextRing'
 import { Glass } from 'glisse'
 import { GlassButton } from './liquid-glass/glass-button'
-import { shouldExpandStageInput, stageControlWidthsChanged, stageInputWidths } from './inputbar-layout'
+import { GlassLayer } from './liquid-glass/glass-layer'
+import { stageControlWidthsChanged, stageInputWidths, shouldExpandStageInput } from './inputbar-layout'
 import type { ClaudeConfig, FileAttachment } from '../../shared/types'
 
 interface Props {
@@ -33,10 +34,20 @@ const LINE_HEIGHT = 18
 const INPUT_PAD_Y = 5
 const MAX_INPUT_ROWS = 3
 const INPUT_MAX_HEIGHT = LINE_HEIGHT * MAX_INPUT_ROWS + INPUT_PAD_Y * 2
+// Stage 是一枚 md 档（40px）的长条胶囊：单行时所有控件和文字并排；
+// 文字超过一行就切「多行态」—— 文字独占上一整行、工具栏落到第二行右端。
+//   单行：文字块 = 行高 20 + 上下各 6 = 32，正好等于按钮高；
+//         胶囊 = 32 + 上下各 4 的内边距 = 40，按钮圆心与胶囊两端圆弧同心。
+//   多行：只长高，宽度一直是满的，所以不存在 chat 那种「变窄→换行→再变窄」的震荡。
 const STAGE_LINE_HEIGHT = 20
-const STAGE_INPUT_PAD_Y = 4
+const STAGE_INPUT_PAD_Y = 6
 const STAGE_MAX_INPUT_ROWS = 4
-const STAGE_INPUT_MAX_HEIGHT = STAGE_LINE_HEIGHT * STAGE_MAX_INPUT_ROWS + STAGE_INPUT_PAD_Y * 2
+const STAGE_MAX_INPUT_HEIGHT = STAGE_LINE_HEIGHT * STAGE_MAX_INPUT_ROWS + STAGE_INPUT_PAD_Y * 2
+// 文字容器的左右内边距。单行态 2（和胶囊内边距 4 叠起来是 6，够手指/光标落脚），
+// 多行态 6（叠起来 10 —— 玻璃边缘那圈有弯折，字压上去就糊）。
+// 判定要用它算可用宽度，所以必须和 CSS 里的数值同源 —— 改这里就等于改了样式。
+const STAGE_FIELD_PAD_X = 2
+const STAGE_FIELD_PAD_X_EXPANDED = 6
 
 /**
  * 算出胶囊在两种排布下能给 textarea 的宽度。
@@ -59,34 +70,35 @@ function widthsOf(pill: HTMLElement) {
   }
 }
 
-function stageWidthsOf(pill: HTMLElement) {
-  const cs = getComputedStyle(pill)
-  const compactContentWidth = Math.max(0, pill.clientWidth - 16)
-  const expandedContentWidth = Math.max(0, pill.clientWidth - 24)
-  const leftWidth = (pill.querySelector('.inputbar-left') as HTMLElement | null)?.offsetWidth ?? 0
-  const rightWidth = (pill.querySelector('.inputbar-right') as HTMLElement | null)?.offsetWidth ?? 0
-  const gap = parseFloat(cs.getPropertyValue('--stage-compact-gap')) || 0
-  return stageInputWidths({ compactContentWidth, expandedContentWidth, leftWidth, rightWidth, gap })
-}
-
 // field 容器的水平内边距。收起态 4/8（文字离左按钮一点距离、右侧给光标留余量），
 // 展开态左右各 7（和「文字到上边框的 12px」对齐）。判定展开时要用它算可用宽度，
 // 所以必须和 CSS 里的数值同源 —— 改这里就等于改了样式。
 const FIELD_PAD_X = { left: 4, right: 8 }
 const FIELD_PAD_X_EXPANDED = 7
 
+// Stage 胶囊的玻璃光学：就是 GlassInput 的 md 档同一套值，
+// 这样输入框和旁边的搜索条、按钮是一块料，不会隔着一条看不见的材质缝。
+const STAGE_GLASS_OPTICS = {
+  outlineColor: '#000000',
+  outlineAlpha: 0.13,
+  outlineWidth: 0.85,
+  inner: 0.25,
+  reflection: 0.25,
+  caustic: 0.25,
+  rim: 0.75,
+  mirror: 0.25,
+  saturation: 2,
+  shadow: 1.74,
+  shadowSoftness: 4.17,
+  shadowOffset: 1.82,
+  shadowFlush: true,
+}
+
 // 思考强度档位：存的是 API enum，显示说人话
 const EFFORT_LABELS: Record<string, string> = {
   low: 'Low', medium: 'Medium', high: 'High', xhigh: 'X-high', max: 'Max',
 }
 const EFFORTS: Array<ClaudeConfig['effort']> = ['low', 'medium', 'high', 'xhigh', 'max']
-
-const PERMISSION_LABELS: Record<ClaudeConfig['permissionMode'], string> = {
-  default: '默认权限',
-  acceptEdits: '接受编辑',
-  auto: '自动执行',
-  bypassPermissions: '完全访问',
-}
 
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60)
@@ -147,7 +159,6 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
   const loadBots = useRoutineStore((s) => s.loadBots)
   const conversationWidth = useChatStore((s) => s.conversationWidth)
   const effort = useChatStore((s) => s.config.effort)
-  const permissionMode = useChatStore((s) => s.config.permissionMode)
   const setConfigEffort = useChatStore((s) => s.setConfig)
   const viewMode = useStageStore((s) => s.viewMode)
   const isStage = viewMode === 'stage'
@@ -199,15 +210,12 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
     inputRef.current?.focus()
   }, [])
 
-  // 自动增高 + 展开判定。两件事必须分开量，否则会形成死循环：
+  // 自动增高 + 展开判定。
   //
-  // 展开会改变输入框可用宽度（收起态两侧有按钮占位，展开态按钮换到第二行），
-  // 一条「在宽处刚好一行、在窄处要两行」的文字，就会让状态来回翻：
-  //   收起 → 变窄 → 换行 → 量到两行 → 展开 → 变宽 → 变回一行 → 收起 → …
-  //
-  // 所以判定一律用「收起态的宽度」量。Stage 的宽度按两种状态各自固定的左右
-  // padding 推算，避免状态变化本身影响测量；高度则按目标布局实际可用宽度量，
-  // 免得按旧宽度算出的高度把文字裁掉。
+  // 两种模式都会在「一行」和「展开」之间切换，而切换本身会改文字可用宽度，
+  // 所以判定必须一律用「单行态的宽度」量，否则「收起→变窄→换行→展开→变宽→
+  // 又一行→收起」会来回翻。Chat 的展开是「按钮换到第二行」，Stage 的展开是
+  // 「文字独占上一整行、工具栏落到第二行」—— 判定规则同源，量法各按各的几何。
   useEffect(() => {
     const el = inputRef.current
     if (!el) return
@@ -216,9 +224,8 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
       const pill = el.closest('.inputbar-dock') as HTMLElement | null
       const lineHeight = isStage ? STAGE_LINE_HEIGHT : LINE_HEIGHT
       const inputPadY = isStage ? STAGE_INPUT_PAD_Y : INPUT_PAD_Y
-      const maxInputHeight = isStage ? STAGE_INPUT_MAX_HEIGHT : INPUT_MAX_HEIGHT
+      const maxInputHeight = isStage ? STAGE_MAX_INPUT_HEIGHT : INPUT_MAX_HEIGHT
       const oneLine = lineHeight + inputPadY * 2
-      // 单行内容高 = 行高 + 上下内边距 = 28，正好等于按钮高
 
       // 量某个宽度下的内容高度：临时改宽 → 归零高度 → 读 scrollHeight → 复原。
       // 高度必须先归位成 auto，否则浏览器拿上一次的内联 height 当内容高度，只增不减。
@@ -233,20 +240,61 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
         return h
       }
 
+      if (isStage) {
+        // Stage 也有两态，只是切法和 chat 不一样：
+        //   单行 —— 文字和右侧那组按钮并排一行；
+        //   展开 —— 文字独占上一整行（左右充满），工具栏落到第二行右端。
+        // 不这么切的话，文字永远只能吃到「胶囊宽度 − 按钮组」那一段，
+        // 多行时左边挤成一列窄字、右边空一大块（就是之前截图那个样子）。
+        //
+        // 判定一律用「单行态的可用宽度」量，否则会来回翻：
+        //   展开 → 变宽 → 又一行 → 收起 → 变窄 → 两行 → 展开 → …
+        const pill = el.closest('.stage-composer') as HTMLElement | null
+        const cs = pill ? getComputedStyle(pill) : null
+        const contentWidth = pill && cs
+          ? Math.max(0, pill.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight))
+          : 0
+        const rightWidth = (pill?.querySelector('.inputbar-right') as HTMLElement | null)?.offsetWidth ?? 0
+        const gap = cs ? parseFloat(cs.columnGap) || 0 : 0
+
+        // 胶囊还没量出宽度（首帧、display:none）或右侧那组还没布局时，
+        // 先按内容高度判，别拿一个不完整的几何当真
+        const measured = contentWidth > 0 && rightWidth > 0
+        const { collapsedWidth, expandedWidth } = measured
+          ? stageInputWidths({
+              contentWidth,
+              compactFieldPadding: STAGE_FIELD_PAD_X * 2,
+              expandedFieldPadding: STAGE_FIELD_PAD_X_EXPANDED * 2,
+              rightWidth,
+              gap,
+            })
+          : { collapsedWidth: 0, expandedWidth: 0 }
+
+        // 宽度太窄时不去量（量了也没意义，直接判定展开，让文字独占一行）
+        const collapsedHeight = collapsedWidth > 0 ? measureAt(collapsedWidth) : 0
+        const needExpanded = measured
+          ? shouldExpandStageInput({
+              collapsedWidth,
+              contentHeight: collapsedHeight,
+              oneLineHeight: oneLine,
+            })
+          : measureAt(null) > oneLine
+
+        if (needExpanded !== expanded) setExpanded(needExpanded)
+
+        const targetWidth = needExpanded ? expandedWidth : collapsedWidth
+        // 宽度只用来量高度，不落到 textarea 上 —— 真实宽度由 flex 布局给（
+        // 单行态文字吃掉剩余宽度，展开态 100% 独占一行），两处若同时设就会打架。
+        // 这里只是保证「量的时候」和「排的时候」是同一个宽度。
+        const contentHeight = measureAt(targetWidth > 0 ? targetWidth : null)
+        el.style.height = `${Math.min(contentHeight, maxInputHeight)}px`
+        el.style.overflowY = contentHeight > maxInputHeight ? 'auto' : 'hidden'
+        return
+      }
+
       let needExpanded: boolean
       let targetWidth: number | null = null
-      if (isStage && pill) {
-        const { collapsedWidth, expandedWidth } = stageWidthsOf(pill)
-        const collapsedHeight = collapsedWidth > 0 ? measureAt(collapsedWidth) : el.scrollHeight
-        needExpanded = shouldExpandStageInput({
-          collapsedWidth,
-          contentHeight: collapsedHeight,
-          oneLineHeight: oneLine,
-        })
-        targetWidth = needExpanded ? expandedWidth : collapsedWidth
-      } else if (isStage) {
-        needExpanded = el.scrollHeight > oneLine
-      } else if (pill) {
+      if (pill) {
         const { collapsedWidth, expandedWidth } = widthsOf(pill)
         needExpanded = collapsedWidth > 0
           ? measureAt(collapsedWidth) > oneLine
@@ -270,7 +318,10 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
   useEffect(() => {
     const el = columnRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const dock = el.querySelector('.inputbar-dock')
+    // Chat 的容器是 .inputbar-dock，Stage 是 .stage-composer：两套布局各查各的，
+    // 但「哪一组按钮变宽了要重新量」这件事是一样的。
+    const dock = (el.querySelector('.inputbar-dock') ?? el.querySelector('.stage-composer')) as HTMLElement | null
+    // Stage 的左右组是 .inputbar-left / .inputbar-right；chat 也是同一对类名
     const leftControls = dock?.querySelector('.inputbar-left') as HTMLElement | null
     const rightControls = dock?.querySelector('.inputbar-right') as HTMLElement | null
     let lastWidth = el.getBoundingClientRect().width
@@ -305,7 +356,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
       ro.disconnect()
       document.documentElement.style.removeProperty('--input-dock-height')
     }
-  }, [])
+  }, [isStage])
 
   // 菜单开着时点外面就收起：document mousedown 而非全屏遮罩。
   // 原遮罩 z-54 与胶囊的 backdrop-filter 层级冲突，把弹出的菜单压到点不到
@@ -504,7 +555,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
             aria-valuemax={EFFORTS.length - 1}
             aria-valuenow={EFFORTS.indexOf(effort)}
             ref={effortTrackRef}
-            style={{ pointerEvents: 'auto', position: 'absolute', bottom: 76, left: '50%', transform: 'translateX(-50%)' }}
+            style={{ pointerEvents: 'auto', position: 'absolute', bottom: isStage ? 80 : 76, left: '50%', transform: 'translateX(-50%)' }}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId)
               effortApplyFromClientX(e.clientX)
@@ -535,28 +586,174 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
           }
         >
           {isStage && (
-            <div
-              className="inputbar-plus-root inputbar-stage-plus-root"
-              ref={plusRootRef}
-              data-expanded={expanded}
-            >
-              <GlassButton
-                size="sm"
-                className="inputbar-stage-glass-action !h-8 !w-8 !min-w-8 !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
-                onClick={togglePlusMenu}
-                title="添加文件"
-                aria-label="添加文件"
-                aria-expanded={plusMenuOpen}
+            /* Stage 输入 = 左边一枚独立的圆形玻璃按钮 + 一枚 md 档（40px）长条胶囊。
+               按钮之所以放在外面：它是「往这条输入里加东西」的入口，和权限模式、模型、
+               强度那些「配置这句话怎么发」的控件不是一类 —— 混进胶囊里会让一整条
+               塞满小按钮，文字区被挤到中间一小段。
+               胶囊的玻璃层必须是宿主的第一个子节点（GlassLayer 的约定），宿主标
+               data-glass-host。pull={false}：按住胶囊不跟指针跑 —— 输入区要待在原处。
+               胶囊内部的按钮一律不套玻璃（玻璃套玻璃会互相采样，画面会发糊）。 */
+            <div className="stage-input-row">
+              <div className="inputbar-plus-root stage-plus-standalone" ref={plusRootRef}>
+                <GlassButton
+                  size="md"
+                  material="clear"
+                  /* 与右侧胶囊同一块料：胶囊是 tint 0 + 3.5px 霜化 + STAGE_GLASS_OPTICS。
+                     不传这三个值，GlassButton 会吃 GlassLayer 的默认 tint 0.6 —— 那层 60%
+                     的白覆盖就是截图上「加号是奶白圆、胶囊是清玻璃」的分界。 */
+                  tint={0}
+                  blur={3.5}
+                  optics={STAGE_GLASS_OPTICS}
+                  onClick={togglePlusMenu}
+                  className="stage-plus-btn !h-10 !w-10 !min-w-10 !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
+                  title="添加文件"
+                  aria-label="添加文件"
+                  aria-expanded={plusMenuOpen}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transition: 'transform 0.2s', transform: plusMenuOpen ? 'rotate(45deg)' : 'none' }}>
+                    <path d="M5 12h14" />
+                    <path d="M12 5v14" />
+                  </svg>
+                </GlassButton>
+              </div>
+
+              <div
+                data-glass-host=""
+                data-expanded={expanded}
+                className="stage-composer"
+                onMouseDown={(e) => {
+                  // 点胶囊空白处 = 点输入框。点在按钮或文字区上就别拦 ——
+                  // preventDefault 会把 textarea 里「点哪儿把光标放哪儿」和选字一起废掉。
+                  const target = e.target as HTMLElement
+                  if (target.closest('button') || target.closest('textarea') || target.closest('.stage-composer-field')) return
+                  e.preventDefault()
+                  inputRef.current?.focus()
+                }}
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transition: 'transform 0.2s', transform: plusMenuOpen ? 'rotate(45deg)' : 'none' }}>
-                  <path d="M5 12h14" />
-                  <path d="M12 5v14" />
-                </svg>
-              </GlassButton>
+                <GlassLayer
+                  material="clear"
+                  tint={0}
+                  blur={3.5}
+                  swell={false}
+                  pull={false}
+                  optics={STAGE_GLASS_OPTICS}
+                />
+
+                <div className="stage-composer-field">
+                  <textarea
+                    ref={inputRef}
+                    rows={1}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder={getPlaceholder()}
+                    className="bg-transparent border-none focus:ring-0 text-[var(--text-on-surface)] placeholder-[var(--text-outline)] w-full outline-none focus:outline-none text-[13px]"
+                    style={{
+                      caretColor: 'var(--accent-primary)',
+                      lineHeight: `${STAGE_LINE_HEIGHT}px`,
+                      padding: `${STAGE_INPUT_PAD_Y}px 0`,
+                      resize: 'none',
+                      overflowY: 'hidden',
+                    }}
+                    disabled={isLoading || voice.isTranscribing}
+                  />
+                </div>
+
+              <div className="inputbar-right">
+                <div className="inputbar-plus-root" ref={effortRootRef}>
+                  <button
+                    className="stage-icon-btn stage-composer-icon"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setEffortMenuOpen((v) => !v)
+                    }}
+                    title={`思考强度: ${EFFORT_LABELS[effort] ?? effort}`}
+                    aria-label={`思考强度: ${EFFORT_LABELS[effort] ?? effort}`}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 3a6 6 0 016 6c0 2.2-1.2 3.6-2.2 4.8-.6.7-1 1.3-1.2 2.2h-5.2c-.2-.9-.6-1.5-1.2-2.2C7.2 12.6 6 11.2 6 9a6 6 0 016-6z" />
+                      <path d="M9.5 19h5" />
+                      <path d="M10.5 21.5h3" />
+                    </svg>
+                  </button>
+                </div>
+                {currentModel && onSelectModel && (
+                  <ModelIsland
+                    currentModel={currentModel}
+                    onSelectModel={onSelectModel}
+                    dropdownAlign="right"
+                    dropDirection="up"
+                    appearance="plain"
+                    meta={EFFORT_LABELS[effort] ?? effort}
+                  />
+                )}
+                {isLoading ? (
+                  <button
+                    onClick={onCancel}
+                    className="stage-icon-btn stage-composer-icon"
+                    title="Stop generating"
+                    aria-label="Stop generating"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                      <rect x="6" y="6" width="12" height="12" rx="2" />
+                    </svg>
+                  </button>
+                ) : (
+                  <button
+                    onClick={voice.toggle}
+                    disabled={voice.isTranscribing}
+                    className={`stage-icon-btn stage-composer-icon ${
+                      voice.isRecording
+                        ? 'voice-recording'
+                        : voice.isTranscribing
+                          ? 'animate-pulse-soft'
+                          : ''
+                    }`}
+                    style={{
+                      color: voice.isRecording
+                        ? 'var(--error)'
+                        : voice.isTranscribing
+                          ? 'var(--accent-primary)'
+                          : undefined,
+                    }}
+                    title={voice.isRecording ? 'Stop recording' : 'Voice input'}
+                    aria-label={voice.isRecording ? 'Stop recording' : 'Voice input'}
+                  >
+                    {voice.isTranscribing ? (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                        <path d="M21 12a9 9 0 11-6.219-8.56" />
+                      </svg>
+                    ) : (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
+                        <path d="M19 10v2a7 7 0 01-14 0v-2" />
+                        <line x1="12" y1="19" x2="12" y2="23" />
+                        <line x1="8" y1="23" x2="16" y2="23" />
+                      </svg>
+                    )}
+                  </button>
+                )}
+                {!isLoading && (
+                  <button
+                    onClick={handleSubmit}
+                    disabled={!input.trim() || voice.isTranscribing}
+                    className="inputbar-send-btn"
+                    title="发送"
+                    aria-label="发送"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 19V5" />
+                      <path d="M6.5 10.5L12 5l5.5 5.5" />
+                    </svg>
+                  </button>
+                )}
+              </div>
             </div>
+          </div>
           )}
-          {/* Main Input Container */}
-          {/* 内边距必须写内联：globals.css 顶部的 `* { padding: 0 }` 不在 @layer 里，
+          {/* Main Input Container（仅 Chat）：Stage 走上面那枚自己画的玻璃胶囊。
+
+              内边距必须写内联：globals.css 顶部的 `* { padding: 0 }` 不在 @layer 里，
               优先级压过 Tailwind 的 utilities 层，`p-1.5` 实际算出来是 0，胶囊里所有
               间距全靠零散 margin 拼，结果左边 5px、右边 11px。
 
@@ -565,20 +762,13 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
               左半圆圆心上 —— 圆心在 x=18 处，按钮半径 14，所以按钮左边距必须是 18-14=4。
               扣掉 1px 描边，水平 padding 就是 3px（原来 6px + 描边 = 7px，比上下多 3px，
               圆弧最窄处只剩 1px、最宽处 7px，肉眼就是「间距不均」）。 */}
+          {!isStage && (
           <Glass
             data-expanded={expanded}
-            data-input-mode={viewMode}
             variant="clear"
             className="inputbar-dock transition-all duration-300 group w-full"
             style={{
-              /* stage 高度是算出来的，不是拍的：
-                 textarea 单行 20 + 上下 4×2 = 28
-                 + 行间距 6
-                 + 第二行按钮 28
-                 + 内边距 12 + 8 = 20
-                 + 上下描边 2
-                 = 84。原来写 108，比内容高出 24，面板里空着一大块。 */
-              minHeight: isStage ? (expanded ? 84 : 42) : 36,
+              minHeight: 36,
               /* 竖直 3 = (36-28)/2 - 1px 描边；水平 3 同理。四边「padding + 描边」都是 4，
                  于是按钮的圆心和胶囊左半圆圆心的距离 = 18-14 = 4，圆弧等间距。
                  圆角封顶 18 而不是 rounded-full：单行时 18 就是半高、观感和全圆一致；
@@ -586,11 +776,11 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
 
                  材质全部交给 glisse 自己：globals.css 里一个 --lg-* 令牌都不覆盖，
                  输入面板吃的是组件默认（clear 14% 白 / 0.5px 霜化 / 0.30 边缘亮线）。
-                 这样它和输入面板里的模型下拉菜单、以及 chat/stage 两个模式完全同源。
+                 这样它和输入面板里的模型下拉菜单完全同源。
                  这里只留几何，外加录音时那一次描边变色（状态色，内联优先级最高，
                  能盖掉组件自己的 --lg-edge）。 */
-              padding: isStage ? (expanded ? '12px 12px 8px' : '4px 8px') : '3px',
-              borderRadius: isStage && expanded ? 20 : 18,
+              padding: '3px',
+              borderRadius: 18,
               ['--lg-edge' as string]: voice.isRecording ? 'var(--error)' : undefined,
             }}
           >
@@ -642,14 +832,6 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                 </button>
               </div>
             )}
-            {isStage && (
-              <span
-                className="inputbar-stage-access"
-                title={`权限模式：${PERMISSION_LABELS[permissionMode] ?? permissionMode}`}
-              >
-                {PERMISSION_LABELS[permissionMode] ?? permissionMode}
-              </span>
-            )}
             </div>
 
             {/* Input Field
@@ -666,11 +848,11 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={getPlaceholder()}
-                className={`bg-transparent border-none focus:ring-0 text-[var(--text-on-surface)] placeholder-[var(--text-outline)] w-full outline-none focus:outline-none ${isStage ? 'text-[14px]' : 'text-[12px]'}`}
+                className="bg-transparent border-none focus:ring-0 text-[var(--text-on-surface)] placeholder-[var(--text-outline)] w-full outline-none focus:outline-none text-[12px]"
                 style={{
                   caretColor: 'var(--accent-primary)',
-                  lineHeight: `${isStage ? STAGE_LINE_HEIGHT : LINE_HEIGHT}px`,
-                  padding: `${isStage ? STAGE_INPUT_PAD_Y : INPUT_PAD_Y}px 0`,
+                  lineHeight: `${LINE_HEIGHT}px`,
+                  padding: `${INPUT_PAD_Y}px 0`,
                   resize: 'none',
                   overflowY: 'hidden',
                 }}
@@ -752,32 +934,17 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                   )}
                 </button>
               )}
-              {isStage && !isLoading && (
-                <GlassButton
-                  size="sm"
-                  material="clear"
-                  onClick={handleSubmit}
-                  disabled={!input.trim() || voice.isTranscribing}
-                  className="inputbar-send-btn inputbar-stage-glass-action !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
-                  title="发送"
-                  aria-label="发送"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M12 19V5" />
-                    <path d="M6.5 10.5L12 5l5.5 5.5" />
-                  </svg>
-                </GlassButton>
-              )}
             </div>
           </Glass>
+          )}
 
         {/* 状态行：左半「谁在听」+ Local checkout + 当前分支，右半 context 用量环。
             宽度扣掉 12px 两侧内边距，和胶囊的视觉边缘对齐。
             没有工作目录时也要渲染 —— 「这句话发给谁」与仓库无关，不能跟着一起消失 */}
         {(workingDirectory || listenerName) && (
           <div
-            className={`flex items-center justify-between${isStage ? ' inputbar-stage-status' : ''}`}
-            style={{ minHeight: 20, width: 'calc(100% - 24px)', margin: '0 12px' }}
+            className={`flex items-center justify-between${isStage ? ' stage-input-status' : ''}`}
+            style={isStage ? { minHeight: 20 } : { minHeight: 20, width: 'calc(100% - 24px)', margin: '0 12px' }}
           >
             <div
               className="flex min-w-0 items-center gap-2 overflow-hidden text-[10px]"

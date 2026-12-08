@@ -595,103 +595,189 @@ html[data-theme="dark"] {
   margin-left: auto;
 }
 
-/* ===== Stage 输入面板 =====
+/* ===== Stage 输入胶囊 =====
  *
- * Stage 不复用 Chat 的 36px 单行胶囊，而是一块接近 Codex 的宽面板：
- * 第一行只放输入文字，第二行左右分置工具与发送。Chat 仍走上面的胶囊规则。
+ * 一枚 md 档（40px）的长条胶囊：单行时左边权限模式、中间文字、右边强度 / 模型 /
+ * 语音 / 发送全部并排；文字超过一行就切「多行态」—— 文字独占上一整行、左右充满，
+ * 工具栏落到第二行右端。玻璃由 GlassLayer 画（Liquid Glass 的 clear 材质、tint 0），
+ * 这里只给几何 —— 尺寸、内边距、圆角、控件间距。
+ * 加文件那枚 + 是旁边独立的圆形玻璃按钮，见上面的 .stage-input-row。
+ *
+ * 几何为什么是这些数：
+ *   单行：胶囊 40 = 文字块 32 + 上下内边距 4×2
+ *         文字块 32 = 行高 20 + 上下 6（行内呼吸）
+ *         32 也是一枚按钮的直径 —— 按钮圆心因此落在半高 20 上，与两端圆弧同心。
+ *   多行：只长高、宽度一直吃满，所以不会像 chat 那样在两种宽度之间来回翻。
  */
 .chat-column.stage-input-column {
-  /* Stage 输入列也必须响应设置里的 Conversation width；
+  /* Stage 输入列也响应设置里的 Conversation width；
      Full 档没有内联变量时跟随可用宽度。 */
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  column-gap: 8px;
-  row-gap: 4px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   max-width: var(--conversation-max, 100%);
 }
 
-.inputbar-stage-plus-root {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: center;
-  align-self: center;
-  width: 32px;
-  height: 32px;
-}
-
-.inputbar-stage-plus-root[data-expanded='true'] {
-  align-self: start;
-  margin-top: 11px;
-}
-
-.inputbar-stage-plus-root > .inputbar-stage-glass-action {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  padding: 0;
-}
-
-.inputbar-dock[data-input-mode='stage'] {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.inputbar-stage-status {
-  grid-column: 2;
-}
-
-.inputbar-dock[data-input-mode='stage'] {
-  --stage-compact-gap: 8px;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  align-content: space-between;
-  /* 6 = 文字行到按钮行的呼吸。原来是 8，配上 28 高的两行显得中间空了一大块 */
-  gap: 6px;
-}
-
-.inputbar-dock[data-input-mode='stage'] .inputbar-field {
-  order: 1;
-  flex: 0 0 100%;
-  /* 24 而不是 28：单行态下这不是按钮行，不需要跟按钮等高 */
-  min-height: 24px;
+/* 圆形加号按钮 + 长条胶囊并排。按钮是独立的一枚玻璃，不是胶囊的一部分：
+   它属于「往这条输入里加东西」，和胶囊里那些「这句话怎么发」的配置不是一类。
+   两块玻璃并排时至少隔 8，再近就开始黏成一块。 */
+.stage-input-row {
+  display: flex;
   align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.stage-plus-standalone {
+  flex: none;
+}
+
+/* 按钮固定 40 圆，和胶囊同高；胶囊长高时它留在第一行，不跟着滑到中间。
+   底色用 .stage-composer 同一套「玻璃画出来之前」的底（--stage-glass + 内描边），
+   GlassButton 自带的 bg-white/60 会在第一帧上闪出一颗奶白圆点，和旁边的胶囊对不上。
+   选择器加 .stage-input-row 前缀（0,2,0）才压得过 Tailwind 的 .bg-white/60（0,1,0）——
+   同权重时拼的是样式表顺序，utilities 在后，单写一个类会被它赢。 */
+.stage-input-row .stage-plus-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
   padding: 0;
+  border-radius: 999px;
+  background: var(--stage-glass);
+  box-shadow: inset 0 0 0 1px var(--stage-border-faint);
 }
 
-.inputbar-dock[data-input-mode='stage'] textarea {
-  font-size: 13px;
+.stage-plus-btn:focus-visible {
+  --tw-ring-color: transparent;
+  --tw-ring-offset-width: 0px;
+  outline: 1px solid var(--stage-border-active);
+  outline-offset: 2px;
 }
 
-.inputbar-dock[data-input-mode='stage'] .inputbar-left {
+/* 状态行要跳过左边的加号按钮，和胶囊左缘对齐：
+   48 = 按钮 40 + 间距 8。胶囊右缘没有按钮，所以只缩左边。 */
+.stage-input-status {
+  width: calc(100% - 48px - 12px);
+  margin-left: 48px;
+  margin-right: 12px;
+}
+
+.stage-composer {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  /* 并排的 flex 子项：吃掉除加号按钮和间距之外的全部宽度。
+     width: 100% 在这里会把按钮顶出父容器，所以用 flex 而不是 width。 */
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px;
+  border-radius: 20px;
+  cursor: text;
+  /* 玻璃画出来之前（第一帧、以及没有 WebGL2 的机器）的底：
+     没有它，胶囊要等 GlassLayer 出第一帧才存在，中间会空一拍。
+     用 inset 阴影而不是 border 画那圈发丝线 —— border 会占掉 1px，
+     40 的胶囊里按钮就塞不下了。玻璃一旦就位，
+     GLASS_CSS 会把 background / box-shadow 一并强制清掉。 */
+  background: var(--stage-glass);
+  box-shadow: inset 0 0 0 1px var(--stage-border-faint);
+}
+
+/* 按钮一律 32 的圆，且都压在文字块的垂直中线上。
+   选择器必须带 .stage-composer 前缀：.stage-icon-btn 在下面很远的地方定义，
+   它自带 padding: 6px / border-radius: 8px；单写一个类（同权重）拼不过顺序，
+   加前缀把权重抬到 0,2,0 才稳。 */
+.stage-composer .stage-composer-icon {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  flex: none;
+}
+
+.stage-composer-field {
+  display: flex;
+  align-items: flex-end;
+  flex: 1 1 auto;
+  min-width: 0;
+  /* 32 = 行高 20 + 上下 6：单行时正好是一枚按钮高，多行时长高 */
+  min-height: 32px;
+  padding: 0 2px;
+}
+
+/* 多行态：文字独占上一整行（左右充满到胶囊内缘），工具栏落到第二行右端。
+ *
+ * 为什么必须切：Stage 胶囊里右侧那组控件（强度 / 模型 / 语音 / 发送）横向吃掉
+ * 180 上下，文字永远只剩「胶囊宽 − 那一组」。单行时没问题，一换行就露馅——
+ * 左边挤成一列窄字、右边空一大块，正是「两边同时留空」那种难看。
+ *
+ * 和 chat 一样用 flex-wrap + order 实现，DOM 一份、按钮不重建：
+ *   field  order 1, flex 0 0 100%  → 第一行整行
+ *   right  order 2, margin-left auto → 第二行顶到右端
+ * 第二行的高就是按钮的 32，胶囊自动长高。
+ * row-gap 0：文字块自己带上下 6 的呼吸，再叠一格 gap 会显得按钮行被推远。 */
+.stage-composer[data-expanded='true'] {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.stage-composer[data-expanded='true'] .stage-composer-field {
+  order: 1;
+  /* 100% 而不是 flex: 1：必须独占一行，否则还会试图和按钮挤在同一行 */
+  flex: 0 0 100%;
+  /* 两边各 6：文字离胶囊边框还有 4(胶囊内边距) + 6 = 10。
+     不能再小 —— 玻璃边缘那圈有弯折，字压上去就糊了。 */
+  padding: 0 6px;
+}
+
+.stage-composer[data-expanded='true'] .inputbar-right {
   order: 2;
-  gap: 4px;
-}
-
-.inputbar-dock[data-input-mode='stage'] .inputbar-right {
-  order: 3;
-  gap: 4px;
   margin-left: auto;
 }
 
-.inputbar-dock[data-input-mode='stage'] .inputbar-left .stage-icon-btn {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 999px;
-  flex: none;
+.stage-composer .inputbar-right {
+  gap: 4px;
 }
 
-.inputbar-dock[data-input-mode='stage'] .inputbar-right .stage-icon-btn {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 999px;
-  flex: none;
+/* 聚焦不改变容器外观（和 chat 胶囊同一个规矩）。
+   这条必须写：textarea 是 autoFocus 的，几乎永远处于 :focus-visible，
+   全局那条 2px accent 描边会在玻璃胶囊里画出一圈蓝框。 */
+.stage-composer textarea:focus,
+.stage-composer textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
-.inputbar-dock[data-input-mode='stage'] .inputbar-effort-label {
-  display: none;
+/* 权限模式那枚小字不占圆，但高度和按钮对齐 */
+.stage-composer .inputbar-stage-access {
+  height: 32px;
+  padding: 0 6px 0 4px;
+}
+
+/* 模型岛的文字触发器在胶囊里也按 32 走，别比按钮矮一截 */
+.stage-composer .inputbar-model-plain {
+  height: 32px;
+}
+
+/* 发送按钮：整排唯一实心的那一颗，比旁边的图标按钮小一圈（28），
+   这样它在 32 的按钮组里显得「轻一点」，不会把视觉重心抢过去。
+   配色照参考图：淡蓝实心圆 + 白色描边箭头，没有边框也没有投影。 */
+.stage-composer .inputbar-send-btn {
+  width: 28px;
+  height: 28px;
+  align-self: center;
+  margin-bottom: 2px;
+  background: #93b2e4;
+  color: #fff;
+  box-shadow: none;
+}
+
+/* 箭头在 28 的圆里要吃到约 40% 的直径（参考图 13/33），
+   24 的 viewBox 里图形从 y5 画到 y19，所以 svg 给 19px 才是那个比例。 */
+.stage-composer .inputbar-send-btn svg {
+  width: 19px;
+  height: 19px;
 }
 
 .inputbar-stage-access {
@@ -766,47 +852,6 @@ html[data-theme="dark"] {
 .inputbar-model-chevron {
   color: var(--text-outline);
   font-size: 9px;
-}
-
-.inputbar-dock[data-input-mode='stage'] svg {
-  width: 14px;
-  height: 14px;
-}
-
-.inputbar-dock[data-input-mode='stage'] .inputbar-send-btn svg {
-  width: 15px;
-  height: 15px;
-}
-
-.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) {
-  flex-wrap: nowrap;
-  align-items: center;
-  align-content: center;
-  gap: var(--stage-compact-gap);
-}
-
-.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) .inputbar-left {
-  order: 0;
-}
-
-.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) .inputbar-field {
-  order: 1;
-  flex: 1 1 auto;
-  min-height: 24px;
-  align-items: center;
-}
-
-.inputbar-dock[data-input-mode='stage']:not([data-expanded='true']) .inputbar-right {
-  order: 2;
-  margin-left: 0;
-}
-
-.inputbar-stage-glass-action:focus-visible {
-  --tw-ring-color: transparent;
-  --tw-ring-offset-width: 0px;
-  border-radius: 999px;
-  outline: 1px solid var(--stage-border-active);
-  outline-offset: 2px;
 }
 
 /* ===== Glass panel ===== */

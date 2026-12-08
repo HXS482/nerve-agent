@@ -109,13 +109,6 @@ export function ModelIsland({
     openai: 'OpenAI',
   }
   const rawModelLabel = availableModels.find((model) => model.alias === currentModel)?.name ?? currentModel
-  const modelLabel = rawModelLabel === currentModel
-    ? currentModel
-      .split(/[-_]/)
-      .filter(Boolean)
-      .map((part) => part === 'deepseek' ? 'DeepSeek' : part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' ')
-    : rawModelLabel
   const plainProviderLabel = providerLabel[activeProvider] ?? label
   const toggleOpen = () => {
     if (open) setOpen(false)
@@ -130,9 +123,11 @@ export function ModelIsland({
       {/* Single pill: provider ▾
           胶囊本身就是 glisse 的 <Glass>，材质归它，这里只留几何与排版 */}
       {appearance === 'plain' ? (
+        /* Stage 的裸文字触发器只写「provider + 强度」。
+           模型名（GLM 5.3 Flash 这种）太长，把一行按钮挤到放不下，
+           而它恰恰是这一行里最不常看的 —— 换模型进下拉里选。
+           下拉菜单里仍然每个模型都列全。 */
         <button type="button" className="inputbar-model-plain" onClick={toggleOpen}>
-          <span className="inputbar-model-name">{modelLabel}</span>
-          <span className="inputbar-model-divider">·</span>
           <span className="inputbar-model-provider">{plainProviderLabel}</span>
           {meta && <span className="inputbar-model-meta">{meta}</span>}
           <span className="inputbar-model-chevron">{dropDirection === 'up' ? '▴' : '▾'}</span>
