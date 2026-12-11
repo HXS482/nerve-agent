@@ -1,13 +1,9 @@
-import { Glass } from 'glisse'
-
 /**
  * 窗口红绿灯（关闭 / 最小化 / 最大化）。
  *
- * 三颗点包在一枚 glisse 的 <Glass> 胶囊里，材质跟输入面板、模型菜单同一套
- * —— 不覆盖任何令牌，吃组件默认的 clear 档。这样它和界面里其它玻璃浮层
- * 是同一块材质，不会冒出一枚"自己一套"的小玻璃。
+ * 三颗裸点直接排在一行，不套玻璃胶囊。
  *
- * 图形（× / − / ⤢）只在这个胶囊 hover 时淡入，平时就是三颗纯色点 ——
+ * 图形（× / − / ⤢）只在整组 hover 时淡入，平时就是三颗纯色点 ——
  * 和 macOS 红绿灯的行为一致，静止时干净，指上去才知道按哪个。
  *
  * 之所以做成组件而不是在两处各写一遍：侧栏顶栏和 stage 顶栏各有一个，
@@ -15,8 +11,7 @@ import { Glass } from 'glisse'
  */
 export function TrafficLights({ style }: { style?: React.CSSProperties }) {
   return (
-    <Glass
-      variant="clear"
+    <div
       className="traffic-lights group/tl"
       style={style}
       role="group"
@@ -55,6 +50,6 @@ export function TrafficLights({ style }: { style?: React.CSSProperties }) {
           <path d="M2 8l4-4 4 4M2 4l4 4 4-4" />
         </svg>
       </button>
-    </Glass>
+    </div>
   )
 }

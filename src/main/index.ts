@@ -48,8 +48,35 @@ const MAIN_WINDOW_SHAPE_GUARD_RADIUS = 19
 /** 上一次「手动最大化」前的窗口矩形；null = 当前没处在最大化状态 */
 let restoreBounds: Electron.Rectangle | null = null
 
-/** 没有历史矩形时（例如启动即最大化）还原成这个尺寸并居中 */
-const DEFAULT_WINDOW_SIZE = { width: 1200, height: 800 }
+/**
+ * 启动尺寸：按显示器工作区的比例算，不写死像素。
+ *
+ * 设计基准是 1920×1080（工作区约 1920×1040）上的 1200×800 —— 即宽 62.5%、
+ * 高 77%。按同一组比例缩放到别的分辨率：2880×1440 上约 1800×1080，
+ * 不会摆出一只「缩在角落里的小窗」。上下限只防极端值，正常桌面碰不到。
+ * 多显示器时取主屏 —— 启动位置也居中在主屏上。
+ */
+const INITIAL_WINDOW_RATIO = { width: 0.625, height: 0.77 }
+const INITIAL_WINDOW_MAX = { width: 1800, height: 1100 }
+const INITIAL_WINDOW_MIN = { width: 960, height: 600 }
+
+/** 给出一块工作区上的居中启动矩形 */
+function initialWindowBounds(area: Electron.Rectangle): Electron.Rectangle {
+  const width = Math.min(
+    area.width,
+    Math.max(INITIAL_WINDOW_MIN.width, Math.min(INITIAL_WINDOW_MAX.width, Math.round(area.width * INITIAL_WINDOW_RATIO.width))),
+  )
+  const height = Math.min(
+    area.height,
+    Math.max(INITIAL_WINDOW_MIN.height, Math.min(INITIAL_WINDOW_MAX.height, Math.round(area.height * INITIAL_WINDOW_RATIO.height))),
+  )
+  return {
+    x: Math.round(area.x + (area.width - width) / 2),
+    y: Math.round(area.y + (area.height - height) / 2),
+    width,
+    height,
+  }
+}
 
 /**
  * 最大化 / 还原。
@@ -85,14 +112,7 @@ ipcMain.on('window:maximize', () => {
     const area = screen.getDisplayMatching(from).workArea
     if (area.width === 0 || area.height === 0) {
       // 极端情况：拿不到工作区就别动窗口，保留可操作性
-      const { width, height } = DEFAULT_WINDOW_SIZE
-      const fallback = screen.getPrimaryDisplay().workArea
-      win.setBounds({
-        x: Math.round(fallback.x + (fallback.width - width) / 2),
-        y: Math.round(fallback.y + (fallback.height - height) / 2),
-        width,
-        height,
-      })
+      win.setBounds(initialWindowBounds(screen.getPrimaryDisplay().workArea))
     } else {
       win.setBounds(area)
     }
@@ -154,9 +174,10 @@ function applyMainWindowShape(window: BrowserWindow) {
 }
 
 function createWindow(): BrowserWindow {
+  // 启动矩形跟着当前显示器算（见 initialWindowBounds）
+  const initial = initialWindowBounds(screen.getPrimaryDisplay().workArea)
   const window = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    ...initial,
     title: '',
     show: false,
     frame: false,

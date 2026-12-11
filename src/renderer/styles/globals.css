@@ -1188,8 +1188,9 @@ html[data-theme="dark"] .stage-bot-pill {
   --stage-scroll: rgba(255, 255, 255, 0.18);
 }
 [data-theme="light"] {
-  --stage-paper: #eef1f6;
-  --stage-frame: #eef1f6;
+  /* 纸面与 chat 模式的 --bg-chat-surface 同色，两种模式切过去底不会「褪一档」 */
+  --stage-paper: #f8f9fa;
+  --stage-frame: #f8f9fa;
   --stage-frost: rgba(0, 0, 0, 0.04);
   --stage-ring: rgba(0, 0, 0, 0.16);
   --stage-window-border: rgba(0, 0, 0, 0.12);
@@ -2679,14 +2680,9 @@ html[data-theme="dark"] .stage-bot-pill {
 
 /* ===== 窗口红绿灯（关闭 / 最小化 / 最大化） =====
  *
- * 三颗点包在一枚 glisse 的 <Glass> 里，材质与输入面板、模型菜单同源：
- * 不覆盖任何 --lg-* 令牌，吃组件默认的 clear 档。
+ * 三颗裸点直接排一行，不套玻璃胶囊 —— 静止时只有三颗颜色，跟 macOS 一样干净。
  *
- * 为什么在胶囊上而不是给每颗点各套一层玻璃：三颗点本身是 12px 的实心圆，
- * 各自套玻璃等于三块互相独立的小玻璃并排，边缘亮线会互相打架；包成一枚
- * 胶囊则是一整块玻璃，点和玻璃是「嵌在里面」的关系，跟 iOS 的红绿灯一致。
- *
- * 尺寸：点 12，间距 8，胶囊内边距 6 —— 三颗点 + 两道间距 + 两侧留白 = 68×24。
+ * 尺寸：点 12，间距 8，容器内边距 6 —— 三颗点 + 两道间距 + 两侧留白 = 68×24。
  * 比裸点大一圈，但比侧栏里其它控件矮，视觉上仍是"窗口装饰"而不是按钮组。
  */
 .traffic-lights {
@@ -2694,8 +2690,7 @@ html[data-theme="dark"] .stage-bot-pill {
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-radius: 999px;
-  /* 拖拽区里必须自己声明 no-drag，否则整条胶囊会被当成窗口拖动区，
+  /* 拖拽区里必须自己声明 no-drag，否则整个容器会被当成窗口拖动区，
      点按钮变成拖窗口 */
   -webkit-app-region: no-drag;
 }
