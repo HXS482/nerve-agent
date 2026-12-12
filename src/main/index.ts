@@ -123,6 +123,11 @@ ipcMain.on('window:maximize', () => {
 })
 
 ipcMain.handle('window:is-maximized', () => !!restoreBounds)
+ipcMain.on('window:minimize', () => {
+  const win = currentMainWindow
+  if (!win || win.isDestroyed()) return
+  win.minimize()
+})
 ipcMain.on('window:close', () => {
   // 最小化到托盘，而不是关闭窗口
   currentMainWindow?.hide()
