@@ -654,12 +654,12 @@ html[data-theme="dark"] {
   outline-offset: 2px;
 }
 
-/* 状态行要跳过左边的加号按钮，和胶囊左缘对齐：
-   48 = 按钮 40 + 间距 8。胶囊右缘没有按钮，所以只缩左边。 */
+/* 状态行要跳过两侧各一枚 40 的独立按钮（加号 / 发送），和胶囊左右缘对齐：
+   48 = 按钮 40 + 间距 8。 */
 .stage-input-status {
-  width: calc(100% - 48px - 12px);
+  width: calc(100% - 48px - 48px);
   margin-left: 48px;
-  margin-right: 12px;
+  margin-right: 48px;
 }
 
 .stage-composer {
@@ -760,26 +760,6 @@ html[data-theme="dark"] {
   height: 32px;
 }
 
-/* 发送按钮：整排唯一实心的那一颗，比旁边的图标按钮小一圈（28），
-   这样它在 32 的按钮组里显得「轻一点」，不会把视觉重心抢过去。
-   配色照参考图：淡蓝实心圆 + 白色描边箭头，没有边框也没有投影。 */
-.stage-composer .inputbar-send-btn {
-  width: 28px;
-  height: 28px;
-  align-self: center;
-  margin-bottom: 2px;
-  background: #93b2e4;
-  color: #fff;
-  box-shadow: none;
-}
-
-/* 箭头在 28 的圆里要吃到约 40% 的直径（参考图 13/33），
-   24 的 viewBox 里图形从 y5 画到 y19，所以 svg 给 19px 才是那个比例。 */
-.stage-composer .inputbar-send-btn svg {
-  width: 19px;
-  height: 19px;
-}
-
 .inputbar-stage-access {
   display: inline-flex;
   align-items: center;
@@ -791,36 +771,6 @@ html[data-theme="dark"] {
   line-height: 1;
   white-space: nowrap;
   user-select: none;
-}
-
-.inputbar-send-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  flex: none;
-  border: none;
-  border-radius: 999px;
-  background: var(--accent-primary);
-  color: #fff;
-  cursor: pointer;
-  transition: transform 140ms ease, opacity 140ms ease, filter 140ms ease;
-}
-
-.inputbar-send-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-  filter: brightness(1.06);
-}
-
-.inputbar-send-btn:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-.inputbar-send-btn:disabled {
-  cursor: default;
-  opacity: 0.52;
 }
 
 .inputbar-model-plain {

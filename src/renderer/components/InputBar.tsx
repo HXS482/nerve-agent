@@ -10,6 +10,7 @@ import { ContextRing } from './ContextRing'
 import { Glass } from 'glisse'
 import { GlassButton } from './liquid-glass/glass-button'
 import { GlassLayer } from './liquid-glass/glass-layer'
+import { StageSendButton } from './StageSendButton'
 import { stageControlWidthsChanged, stageInputWidths, shouldExpandStageInput } from './inputbar-layout'
 import type { ClaudeConfig, FileAttachment } from '../../shared/types'
 
@@ -586,10 +587,11 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
           }
         >
           {isStage && (
-            /* Stage 输入 = 左边一枚独立的圆形玻璃按钮 + 一枚 md 档（40px）长条胶囊。
-               按钮之所以放在外面：它是「往这条输入里加东西」的入口，和权限模式、模型、
-               强度那些「配置这句话怎么发」的控件不是一类 —— 混进胶囊里会让一整条
-               塞满小按钮，文字区被挤到中间一小段。
+            /* Stage 输入 = 左边一枚独立的圆形玻璃按钮 + 一枚 md 档（40px）长条胶囊
+               + 右边一枚独立的圆形发送按钮。
+               按钮之所以放在外面：它们是「往这条输入里加东西」「把这句话发出去」的入口，
+               和权限模式、模型、强度那些「配置这句话怎么发」的控件不是一类 —— 混进胶囊里
+               会让一整条塞满小按钮，文字区被挤到中间一小段。
                胶囊的玻璃层必须是宿主的第一个子节点（GlassLayer 的约定），宿主标
                data-glass-host。pull={false}：按住胶囊不跟指针跑 —— 输入区要待在原处。
                胶囊内部的按钮一律不套玻璃（玻璃套玻璃会互相采样，画面会发糊）。 */
@@ -733,22 +735,17 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                     )}
                   </button>
                 )}
-                {!isLoading && (
-                  <button
-                    onClick={handleSubmit}
-                    disabled={!input.trim() || voice.isTranscribing}
-                    className="inputbar-send-btn"
-                    title="发送"
-                    aria-label="发送"
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 19V5" />
-                      <path d="M6.5 10.5L12 5l5.5 5.5" />
-                    </svg>
-                  </button>
-                )}
               </div>
             </div>
+
+            {/* 发送键独立成一枚圆形玻璃按钮，放在胶囊右边 —— 和左边的加号对称，
+                不占胶囊里的宽度，所以文字区不会被它挤窄。 */}
+            {!isLoading && (
+              <StageSendButton
+                onSend={handleSubmit}
+                disabled={!input.trim() || voice.isTranscribing}
+              />
+            )}
           </div>
           )}
           {/* Main Input Container（仅 Chat）：Stage 走上面那枚自己画的玻璃胶囊。
