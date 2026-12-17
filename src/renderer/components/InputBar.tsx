@@ -40,8 +40,8 @@ const INPUT_MAX_HEIGHT = LINE_HEIGHT * MAX_INPUT_ROWS + INPUT_PAD_Y * 2
 //   单行：文字块 = 行高 20 + 上下各 6 = 32，正好等于按钮高；
 //         胶囊 = 32 + 上下各 4 的内边距 = 40，按钮圆心与胶囊两端圆弧同心。
 //   多行：只长高，宽度一直是满的，所以不存在 chat 那种「变窄→换行→再变窄」的震荡。
-const STAGE_LINE_HEIGHT = 20
-const STAGE_INPUT_PAD_Y = 6
+const STAGE_LINE_HEIGHT = 18
+const STAGE_INPUT_PAD_Y = 5
 const STAGE_MAX_INPUT_ROWS = 4
 const STAGE_MAX_INPUT_HEIGHT = STAGE_LINE_HEIGHT * STAGE_MAX_INPUT_ROWS + STAGE_INPUT_PAD_Y * 2
 // 文字容器的左右内边距。单行态 2（和胶囊内边距 4 叠起来是 6，够手指/光标落脚），
@@ -607,7 +607,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                   blur={3.5}
                   optics={STAGE_GLASS_OPTICS}
                   onClick={togglePlusMenu}
-                  className="stage-plus-btn !h-10 !w-10 !min-w-10 !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
+                  className="stage-plus-btn !h-9 !w-9 !min-w-9 !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
                   title="添加文件"
                   aria-label="添加文件"
                   aria-expanded={plusMenuOpen}
@@ -649,7 +649,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder={getPlaceholder()}
-                    className="bg-transparent border-none focus:ring-0 text-[var(--text-on-surface)] placeholder-[var(--text-outline)] w-full outline-none focus:outline-none text-[13px]"
+                    className="bg-transparent border-none focus:ring-0 text-[var(--text-on-surface)] placeholder-[var(--text-outline)] w-full outline-none focus:outline-none text-[12px]"
                     style={{
                       caretColor: 'var(--accent-primary)',
                       lineHeight: `${STAGE_LINE_HEIGHT}px`,

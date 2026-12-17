@@ -638,9 +638,9 @@ html[data-theme="dark"] {
    选择器加 .stage-input-row 前缀（0,2,0）才压得过 Tailwind 的 .bg-white/60（0,1,0）——
    同权重时拼的是样式表顺序，utilities 在后，单写一个类会被它赢。 */
 .stage-input-row .stage-plus-btn {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
   padding: 0;
   border-radius: 999px;
   background: var(--stage-glass);
@@ -657,9 +657,9 @@ html[data-theme="dark"] {
 /* 状态行要跳过两侧各一枚 40 的独立按钮（加号 / 发送），和胶囊左右缘对齐：
    48 = 按钮 40 + 间距 8。 */
 .stage-input-status {
-  width: calc(100% - 48px - 48px);
-  margin-left: 48px;
-  margin-right: 48px;
+  width: calc(100% - 44px - 44px);
+  margin-left: 44px;
+  margin-right: 44px;
 }
 
 .stage-composer {
@@ -671,9 +671,9 @@ html[data-theme="dark"] {
      width: 100% 在这里会把按钮顶出父容器，所以用 flex 而不是 width。 */
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 40px;
+  min-height: 36px;
   padding: 4px;
-  border-radius: 20px;
+  border-radius: 18px;
   cursor: text;
   /* 玻璃画出来之前（第一帧、以及没有 WebGL2 的机器）的底：
      没有它，胶囊要等 GlassLayer 出第一帧才存在，中间会空一拍。
@@ -689,8 +689,8 @@ html[data-theme="dark"] {
    它自带 padding: 6px / border-radius: 8px；单写一个类（同权重）拼不过顺序，
    加前缀把权重抬到 0,2,0 才稳。 */
 .stage-composer .stage-composer-icon {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border-radius: 999px;
   flex: none;
@@ -702,7 +702,7 @@ html[data-theme="dark"] {
   flex: 1 1 auto;
   min-width: 0;
   /* 32 = 行高 20 + 上下 6：单行时正好是一枚按钮高，多行时长高 */
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 2px;
 }
 
@@ -751,13 +751,13 @@ html[data-theme="dark"] {
 
 /* 权限模式那枚小字不占圆，但高度和按钮对齐 */
 .stage-composer .inputbar-stage-access {
-  height: 32px;
+  height: 28px;
   padding: 0 6px 0 4px;
 }
 
 /* 模型岛的文字触发器在胶囊里也按 32 走，别比按钮矮一截 */
 .stage-composer .inputbar-model-plain {
-  height: 32px;
+  height: 28px;
 }
 
 .inputbar-stage-access {
@@ -2786,6 +2786,13 @@ html[data-window-maximized='true'] .stage-shell {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.stage-avatar-actions {
+  position: relative;
+  /* Match the avatar's existing visual offset so the row sits beside it, not above it. */
+  top: 6px;
+  z-index: 1;
 }
 .stage-icon-btn {
   display: inline-flex;

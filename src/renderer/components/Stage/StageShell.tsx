@@ -7,6 +7,7 @@ import { Stage, scrollToBotSection } from './Stage'
 import { StageSessions } from './StageSessions'
 import { SidebarToggleIcon } from '../SidebarToggleIcon'
 import { StageAvatar } from './StageAvatar'
+import { StageAvatarActions } from './StageAvatarActions'
 import { useBotStatus } from '../../hooks/useBotStatus'
 import { AccountPanel } from './AccountPanel'
 import { BgVideo, isVideoBg, isHtmlBg, BgHtml } from './StageBgMedia'
@@ -94,6 +95,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
         </div>
 
         <div className="stage-topbar-right" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+          <StageAvatarActions />
           <StageAvatar onOpenSettings={onOpenSettings} onOpenAccount={() => setAccountOpen(true)} />
         </div>
       </div>

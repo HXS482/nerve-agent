@@ -20,7 +20,7 @@ export function StageSendButton({ onSend, disabled }: Props) {
     <GlassButton
       size="md"
       material="tinted"
-      className="self-end bg-[#0a6cff] text-white !h-10 !w-10 !min-w-10 !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
+      className="self-end bg-[#0a6cff] text-white !h-9 !w-9 !min-w-9 !px-0 focus-visible:!ring-0 focus-visible:!ring-offset-0"
       title="发送"
       aria-label="发送"
       disabled={disabled}
