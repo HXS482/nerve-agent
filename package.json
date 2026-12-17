@@ -50,7 +50,6 @@
     "simple-git": "^3.36.0",
     "sqlite-vec": "0.1.7-alpha.2",
     "ws": "^8.21.0",
-    "yaml": "^2.8.3",
     "zod": "^3.23.0",
     "zod-to-json-schema": "^3.25.2",
     "zustand": "^5.0.0"

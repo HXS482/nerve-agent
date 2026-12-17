@@ -1,6 +1,6 @@
 {
-  "appId": "com.claude.desktop",
-  "productName": "Claude Code Desktop",
+  "appId": "com.hxs482.nerve",
+  "productName": "Nerve",
   "directories": {
     "output": "release"
   },
