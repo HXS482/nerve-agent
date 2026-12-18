@@ -109,6 +109,9 @@ export function ThinkSpot({ messages }: { messages: ChatMessage[] }) {
   // 用户在思考期间手动点按过 → 结束后不进回看窗，尊重其收起/展开选择
   const userLockedRef = useRef(false)
   const maxHeight = useStreamMaxHeight()
+  const spotRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [crowded, setCrowded] = useState(false)
 
   /*
    * 统一画布上几只 Bot 可能同时在思考，但思考层只有一块位置。
@@ -167,11 +170,46 @@ export function ThinkSpot({ messages }: { messages: ChatMessage[] }) {
   const autoExpanded = isLoading && !!thinking
   const expanded = manualExpanded ?? (autoExpanded || (doneHold && !!thinking))
 
+  // 窗口缩窄时内容区左缘会压到展开的面板上：矩形一相交就把整块思考层隐藏，
+  // 窗口恢复后自动出现。用 visibility 而不是卸载，隐藏期间仍能继续测量。
+  useLayoutEffect(() => {
+    const spot = spotRef.current
+    const panel = panelRef.current
+    const parent = spot?.parentElement ?? null
+    const stack = parent?.querySelector('.stage-canvas-stack') ?? null
+    if (!spot || !panel || !parent || !stack) {
+      setCrowded(false)
+      return
+    }
+    const measure = () => {
+      const p = panel.getBoundingClientRect()
+      const s = stack.getBoundingClientRect()
+      setCrowded(
+        p.width > 0 &&
+          p.height > 0 &&
+          p.right > s.left &&
+          p.left < s.right &&
+          p.bottom > s.top &&
+          p.top < s.bottom,
+      )
+    }
+    measure()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    ro?.observe(panel)
+    ro?.observe(stack)
+    ro?.observe(parent)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [expanded, thinking, lines.length])
+
   // 没有思考内容且不在生成中 → 不渲染
   if (!thinking && !isLoading) return null
 
   return (
-    <div className="think-spot">
+    <div className="think-spot" ref={spotRef} data-crowded={crowded ? 'true' : undefined}>
       <button
         className="think-toggle"
         data-status={isLoading ? 'active' : 'done'}
@@ -184,7 +222,7 @@ export function ThinkSpot({ messages }: { messages: ChatMessage[] }) {
         <LaptopLoader />
       </button>
       {isLoading && <div className="think-bubble">思考中…</div>}
-      <div className="think-trace-body think-spot-panel" data-open={expanded && !!thinking}>
+      <div ref={panelRef} className="think-trace-body think-spot-panel" data-open={expanded && !!thinking}>
         <div className="think-trace-clip">
           <ThinkStream lines={lines} working={isLoading} maxHeight={maxHeight} />
         </div>

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
+import type { CSSProperties } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
@@ -326,6 +327,8 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
   const sessions = useChatStore((s) => s.sessions)
   const workingBots = useChatStore((s) => s.workingBots)
   const isLoading = useChatStore((s) => s.isLoading)
+  // 与输入栏共用同一上限：设置里的 Conversation width 一动，正文列同步收放
+  const conversationWidth = useChatStore((s) => s.conversationWidth)
   const hiddenCardIds = useStageStore((s) => s.hiddenCardIds)
   const hideCard = useStageStore((s) => s.hideCard)
   /*
@@ -494,7 +497,14 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
         />
       ) : (
         <div ref={canvasRef} className="stage-canvas flex-1 overflow-y-auto w-full" data-chat-scroll>
-          <div className="stage-canvas-stack">
+          <div
+            className="stage-canvas-stack"
+            style={
+              conversationWidth > 0
+                ? ({ '--conversation-max': `${conversationWidth}px` } as CSSProperties)
+                : undefined
+            }
+          >
             {/*
               工具栏：两个开关，语义不同，别混。
                 - 「全部收起/展开」= 进来看的段怎么读（折叠）；

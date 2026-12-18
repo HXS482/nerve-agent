@@ -3,25 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useChatStore } from '../../stores/chatStore'
 import { useRoutineStore, type Bot } from '../../stores/routineStore'
 import { BotAvatar } from '../BotList'
-import { Glass } from 'glisse'
-
-/**
- * 头带下方那枚 Bot 名牌胶囊。
- *
- * 从零写的一枚，不带任何历史包袱：容器就是 glisse 的 <Glass>，材质全归它；
- * 这里只管几何。浅色主题的四档玻璃令牌在 globals.css 的
- * `html[data-theme="light"] .stage-bot-pill` 里定（按 iOS 截图逐像素采样反推）。
- *
- * 不给 interactive：它不是按钮，点它没有行为，多一层按压高亮反而脏。
- */
-function BotNamePill({ name }: { name: string }) {
-  return (
-    <Glass variant="clear" className="stage-bot-pill" aria-hidden>
-      <span>当前</span>
-      <span className="stage-bot-pill-name">{name}</span>
-    </Glass>
-  )
-}
+import { GlassBadge } from '@/components/liquid-glass/glass-badge'
 
 /**
  * Stage 顶栏的 Bot 头带。
@@ -50,6 +32,7 @@ export function StageWorkingBar({
   const sessions = useChatStore((s) => s.sessions)
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   const isLoading = useChatStore((s) => s.isLoading)
+  const theme = useChatStore((s) => s.theme)
 
   /*
    * 在跑的 Bot：workingBots 是交接的活，isLoading 是当前会话主轮。
@@ -116,7 +99,9 @@ export function StageWorkingBar({
           </div>
         </button>
         {working.length === 0 && (
-          <BotNamePill name={activeBot.name} />
+          <GlassBadge key={theme} className="stage-bot-badge" tint={0.61}>
+            {activeBot.name}
+          </GlassBadge>
         )}
       </motion.div>
     </div>
