@@ -35,7 +35,7 @@ isn't in Node's bundle.
 
 ```
 src/main       Electron main process: agent core, IPC, gateway, stores, tools
-src/preload    contextBridge API exposed as window.claude
+src/preload    contextBridge API exposed as window.nerve
 src/renderer   React UI (components, hooks, stores, styles)
 src/shared     Types and constants shared by main / preload / renderer
 src/vendor     Vendored TencentDB memory engine

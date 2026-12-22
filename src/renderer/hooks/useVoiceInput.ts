@@ -77,7 +77,7 @@ export function useVoiceInput(onResult: (text: string) => void): VoiceInputState
         try {
           const arrayBuffer = await blob.arrayBuffer()
           const uint8 = new Uint8Array(arrayBuffer)
-          const result = await window.claude.transcribeAudio(uint8, actualMime)
+          const result = await window.nerve.transcribeAudio(uint8, actualMime)
 
           if (result.ok && result.text) {
             onResultRef.current(result.text)

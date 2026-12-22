@@ -75,7 +75,6 @@ function previewBot(id: string, name: string, color: string, material: 'flat' | 
     homeSessionId: '',
     boundSkills: [],
     boundMcp: [],
-    canAskBots: null,
     createdAt: 0,
     updatedAt: 0,
   }

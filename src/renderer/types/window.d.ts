@@ -1,8 +1,8 @@
-import type { ClaudeAPI } from '../../preload/index'
+import type { NerveAPI } from '../../preload/index'
 
 declare global {
   interface Window {
-    claude: ClaudeAPI
+    nerve: NerveAPI
   }
 }
 

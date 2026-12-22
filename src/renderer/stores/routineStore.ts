@@ -43,12 +43,6 @@ export interface Bot {
   homeSessionId: string
   boundSkills: string[]
   boundMcp: string[]
-  /**
-   * 允许把活派给哪些 Bot（message_bot 的授权）。
-   *
-   * null / 缺省 = 所有其他 Bot 都能问；[] = 谁都不能问，此时工具不会出现在它的工具列表里。
-   */
-  canAskBots?: string[] | null
   createdAt: number
   updatedAt: number
 }
@@ -72,13 +66,11 @@ interface RoutineState {
   create: (input: { botId: string; sessionId: string; instruction: string; schedule: string }, options?: { select?: boolean }) => Promise<boolean>
   setEnabled: (id: string, enabled: boolean, botId?: string, options?: { select?: boolean }) => Promise<void>
   remove: (id: string, botId?: string, options?: { select?: boolean }) => Promise<void>
-  selectBot: (id: string) => void
-  saveBot: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; canAskBots?: string[] | null; boundSkills?: string[] }) => Promise<void>
-  createBot: (input: { name: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarOrb?: boolean; instructions?: string }) => Promise<string | null>
+  saveBot: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; boundSkills?: string[] }) => Promise<void>
   clearError: () => void
 }
 
-const api = () => (window as any).claude
+const api = () => (window as any).nerve
 
 /** Electron 的 ipcMain.handle 拒绝会把主进程错误包装成
  *  "Error invoking remote method 'routine:create': Error: <原因>"，剥掉前缀只留原因。 */
@@ -160,19 +152,6 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
       if (botId) await get().loadRoutines(botId, options)
     } catch (err) {
       set({ error: errText(err) })
-    }
-  },
-
-  selectBot: (id) => set({ activeBotId: id }),
-
-  createBot: async (input) => {
-    try {
-      const bot = (await api().botCreate(input)) as Bot
-      set({ bots: [...get().bots, bot], activeBotId: bot.id })
-      return bot.id
-    } catch (err) {
-      set({ error: errText(err) })
-      return null
     }
   },
 

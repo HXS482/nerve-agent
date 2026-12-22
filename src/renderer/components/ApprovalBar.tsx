@@ -20,7 +20,7 @@ export function ApprovalBar() {
   const handleResponse = useCallback((approved: boolean) => {
     if (!current) return
     useChatStore.getState().removeApproval(current.approvalId)
-    window.claude.respondToolApproval({ approvalId: current.approvalId, approved })
+    window.nerve.respondToolApproval({ approvalId: current.approvalId, approved })
   }, [current?.approvalId])
 
   useEffect(() => {

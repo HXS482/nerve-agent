@@ -1,5 +1,7 @@
 # Bot 驱动改造设计：Bot 实体 + Routines + Scheduler
 
+> **已废弃（2026-12-23）**：多 Bot 已被否决并从代码中移除——只有一个 Agent，分工走子代理。本文只作历史记录，不再描述当前行为。
+
 > 日期：2026-11-12
 > 状态：设计已确认，待实现
 > 参考：[CopilotKit/OpenBot](https://github.com/CopilotKit/OpenBot) 的 Bot 模型（八原语）与 Routines 机制（docs/routines.md、docs/how-openbot-works.md）

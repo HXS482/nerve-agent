@@ -613,7 +613,7 @@ export function GitView({ onShowDiff }: { onShowDiff?: (file: string, staged: bo
   }, [cwd, refresh])
 
   useEffect(() => {
-    const unsubscribe = (window as any).claude.onGitRefresh?.(() => useGitStore.getState().refresh())
+    const unsubscribe = (window as any).nerve.onGitRefresh?.(() => useGitStore.getState().refresh())
     return () => unsubscribe?.()
   }, [])
 

@@ -38,14 +38,6 @@ export interface SystemPromptLayers {
    */
   duty?: string
   memoryContext?: string
-  /**
-   * 工作区里还能找谁帮忙（交接）。
-   *
-   * 单独一层而不是塞进 bot 层：它不属于「这个 Bot 是谁」，属于「这个工作区长什么样」，
-   * 换一个 Bot 也还是同一份名单。而且它必须**排在工具块附近**、离指令最近，
-   * 模型才会把「让 X 做」和 「用 message_bot 交给 X」连起来。
-   */
-  coworkers?: { name: string; role?: string }[]
 }
 
 const LAYER_ORDER = `<layer-order>
@@ -61,7 +53,6 @@ export function composeSystemPrompt({
   duty,
   persona,
   memoryContext,
-  coworkers,
 }: SystemPromptLayers): string {
   const layers: string[] = []
 
@@ -129,32 +120,6 @@ export function composeSystemPrompt({
 
   const personaText = persona?.trim()
   if (personaText) layers.push(`<user-persona>\n${personaText}\n</user-persona>`)
-
-  /*
-   * 共同工作者名单。
-   *
-   * 为什么一定要写进系统提示，而不只写在工具描述里：工具描述是在模型**已经决定要调工具**
-   * 之后才被仔细读的。用户说「让 nerve 画张图」时，模型先要认出「nerve 是个人」，
-   * 才有可能想到交接；只给工具不给这句话，它会把 nerve 当成这个 app 的名字，自己动手。
-   * 这是实测踩到的坑：一次 GenerateImage 直接跑在发起方身上，队列里一行都没有。
-   */
-  const others = (coworkers ?? []).filter((c) => c.name?.trim())
-  if (others.length > 0) {
-    const lines = others.map((c) => (c.role ? `- ${c.name}：${c.role}` : `- ${c.name}`))
-    layers.push(
-      [
-        '<coworkers>',
-        '这个工作区里还有这些 Bot，他们都是**独立的同事**，不是你、也不是这个软件的名字：',
-        ...lines,
-        '',
-        '用户说「让 X 做…」「叫 X 帮我…」「ask X to…」时，那是一条**指派**：用 message_bot 交给 X，',
-        '不要自己动手，哪怕你也能做。用户点名了谁做，这件事就归谁。',
-        'X 的答复会在稍后作为一条独立消息出现在这个会话里，落款是它自己 —— 所以交出去之后就结束这一轮，',
-        '不要替它回答。',
-        '</coworkers>',
-      ].join('\n'),
-    )
-  }
 
   const memoryText = memoryContext?.trim()
   if (memoryText) layers.push(memoryText)

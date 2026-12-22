@@ -22,25 +22,12 @@ describe('BotRegistry 字段归一化', () => {
     writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf-8')), ...patch }), 'utf-8')
   }
 
-  it('canAskBots 写成字符串时归一化成 null（否则 includes 退化成子串匹配）', async () => {
-    const bot = await reg.create({ name: 'x', canAskBots: ['bot_a'] })
-    patchRaw(bot.id, { canAskBots: 'bot_abc' })
-    expect((await reg.get(bot.id))!.canAskBots).toBeNull()
-    expect((await reg.list()).find((b) => b.id === bot.id)!.canAskBots).toBeNull()
-  })
-
-  it('canAskBots 写成数字/对象时不抛错', async () => {
+  it('boundSkills / boundMcp 数组里混入非字符串时只保留字符串', async () => {
     const bot = await reg.create({ name: 'x' })
-    patchRaw(bot.id, { canAskBots: 42 })
-    expect((await reg.get(bot.id))!.canAskBots).toBeNull()
-    patchRaw(bot.id, { canAskBots: { a: 1 } })
-    expect((await reg.get(bot.id))!.canAskBots).toBeNull()
-  })
-
-  it('数组里混入非字符串时只保留字符串', async () => {
-    const bot = await reg.create({ name: 'x', canAskBots: ['bot_a'] })
-    patchRaw(bot.id, { canAskBots: ['bot_a', 3, null, 'bot_b'] })
-    expect((await reg.get(bot.id))!.canAskBots).toEqual(['bot_a', 'bot_b'])
+    patchRaw(bot.id, { boundSkills: ['s', 3, null, 't'], boundMcp: [42, 'm'] })
+    const got = (await reg.get(bot.id))!
+    expect(got.boundSkills).toEqual(['s', 't'])
+    expect(got.boundMcp).toEqual(['m'])
   })
 
   it('boundSkills / boundMcp 非数组时归一化成空数组', async () => {
@@ -53,10 +40,10 @@ describe('BotRegistry 字段归一化', () => {
 
   it('read 与 list 归一化结果一致', async () => {
     const bot = await reg.create({ name: 'x' })
-    patchRaw(bot.id, { canAskBots: ['bot_a', 1], boundSkills: ['s', 2] })
+    patchRaw(bot.id, { boundSkills: ['s', 2], boundMcp: ['m', null] })
     const viaGet = (await reg.get(bot.id))!
     const viaList = (await reg.list()).find((b) => b.id === bot.id)!
-    expect(viaList.canAskBots).toEqual(viaGet.canAskBots)
+    expect(viaList.boundMcp).toEqual(viaGet.boundMcp)
     expect(viaList.boundSkills).toEqual(viaGet.boundSkills)
   })
   it('avatarOrb=false 的老 Bot 迁移成毛绒（原来那条 emoji 方块路径已删）', async () => {

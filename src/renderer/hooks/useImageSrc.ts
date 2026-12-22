@@ -11,7 +11,7 @@ export function useImageSrc(path: string | undefined | null): string | null {
     if (cached) { setSrc(cached); return }
 
     let cancelled = false
-    ;(window as any).claude?.loadImage?.(path).then((dataUrl: string | null) => {
+    ;(window as any).nerve?.loadImage?.(path).then((dataUrl: string | null) => {
       if (cancelled || !dataUrl) return
       cache.set(path, dataUrl)
       setSrc(dataUrl)

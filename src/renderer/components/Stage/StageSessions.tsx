@@ -63,7 +63,7 @@ export function StageSessions({
   // 机器名：进程级常量，进组件取一次
   const [host, setHost] = useState('')
   useEffect(() => {
-    window.claude.getHostname().then(setHost).catch(() => {})
+    window.nerve.getHostname().then(setHost).catch(() => {})
   }, [])
 
   const repo = configCwd ? baseName(configCwd) : ''
@@ -184,7 +184,7 @@ export function StageSessions({
                      * 先删盘再删内存：只删内存的话下次 syncSessions 会把会话带回来，
                      * 看起来像「删不掉」。删除失败就保留原样，别让列表撒谎。
                      */
-                    void window.claude
+                    void window.nerve
                       .deleteSessionRemote(session.id)
                       .then(() => {
                         const store = useChatStore.getState()

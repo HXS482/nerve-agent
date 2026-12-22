@@ -101,7 +101,6 @@ function ThinkStream({ lines, working, maxHeight }: { lines: string[]; working: 
 
 export function ThinkSpot({ messages }: { messages: ChatMessage[] }) {
   const currentSessionId = useChatStore((s) => s.currentSessionId)
-  const workingBots = useChatStore((s) => s.workingBots)
   const isLoading = useChatStore((s) => s.isLoading)
   const [manualExpanded, setManualExpanded] = useState<boolean | null>(null)
   const [doneHold, setDoneHold] = useState(false)
@@ -113,17 +112,7 @@ export function ThinkSpot({ messages }: { messages: ChatMessage[] }) {
   const panelRef = useRef<HTMLDivElement>(null)
   const [crowded, setCrowded] = useState(false)
 
-  /*
-   * 统一画布上几只 Bot 可能同时在思考，但思考层只有一块位置。
-   *
-   * 取舍和动作条一致：自己这一轮在跑优先，否则看被派出去那只的会话 ——
-   * 「它在想什么」和「它在做什么」应该指向同一次运行，不然两块浮层各说各话。
-   */
-  const observedSessionId = useMemo(() => {
-    const others = Object.values(workingBots)
-    if (isLoading && currentSessionId) return currentSessionId
-    return others.length > 0 ? others[others.length - 1] : currentSessionId
-  }, [workingBots, isLoading, currentSessionId])
+  const observedSessionId = currentSessionId
 
   // 最新一段思考文本（观察目标会话最后一个含 thinking 的 assistant 消息）
   const thinking = useMemo(() => {

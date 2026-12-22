@@ -44,7 +44,7 @@ interface GatewayState {
   setBridgeEnabled: (enabled: boolean) => Promise<GatewayActionResult>
 }
 
-const getGatewayAPI = () => window.claude as unknown as GatewayAPI
+const getGatewayAPI = () => window.nerve as unknown as GatewayAPI
 
 let nextLogId = 0
 let refreshPromise: Promise<void> | null = null

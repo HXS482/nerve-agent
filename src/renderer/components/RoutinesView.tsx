@@ -257,6 +257,6 @@ export function RoutinesView({ botId: botIdProp }: RoutinesViewProps = {}) {
 }
 
 async function readRoutines(botId: string): Promise<Routine[]> {
-  const api = (window as any).claude
+  const api = (window as any).nerve
   return (await api.routineList(botId)) as Routine[]
 }

@@ -2,7 +2,6 @@ import { useEffect, useCallback, useRef } from 'react'
 import { useChatStore, Session } from '../stores/chatStore'
 import { useStageStore } from '../stores/stageStore'
 import { useSubagentTracker } from '../stores/subagentTracker'
-import { useHandoffStore } from '../stores/handoffStore'
 import { useTodoStore } from '../stores/todoStore'
 import { useRoutineStore } from '../stores/routineStore'
 import { resolveConfigSessionId } from '../utils/sessionConfigId'
@@ -161,14 +160,14 @@ export function useClaude() {
 
   const syncSessions = useCallback(async () => {
     try {
-      const remoteSessions = await window.claude.listSessions()
+      const remoteSessions = await window.nerve.listSessions()
       console.log('[Nerve] syncSessions remote:', Array.isArray(remoteSessions) ? remoteSessions.length + ' sessions' : remoteSessions)
       if (!Array.isArray(remoteSessions)) return
 
       // 查询 gateway 会话映射，获取 platform 信息
       let platformMap: Record<string, string> = {}
       try {
-        const mappings = await (window.claude as any).gatewaySessions()
+        const mappings = await (window.nerve as any).gatewaySessions()
         if (Array.isArray(mappings)) {
           for (const m of mappings) {
             platformMap[m.sessionId] = m.platform
@@ -234,7 +233,7 @@ export function useClaude() {
     const store = useChatStore.getState()
     if (force || !store.messages.some((m) => m.sessionId === sessionId)) {
       try {
-        const raw = await window.claude.getSessionMessages(sessionId)
+        const raw = await window.nerve.getSessionMessages(sessionId)
         console.log('[Nerve] getSessionMessages raw:', sessionId, Array.isArray(raw) ? raw.length + ' entries' : raw)
         if (!Array.isArray(raw)) return
 
@@ -264,7 +263,7 @@ export function useClaude() {
       }
     }
 
-    window.claude.getSessionUsage(sessionId).then((usage) => {
+    window.nerve.getSessionUsage(sessionId).then((usage) => {
       useChatStore.getState().setSessionUsage(usage)
     }).catch(() => {})
   }, [setSessionId])
@@ -289,26 +288,26 @@ export function useClaude() {
 
   useEffect(() => {
     // Load config from backend
-    window.claude.getConfig().then((cfg) => {
+    window.nerve.getConfig().then((cfg) => {
       if (cfg) setConfig(cfg)
     }).catch(() => {})
 
     // Load available models from Nerve settings.json
-    window.claude.getModels().then((models) => {
+    window.nerve.getModels().then((models) => {
       if (models && models.length > 0) {
         useChatStore.getState().setAvailableModels(models)
       }
     }).catch(() => {})
 
     // Load providers
-    window.claude.getProviders().then((providers) => {
+    window.nerve.getProviders().then((providers) => {
       if (providers && providers.length > 0) {
         useChatStore.getState().setProviders(providers)
       }
     }).catch(() => {})
 
     // Load per-provider models and defaultProvider from settings
-    window.claude.getNerveSettings().then((s: any) => {
+    window.nerve.getNerveSettings().then((s: any) => {
       if (s.defaultProvider) {
         useChatStore.getState().setDefaultProvider(s.defaultProvider)
       }
@@ -324,7 +323,7 @@ export function useClaude() {
     // Sync sessions from SDK
     syncSessions()
 
-    const unsubMessage = window.claude.onMessage((msg) => {
+    const unsubMessage = window.nerve.onMessage((msg) => {
       if (msg.type === 'assistant' && msg.message?.content) {
         // Flush any pending stream text before processing assistant blocks
         // to preserve content ordering (text → tool_use → tool_result)
@@ -463,7 +462,7 @@ export function useClaude() {
      *
      * 只处理「当前正在看的那个会话」：其余会话等用户切过去时自然会重新加载。
      */
-    const unsubSessionUpdated = window.claude.onSessionUpdated?.((updatedSessionId: string) => {
+    const unsubSessionUpdated = window.nerve.onSessionUpdated?.((updatedSessionId: string) => {
       const viewing = getCurrentSessionId()
       if (updatedSessionId === viewing) {
         void loadSessionMessages(updatedSessionId, true)
@@ -479,37 +478,11 @@ export function useClaude() {
       void syncSessions()
     })
 
-    /*
-     * 交接的「正在跑」状态：把它写进 store，侧栏那个 Bot 的头像就会转起来。
-     *
-     * 这份状态只表达在动/不在动 —— 一跳是一整轮 agent，中途没有可靠的进度，
-     * 编个百分比出来只会让人盯着假数字。
-     */
-    const unsubBotActivity = window.claude.onBotActivity?.((activity) => {
-      useChatStore.getState().setBotWorking(activity.botId, activity.threadId, activity.working)
-    })
-
-    /*
-     * 一跳交接的终态。
-     *
-     * 这里只写 store，不重载消息——重载是 SESSION_UPDATED 的活，而且它比这个事件先到
-     * （runner 先 onSettled 再 onOutcome）。两处都拉一遍等于同一个会话重载两次，
-     * 用户正看着的时候内容会闪。
-     */
-    const unsubHandoffSettled = window.claude.onHandoffSettled?.((event) => {
-      useHandoffStore.getState().settle(event)
-      /*
-       * deliver=message 时答复落在目标 Bot 自己的会话，那边可能还没进侧栏。
-       * 刷新一次列表，用户点派工卡跳过去时那个会话才存在。
-       */
-      if (event.landedSessionId !== getCurrentSessionId()) void syncSessions()
-    })
-
-    const unsubHeartbeat = window.claude.onHeartbeat(() => {
+    const unsubHeartbeat = window.nerve.onHeartbeat(() => {
       lastHeartbeat.current = Date.now()
     })
 
-    const unsubError = window.claude.onError((data) => {
+    const unsubError = window.nerve.onError((data) => {
       // 旧 run 迟到的 ERROR（通常是它被取消时抛的）不该影响当前这一轮
       if (data.runId && data.runId !== runIdRef.current) return
       clearWatchdog()
@@ -528,7 +501,7 @@ export function useClaude() {
       demoteInProgressTodos()
     })
 
-    const unsubDone = window.claude.onDone((data) => {
+    const unsubDone = window.nerve.onDone((data) => {
       // 被取消/被顶掉的旧 run 迟到的 DONE：它的 sessionId 是上一轮的，这里若照单全收
       // 会把当前这轮的 loading、todo、临时 id 迁移全搞乱，直接丢
       if (data.runId && data.runId !== runIdRef.current) return
@@ -601,13 +574,13 @@ export function useClaude() {
         pendingTempSessionId.current = null
 
         // Refresh session usage after completion
-        window.claude.getSessionUsage(backendSessionId).then((usage) => {
+        window.nerve.getSessionUsage(backendSessionId).then((usage) => {
           useChatStore.getState().setSessionUsage(usage)
         }).catch(() => {})
       } else if (backendSessionId) {
         // Real session — just refresh usage
         pendingTempSessionId.current = null
-        window.claude.getSessionUsage(backendSessionId).then((usage) => {
+        window.nerve.getSessionUsage(backendSessionId).then((usage) => {
           useChatStore.getState().setSessionUsage(usage)
         }).catch(() => {})
       }
@@ -625,7 +598,7 @@ export function useClaude() {
     })
 
     // Handle stream clear on retry — reset current assistant message
-    const unsubStreamClear = window.claude.onStreamClear(() => {
+    const unsubStreamClear = window.nerve.onStreamClear(() => {
       const store = useChatStore.getState()
       const sessionId = getCurrentSessionId()
       const sessionMsgs = store.messages.filter((m) => m.sessionId === sessionId)
@@ -641,7 +614,7 @@ export function useClaude() {
     })
 
     // Flow items from main process (todo / generated image events for Stage)
-    const unsubFlowItem = window.claude.onFlowItem((data) => {
+    const unsubFlowItem = window.nerve.onFlowItem((data) => {
       // TodoWrite 清单 → todoStore（Stage TaskRows 卡片数据源，按会话隔离存储）
       if (data.type === 'todo') {
         try {
@@ -686,12 +659,12 @@ export function useClaude() {
     })
 
     // Tool approval requests from main process
-    const unsubApproval = window.claude.onToolApprovalRequest((req) => {
+    const unsubApproval = window.nerve.onToolApprovalRequest((req) => {
       useChatStore.getState().addApproval(req)
     })
 
     // AskUser 提问请求（agent 结构化提问）
-    const unsubAskUser = window.claude.onAskUserRequest((req) => {
+    const unsubAskUser = window.nerve.onAskUserRequest((req) => {
       useChatStore.getState().addAsk(req)
     })
 
@@ -710,8 +683,6 @@ export function useClaude() {
       unsubAskUser()
       unsubHeartbeat()
       unsubSessionUpdated?.()
-      unsubBotActivity?.()
-      unsubHandoffSettled?.()
       clearWatchdog()
     }
   }, [addMessage, setLoading, setSessionId, setConfig, updateLastMessage, flushPendingText, addSession, deleteSession, setMessages, syncSessions, getCurrentSessionId, demoteInProgressTodos, clearWatchdog])
@@ -821,7 +792,7 @@ export function useClaude() {
         if (Date.now() - lastHeartbeat.current <= STALL_MS) return
         console.warn('[useClaude] heartbeat lost — run treated as stalled, cancelling')
         clearWatchdog()
-        window.claude.cancel(getCurrentSessionId() ?? undefined)
+        window.nerve.cancel(getCurrentSessionId() ?? undefined)
         addMessage({
           id: `stall-${Date.now()}`,
           role: 'system',
@@ -841,7 +812,7 @@ export function useClaude() {
 
       try {
         // Only pass sessionId to backend if it's a real (persisted) session
-        await window.claude.sendMessage(
+        await window.nerve.sendMessage(
           prompt,
           isRealSession ? sid : undefined,
           files,
@@ -849,8 +820,6 @@ export function useClaude() {
           sessionCwd,
           // 解析结果也写入临时会话，避免默认 Bot 仅显示在 Stage 头部、会话却没有归属。
           botId,
-          // Stage 的整个会话由这一个 Bot 执行：不让它把任务再派给其他 Bot。
-          true,
         )
         clearWatchdog()
       } catch (err: unknown) {
@@ -873,7 +842,7 @@ export function useClaude() {
     clearWatchdog()
     // 带上会话 id：只停这一个会话，别把别的会话的长任务一起 abort 掉
     // （首轮的临时 id 后端不认识，会退回全量取消，停止按钮照常有效）
-    await window.claude.cancel(getCurrentSessionId() ?? undefined)
+    await window.nerve.cancel(getCurrentSessionId() ?? undefined)
     setLoading(false, getCurrentSessionId() ?? undefined)
     // 中断运行 → 当前会话的 in_progress 归一为 pending（completed 保留）
     demoteInProgressTodos()
@@ -898,11 +867,11 @@ export function useClaude() {
   const updateConfig = useCallback(async (partial: Partial<ClaudeConfig>) => {
     // cwd 是"跑在哪"，全局；其余四项可以按会话写
     const sid = resolveConfigSessionIdForActiveWorkspace()
-    if (partial.model) await window.claude.setModel(partial.model, sid)
-    if (partial.provider) await window.claude.setProvider(partial.provider, sid)
-    if (partial.effort) await window.claude.setEffort(partial.effort, sid)
-    if (partial.cwd) await window.claude.setCwd(partial.cwd)
-    if (partial.permissionMode) await window.claude.setPermissionMode(partial.permissionMode, sid)
+    if (partial.model) await window.nerve.setModel(partial.model, sid)
+    if (partial.provider) await window.nerve.setProvider(partial.provider, sid)
+    if (partial.effort) await window.nerve.setEffort(partial.effort, sid)
+    if (partial.cwd) await window.nerve.setCwd(partial.cwd)
+    if (partial.permissionMode) await window.nerve.setPermissionMode(partial.permissionMode, sid)
     setConfig(partial)
   }, [setConfig, resolveConfigSessionIdForActiveWorkspace])
 
@@ -917,7 +886,7 @@ export function useClaude() {
 
   const respondApproval = useCallback((approvalId: string, approved: boolean) => {
     useChatStore.getState().removeApproval(approvalId)
-    window.claude.respondToolApproval({ approvalId, approved })
+    window.nerve.respondToolApproval({ approvalId, approved })
   }, [])
 
   return {

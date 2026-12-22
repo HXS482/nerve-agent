@@ -19,7 +19,7 @@ export function ResizeBorder() {
 
   const startDrag = useCallback(async (edge: Edge, e: React.MouseEvent) => {
     e.preventDefault()
-    const bounds = await (window as any).claude?.windowGetBounds?.()
+    const bounds = await (window as any).nerve?.windowGetBounds?.()
     if (!bounds) return
     dragRef.current = { edge, startX: e.screenX, startY: e.screenY, startBounds: bounds }
 
@@ -33,7 +33,7 @@ export function ResizeBorder() {
       if (drag.edge.includes('e')) { b.width = Math.max(MIN_W, b.width + dx) }
       if (drag.edge.includes('n')) { const h = Math.max(MIN_H, b.height - dy); b.y += b.height - h; b.height = h }
       if (drag.edge.includes('s')) { b.height = Math.max(MIN_H, b.height + dy) }
-      ;(window as any).claude?.windowSetBounds?.(b)
+      ;(window as any).nerve?.windowSetBounds?.(b)
     }
 
     const onUp = () => {

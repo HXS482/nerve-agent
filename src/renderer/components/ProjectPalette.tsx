@@ -56,7 +56,7 @@ export function ProjectPalette({ onSelect }: { onSelect: (path: string) => void 
 
   useEffect(() => {
     if (!open) return
-    window.claude.getHostname().then(setHost).catch(() => {})
+    window.nerve.getHostname().then(setHost).catch(() => {})
   }, [open])
 
   useEffect(() => {
@@ -66,10 +66,10 @@ export function ProjectPalette({ onSelect }: { onSelect: (path: string) => void 
     setError('')
     if (dir === null) {
       setEntries([])
-      window.claude.listRoots().then((r) => { if (alive) setRoots(r) }).catch(() => {})
+      window.nerve.listRoots().then((r) => { if (alive) setRoots(r) }).catch(() => {})
       return () => { alive = false }
     }
-    window.claude.listDir(dir).then((res) => {
+    window.nerve.listDir(dir).then((res) => {
       if (!alive) return
       if (!res.success) {
         setError(res.error || '无法读取目录')

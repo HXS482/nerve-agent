@@ -290,9 +290,17 @@ app.whenReady().then(async () => {
   }
 
   // Initialize TencentDB memory system
-  const memoryCore = new MemoryTdaiCore(projectDir, claude.getSettings())
-  memoryCore.initialize().catch((err) => console.error('[Nerve] MemoryTdaiCore init failed:', err))
-  claude.setMemoryCore(memoryCore)
+  // 记忆是附加能力：构造失败（没填 key、原生模块坏掉等）要降级成
+  // "记忆不可用"，不能让 whenReady 抛错 —— loadFile 在后面，
+  // 一抛窗口就永远空白（全新安装没填 key 时实测如此）。
+  let memoryCore: MemoryTdaiCore | null = null
+  try {
+    memoryCore = new MemoryTdaiCore(projectDir, claude.getSettings())
+    memoryCore.initialize().catch((err) => console.error('[Nerve] MemoryTdaiCore init failed:', err))
+    claude.setMemoryCore(memoryCore)
+  } catch (err) {
+    console.error('[Nerve] 记忆系统初始化失败，本次运行无记忆:', err)
+  }
 
   // Initialize OffloadBridge (context compression for long conversations)
   const offloadSettings = claude.getSettings()
@@ -319,7 +327,12 @@ app.whenReady().then(async () => {
   }
 
   // Initialize plugins
-  await claude.initPlugins()
+  // 同理：插件加载失败/卡住不能挡住界面。失败降级成无插件运行。
+  try {
+    await claude.initPlugins()
+  } catch (err) {
+    console.error('[Nerve] 插件初始化失败，本次运行无插件:', err)
+  }
 
   // 从 settings 加载公网访问配置
   const publicAccess = await getGatewayPublicAccess()
@@ -381,12 +394,6 @@ app.whenReady().then(async () => {
       })
     : null
   scheduler?.start()
-
-  // 上次退出时没跑完的 bot 交接：队列在磁盘上，worker 在进程里，不接就永远不会被执行。
-  // 必须是异步的（它会碰 sqlite），但也不该拖住窗口 —— 所以不 await。
-  void Promise.resolve()
-    .then(() => agentCore.resumeHandoffQueue())
-    .catch((err) => console.warn('[Nerve] 恢复交接队列失败:', err))
 
   // MCP Bridge
   const mcpBridgeConfig = await loadMcpBridgeConfig()
@@ -474,7 +481,7 @@ app.whenReady().then(async () => {
       agentCore.closeToolStores()
       await gateway.stop().catch((err) => { console.warn('[Nerve] gateway stop failed:', err) })
       await mcpBridge.stop().catch(() => {})
-      await memoryCore.destroy().catch(() => {})
+      await memoryCore?.destroy().catch(() => {})
       // 杀掉所有后台作业：一条 sleep 10 或 npm install 不该在 app 退出后继续占着
       try { claude.killAllJobs?.() } catch { /* 尽力而为 */ }
       await claude.close().catch(() => {})

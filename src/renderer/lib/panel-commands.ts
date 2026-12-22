@@ -90,7 +90,7 @@ async function executeGitCommand(raw: string): Promise<PanelCommandResult> {
 
   const cwd = await resolveGitCwd()
   if (!cwd) return failure('当前没有可用的工作区，请先选择项目')
-  const api = (window as any).claude
+  const api = (window as any).nerve
   const command = parsed.command
   useGitStore.getState().clearError()
 

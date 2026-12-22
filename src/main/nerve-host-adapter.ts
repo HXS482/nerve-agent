@@ -47,9 +47,18 @@ export class NerveHostAdapter implements HostAdapter {
 
     // Create OpenAI client for memory operations using extraction config
     const extractionConfig = opts.settings.extraction
+    const apiKey = extractionConfig?.authToken || opts.settings.authToken || ''
+    if (!apiKey) {
+      // 全新安装还没填 key 时不能在这里抛错：OpenAI SDK 对空 apiKey 是
+      // 同步 throw，而本构造器在 app.whenReady 里同步调用，一抛整个
+      // whenReady 就 reject，loadFile 永远走不到，窗口永远空白。
+      // 给个占位 key 让构造成功，真正的提取调用会以 401 失败并被
+      // 记忆管线自己的错误处理接住；用户填了 key 重启即恢复。
+      this.logger.warn('未配置 API key，记忆提取暂不可用（填好 key 后重启恢复）')
+    }
     const client = new OpenAI({
       baseURL: extractionConfig?.baseURL || opts.settings.baseURL?.replace(/\/v1$/, '') || 'https://api.openai.com/v1',
-      apiKey: extractionConfig?.authToken || opts.settings.authToken || '',
+      apiKey: apiKey || 'not-configured',
     })
     // 不再在这里兜底一个硬编码模型名 —— 那正是 L1 提取 404 的来源。
     // 调用方不传时，按 settings 里的覆盖项/主模型回落，且一律过 resolveModelId

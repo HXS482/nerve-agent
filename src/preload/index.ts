@@ -16,9 +16,8 @@ const api = {
     files?: FileAttachment[],
     runId?: string,
     cwd?: string,
-    botId?: string,
-    singleBot?: boolean
-  ) => ipcRenderer.invoke(IPC_CHANNELS.SEND_MESSAGE, { prompt, sessionId, files, runId, cwd, botId, singleBot }),
+    botId?: string
+  ) => ipcRenderer.invoke(IPC_CHANNELS.SEND_MESSAGE, { prompt, sessionId, files, runId, cwd, botId }),
   cancel: (sessionId?: string) => ipcRenderer.invoke(IPC_CHANNELS.CANCEL, sessionId),
   // sessionId 可选：带了只改该会话（主进程写 ctx.config），缺省保持旧的全局写入
   setModel: (model: string, sessionId?: string) =>
@@ -82,23 +81,11 @@ const api = {
     ipcRenderer.on(IPC_CHANNELS.DONE, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.DONE, handler)
   },
-  /** 某个 Bot 正在/不再跑交接的一跳（侧栏头像据此转圈）。 */
-  onBotActivity: (callback: (activity: import('../shared/types').BotActivity) => void) => {
-    const handler = (_event: any, activity: import('../shared/types').BotActivity) => callback(activity)
-    ipcRenderer.on(IPC_CHANNELS.BOT_ACTIVITY, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.BOT_ACTIVITY, handler)
-  },
-  /** 某个会话的内容被别的 Bot 写入了（交接答复落地）。参数是 sessionId。 */
+  /** 某个会话的内容被后台写入了（routine 结果落地）。参数是 sessionId。 */
   onSessionUpdated: (callback: (sessionId: string) => void) => {
     const handler = (_event: any, sessionId: string) => callback(sessionId)
     ipcRenderer.on(IPC_CHANNELS.SESSION_UPDATED, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.SESSION_UPDATED, handler)
-  },
-  /** 一跳交接的终态（成功/失败、落地会话、答复首行），Stage 派工栏据此收尾。 */
-  onHandoffSettled: (callback: (event: import('../shared/types').HandoffSettled) => void) => {
-    const handler = (_event: any, payload: import('../shared/types').HandoffSettled) => callback(payload)
-    ipcRenderer.on(IPC_CHANNELS.HANDOFF_SETTLED, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.HANDOFF_SETTLED, handler)
   },
   onHeartbeat: (callback: () => void) => {
     const handler = () => callback()
@@ -233,12 +220,8 @@ const api = {
   routineDelete: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.ROUTINE_DELETE, id),
   routineSweepStatus: () => ipcRenderer.invoke(IPC_CHANNELS.ROUTINE_SWEEP_STATUS),
   botList: () => ipcRenderer.invoke(IPC_CHANNELS.BOT_LIST),
-  botCreate: (input: { name: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string }) =>
-    ipcRenderer.invoke(IPC_CHANNELS.BOT_CREATE, input),
-  botUpdate: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; canAskBots?: string[] | null; boundSkills?: string[]; boundMcp?: string[] }) =>
+  botUpdate: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; boundSkills?: string[]; boundMcp?: string[] }) =>
     ipcRenderer.invoke(IPC_CHANNELS.BOT_UPDATE, id, patch),
-  sessionBindBot: (sessionId: string, botId: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.SESSION_BIND_BOT, sessionId, botId),
   // MCP Bridge
   mcpBridgeStatus: () => ipcRenderer.invoke(IPC_CHANNELS.MCP_BRIDGE_STATUS),
   mcpBridgeToggle: (enabled: boolean) => ipcRenderer.invoke(IPC_CHANNELS.MCP_BRIDGE_TOGGLE, enabled),
@@ -249,6 +232,6 @@ const api = {
   },
 }
 
-contextBridge.exposeInMainWorld('claude', api)
+contextBridge.exposeInMainWorld('nerve', api)
 
-export type ClaudeAPI = typeof api
+export type NerveAPI = typeof api

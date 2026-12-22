@@ -22,7 +22,7 @@ export function TrafficLights({ style }: { style?: React.CSSProperties }) {
         className="traffic-light traffic-light-close"
         title="关闭"
         aria-label="关闭"
-        onClick={() => window.claude.windowClose()}
+        onClick={() => window.nerve.windowClose()}
       >
         <svg viewBox="0 0 12 12" fill="none" stroke="#4a0002" strokeWidth="2" strokeLinecap="round">
           <path d="M3 3l6 6M9 3l-6 6" />
@@ -33,7 +33,7 @@ export function TrafficLights({ style }: { style?: React.CSSProperties }) {
         className="traffic-light traffic-light-min"
         title="最小化"
         aria-label="最小化"
-        onClick={() => window.claude.windowMinimize()}
+        onClick={() => window.nerve.windowMinimize()}
       >
         <svg viewBox="0 0 12 12" fill="none" stroke="#5a3e00" strokeWidth="2" strokeLinecap="round">
           <path d="M2 6h8" />
@@ -44,7 +44,7 @@ export function TrafficLights({ style }: { style?: React.CSSProperties }) {
         className="traffic-light traffic-light-max"
         title="最大化 / 还原"
         aria-label="最大化"
-        onClick={() => window.claude.windowMaximize()}
+        onClick={() => window.nerve.windowMaximize()}
       >
         <svg viewBox="0 0 12 12" fill="none" stroke="#003a00" strokeWidth="1.5" strokeLinecap="round">
           <path d="M2 8l4-4 4 4M2 4l4 4 4-4" />

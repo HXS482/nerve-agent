@@ -297,7 +297,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
 
   const handlePickFiles = async () => {
     setPlusMenuOpen(false)
-    const files = await window.claude.pickAndReadFiles()
+    const files = await window.nerve.pickAndReadFiles()
     if (files && files.length > 0) {
       setAttachments((prev) => [...prev, ...files])
     }

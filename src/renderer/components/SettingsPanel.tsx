@@ -333,7 +333,7 @@ function PluginsTab() {
   const loadPlugins = async () => {
     setLoading(true)
     try {
-      const list = await (window as any).claude.getPlugins()
+      const list = await (window as any).nerve.getPlugins()
       setPlugins(list || [])
     } catch { setPlugins([]) }
     setLoading(false)
@@ -342,12 +342,12 @@ function PluginsTab() {
   useEffect(() => { loadPlugins() }, [])
 
   const handleToggle = async (pluginId: string, enabled: boolean) => {
-    await (window as any).claude.togglePlugin(pluginId, enabled)
+    await (window as any).nerve.togglePlugin(pluginId, enabled)
     await loadPlugins()
   }
 
   const handleReload = async (pluginId: string) => {
-    await (window as any).claude.reloadPlugin(pluginId)
+    await (window as any).nerve.reloadPlugin(pluginId)
     await loadPlugins()
   }
 
@@ -677,7 +677,7 @@ function StageBgPicker() {
   const handleFile = async (file: File) => {
     if (file.type.startsWith('video/')) {
       const ext = '.' + (file.name.split('.').pop() || 'mp4')
-      const url = await window.claude.saveStageBg(await file.arrayBuffer(), ext)
+      const url = await window.nerve.saveStageBg(await file.arrayBuffer(), ext)
       setStageBg(url)
       return
     }
@@ -856,11 +856,11 @@ function PromptEditorTab({ field, description }: { field: 'soul' | 'persona'; de
   const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => {
-    window.claude.getNerveSettings().then((s: any) => setText(s[field] || '')).catch(() => {})
+    window.nerve.getNerveSettings().then((s: any) => setText(s[field] || '')).catch(() => {})
   }, [field])
 
   const handleSave = async () => {
-    const result = await window.claude.saveNerveSettings({ [field]: text })
+    const result = await window.nerve.saveNerveSettings({ [field]: text })
     if (!result || !result.ok) {
       setSaved(false)
       setSaveError(result?.error || 'Save failed')
@@ -929,7 +929,7 @@ function PersonaTab() {
     setLoading(true)
     setError(null)
     try {
-      const data = await (window as any).claude.brainScan()
+      const data = await (window as any).nerve.brainScan()
       setContent(data?.L3?.content || '')
       setUpdated(data?.L3?.updated || '')
     } catch (e: any) {
@@ -1024,7 +1024,7 @@ function ProviderTab() {
   const [showKeys, setShowKeys] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
-    window.claude.getNerveSettings().then((s: any) => {
+    window.nerve.getNerveSettings().then((s: any) => {
       setBaseURL(s.baseURL || '')
       setAuthToken(s.authToken || '')
       setProviders(s.providers || {})
@@ -1036,13 +1036,13 @@ function ProviderTab() {
   // Refresh the global providers snapshot so General tab / ModelIsland update immediately
   const syncStoreProviders = async () => {
     try {
-      const list = await window.claude.getProviders()
+      const list = await window.nerve.getProviders()
       if (list) useChatStore.getState().setProviders(list)
     } catch {}
   }
 
   const handleSave = async () => {
-    const result = await window.claude.saveNerveSettings({
+    const result = await window.nerve.saveNerveSettings({
       baseURL, authToken,
       modelAliases: aliases,
       providers,
@@ -1075,7 +1075,7 @@ function ProviderTab() {
     setFetchingModels(providerId)
     setFetchError(null)
     try {
-      const result = await window.claude.fetchModels(p.baseURL, p.authToken)
+      const result = await window.nerve.fetchModels(p.baseURL, p.authToken)
       if (result.ok && result.models) {
         // Temp store fetched models (not saved yet — user selects which to save)
         if (providerId === 'anthropic') {
@@ -1100,7 +1100,7 @@ function ProviderTab() {
     const updated = { ...providers, [id]: { type: newType, baseURL: newURL.trim(), authToken: newKey.trim() } }
     setProviders(updated)
     // Auto-persist to disk and reload provider
-    await window.claude.saveNerveSettings({
+    await window.nerve.saveNerveSettings({
       baseURL, authToken,
       modelAliases: aliases,
       providers: updated,
@@ -1128,7 +1128,7 @@ function ProviderTab() {
     // For anthropic base, also update top-level fields
     const saveBaseURL = providerId === 'anthropic' ? baseURL : undefined
     const saveAuthToken = providerId === 'anthropic' ? authToken : undefined
-    await window.claude.saveNerveSettings({
+    await window.nerve.saveNerveSettings({
       baseURL: saveBaseURL,
       authToken: saveAuthToken,
       modelAliases: aliases,
@@ -1148,7 +1148,7 @@ function ProviderTab() {
     setProviders(next)
     const nextDefault = defaultProvider === id ? '' : defaultProvider
     if (defaultProvider === id) setDefaultProvider('')
-    await window.claude.saveNerveSettings({
+    await window.nerve.saveNerveSettings({
       modelAliases: aliases,
       providers: next,
       defaultProvider: nextDefault,
@@ -1568,12 +1568,12 @@ function McpTab() {
     setConnecting(preset.id)
     try {
       const next = { ...servers, [name]: cfg }
-      await window.claude.saveMcpServers(next)
+      await window.nerve.saveMcpServers(next)
       setServers(next)
 
       // token 模式到此为止；OAuth 模式紧接着弹浏览器
       if (mode === 'oauth') {
-        const r = await window.claude.authorizeMcpServer(name)
+        const r = await window.nerve.authorizeMcpServer(name)
         if (!r.ok) {
           setConnectError(`${preset.label}：${r.error || '授权失败'}`)
         }
@@ -1581,8 +1581,8 @@ function McpTab() {
 
       // 状态与授权态各刷新一次
       setTimeout(() => {
-        window.claude.getMcpStatus().then((m) => setStatusMap(m || {})).catch(() => {})
-        window.claude.getMcpOAuthStatus().then((m) => setOauthMap(m || {})).catch(() => {})
+        window.nerve.getMcpStatus().then((m) => setStatusMap(m || {})).catch(() => {})
+        window.nerve.getMcpOAuthStatus().then((m) => setOauthMap(m || {})).catch(() => {})
       }, 900)
 
       setDrafts((d) => ({ ...d, [preset.id]: {} }))
@@ -1593,13 +1593,13 @@ function McpTab() {
   }
 
   useEffect(() => {
-    window.claude.getMcpServers().then((s: Record<string, McpServerConfig>) => {
+    window.nerve.getMcpServers().then((s: Record<string, McpServerConfig>) => {
       setServers(s || {})
     }).catch(() => {})
     // 真实连接状态：挂载拉一次 + 5s 轮询（连接是异步的）
     let alive = true
-    const pull = () => window.claude.getMcpStatus().then((s) => { if (alive) setStatusMap(s || {}) }).catch(() => {})
-    const pullOauth = () => window.claude.getMcpOAuthStatus().then((m) => { if (alive) setOauthMap(m || {}) }).catch(() => {})
+    const pull = () => window.nerve.getMcpStatus().then((s) => { if (alive) setStatusMap(s || {}) }).catch(() => {})
+    const pullOauth = () => window.nerve.getMcpOAuthStatus().then((m) => { if (alive) setOauthMap(m || {}) }).catch(() => {})
     pull()
     pullOauth()
     const timer = setInterval(pull, 5000)
@@ -1610,12 +1610,12 @@ function McpTab() {
     setAuthorizing(name)
     setAuthError(null)
     try {
-      const r = await window.claude.authorizeMcpServer(name)
+      const r = await window.nerve.authorizeMcpServer(name)
       if (!r.ok) setAuthError(`${name}：${r.error || '授权失败'}`)
       else {
-        window.claude.getMcpOAuthStatus().then((m) => setOauthMap(m || {})).catch(() => {})
+        window.nerve.getMcpOAuthStatus().then((m) => setOauthMap(m || {})).catch(() => {})
         setTimeout(() => {
-          window.claude.getMcpStatus().then((s) => setStatusMap(s || {})).catch(() => {})
+          window.nerve.getMcpStatus().then((s) => setStatusMap(s || {})).catch(() => {})
         }, 800)
       }
     } finally {
@@ -1624,10 +1624,10 @@ function McpTab() {
   }
 
   const handleSave = async () => {
-    await window.claude.saveMcpServers(servers)
+    await window.nerve.saveMcpServers(servers)
     // 主进程保存后已触发热重载，稍等连接结果再刷新状态
     setTimeout(() => {
-      window.claude.getMcpStatus().then((s) => setStatusMap(s || {})).catch(() => {})
+      window.nerve.getMcpStatus().then((s) => setStatusMap(s || {})).catch(() => {})
     }, 1000)
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
@@ -1967,7 +1967,7 @@ function SkillsTab() {
   const [skills, setSkills] = useState<Skill[]>([])
 
   useEffect(() => {
-    window.claude.getSkills().then((s: Skill[]) => {
+    window.nerve.getSkills().then((s: Skill[]) => {
       setSkills(s || [])
     }).catch(() => {})
   }, [])
@@ -1977,7 +1977,7 @@ function SkillsTab() {
     if (!skill) return
     const newEnabled = !skill.enabled
     setSkills(skills.map((s) => s.id === id ? { ...s, enabled: newEnabled } : s))
-    await window.claude.toggleSkill(id, newEnabled)
+    await window.nerve.toggleSkill(id, newEnabled)
   }
 
   return (
@@ -2026,7 +2026,7 @@ function VoiceTab() {
   const [providerInfo, setProviderInfo] = useState<{ baseURL: string; hasKey: boolean }>({ baseURL: '', hasKey: false })
 
   useEffect(() => {
-    window.claude.getNerveSettings().then((s: any) => {
+    window.nerve.getNerveSettings().then((s: any) => {
       setEndpoint(s.sttEndpoint || '')
       setApiKey(s.sttApiKey || '')
       setModel(s.sttModel || 'whisper-1')
@@ -2035,7 +2035,7 @@ function VoiceTab() {
   }, [])
 
   const handleSave = async () => {
-    await window.claude.saveNerveSettings({ sttEndpoint: endpoint, sttApiKey: apiKey, sttModel: model })
+    await window.nerve.saveNerveSettings({ sttEndpoint: endpoint, sttApiKey: apiKey, sttModel: model })
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
   }
@@ -2058,7 +2058,7 @@ function VoiceTab() {
 
       const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' })
       const arrayBuffer = await blob.arrayBuffer()
-      const result = await window.claude.transcribeAudio(new Uint8Array(arrayBuffer), blob.type)
+      const result = await window.nerve.transcribeAudio(new Uint8Array(arrayBuffer), blob.type)
       setTestResult(result.ok
         ? { ok: true, error: result.text ? `Heard: "${result.text}"` : undefined }
         : { ok: false, error: result.error }
@@ -2149,13 +2149,13 @@ function ChannelsTab() {
   const [publicAccessToken, setPublicAccessToken] = useState('')
 
   useEffect(() => {
-    (window.claude as any).gatewayChannelsGet().then((chs: GatewayChannel[]) => {
+    (window.nerve as any).gatewayChannelsGet().then((chs: GatewayChannel[]) => {
       setChannels(chs || {})
       const cfg: Record<string, Record<string, string>> = {}
       for (const ch of chs) cfg[ch.id] = { ...ch.config }
       setEditConfig(cfg)
     }).catch(() => {})
-    ;(window.claude as any).gatewayProxyGet().then((p: any) => {
+    ;(window.nerve as any).gatewayProxyGet().then((p: any) => {
       if (p) {
         setProxyEnabled(p.enabled ?? false)
         setProxyHost(p.host ?? '127.0.0.1')
@@ -2163,7 +2163,7 @@ function ChannelsTab() {
         setProxyProtocol(p.protocol ?? 'http')
       }
     }).catch(() => {})
-    ;(window.claude as any).gatewayPublicAccessGet().then((pa: any) => {
+    ;(window.nerve as any).gatewayPublicAccessGet().then((pa: any) => {
       if (pa) {
         setPublicAccessEnabled(pa.publicAccess ?? false)
         setPublicAccessToken(pa.token ?? '')
@@ -2173,20 +2173,20 @@ function ChannelsTab() {
 
   const handleSave = async () => {
     // 保存代理配置
-    await (window.claude as any).gatewayProxySave({
+    await (window.nerve as any).gatewayProxySave({
       enabled: proxyEnabled,
       host: proxyHost,
       port: parseInt(proxyPort) || 7890,
       protocol: proxyProtocol,
     })
     // 保存公网访问配置
-    await (window.claude as any).gatewayPublicAccessSave({
+    await (window.nerve as any).gatewayPublicAccessSave({
       publicAccess: publicAccessEnabled,
       token: publicAccessToken || undefined,
     })
     // 把 editConfig 同步回 channels
     const updated = channels.map(ch => ({ ...ch, config: editConfig[ch.id] || ch.config }))
-    await (window.claude as any).gatewayChannelsSave(updated)
+    await (window.nerve as any).gatewayChannelsSave(updated)
     setChannels(updated)
     setSaved(true)
     const savedId = expanded

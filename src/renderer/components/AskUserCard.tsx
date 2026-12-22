@@ -188,7 +188,7 @@ function AskUserCardInner({ ask }: { ask: AskUserRequest }) {
 
   const send = () => {
     if (advanceTimer.current) clearTimeout(advanceTimer.current)
-    window.claude.respondAskUser({ askId: ask.askId, answers: buildAnswers() })
+    window.nerve.respondAskUser({ askId: ask.askId, answers: buildAnswers() })
     setSent(true)
     closeTimer.current = setTimeout(() => removeAsk(ask.askId), SENT_CLOSE_MS)
   }
@@ -196,7 +196,7 @@ function AskUserCardInner({ ask }: { ask: AskUserRequest }) {
   /* 关闭/跳过到底：回应当前已答内容（可为空），绝不挂起 agent */
   const dismiss = () => {
     if (advanceTimer.current) clearTimeout(advanceTimer.current)
-    window.claude.respondAskUser({ askId: ask.askId, answers: buildAnswers() })
+    window.nerve.respondAskUser({ askId: ask.askId, answers: buildAnswers() })
     removeAsk(ask.askId)
   }
 

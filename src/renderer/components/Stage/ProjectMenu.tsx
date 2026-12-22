@@ -19,8 +19,8 @@ export function ProjectMenu({ onSelectProject, onNewProject, onClose }: Props) {
   const [active, setActive] = useState(0)
 
   useEffect(() => {
-    window.claude.getRecentProjects().then(setProjects).catch(() => {})
-    window.claude.getHostname().then(setHost).catch(() => {})
+    window.nerve.getRecentProjects().then(setProjects).catch(() => {})
+    window.nerve.getHostname().then(setHost).catch(() => {})
   }, [])
 
   // 当前项目置顶（与参考图一致：第一行就是当前仓库），其余按最近使用排序；

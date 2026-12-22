@@ -50,17 +50,6 @@ export interface BotInfo {
   homeSessionId: string
   boundSkills: string[]
   boundMcp: string[]
-  /**
-   * 这个 Bot 允许把活派给哪些 Bot（message_bot 的授权）。
-   *
-   * - null / undefined：所有其他 Bot 都能问（老 Bot 文件没有这个字段，落地成 null，保证开箱可用）
-   * - []：谁都不能问，这时 message_bot 工具**根本不会出现在工具列表里**
-   * - [id, ...]：只允许这些
-   *
-   * 为什么不给空数组当默认：默认拒绝会让「刚建好两个 Bot 想让他们协作」变成一个需要
-   * 到处翻设置才能解决的空转问题；而默认全开的风险由深度闸和扇出闸兜住。
-   */
-  canAskBots: string[] | null
   createdAt: number
   updatedAt: number
 }
@@ -85,14 +74,10 @@ export class BotRegistry {
 
   /**
    * 字段归一化。read() 与 list() 共用同一份，别再各写一遍 ——
-   * 只改一处会让「自己眼里」和「同事眼里」的同一个 Bot 长得不一样。
+   * 只改一处会让不同入口读到的同一个 Bot 长得不一样。
    *
-   * canAskBots 必须在这里收窄类型：文件是手改得动的，写成字符串时
-   * `grant.includes(id)` 会退化成子串匹配（能越权问到不该问的 Bot），
-   * 写成数字/对象则让整轮抛错。非法值一律当 null（= 老 Bot 的默认，全开）。
    */
   private normalize(raw: BotInfo): BotInfo {
-    const grant = raw.canAskBots
     return {
       ...raw,
       group: raw.group ?? '',
@@ -110,9 +95,6 @@ export class BotRegistry {
             : 'flat',
       // 表情：不认识的值一律落到 neutral，别让脏数据把头像画成没有眼睛
       avatarMood: raw.avatarMood === 'happy' ? 'happy' : 'neutral',
-      canAskBots: Array.isArray(grant)
-        ? grant.filter((id): id is string => typeof id === 'string')
-        : null,
       boundSkills: Array.isArray(raw.boundSkills)
         ? raw.boundSkills.filter((id): id is string => typeof id === 'string')
         : [],
@@ -163,7 +145,7 @@ export class BotRegistry {
     return this.create({ name: 'Assistant', isDefault: true })
   }
 
-  async create(input: { name: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; isDefault?: boolean; canAskBots?: string[] | null; boundSkills?: string[]; boundMcp?: string[] }): Promise<BotInfo> {
+  async create(input: { name: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; isDefault?: boolean; boundSkills?: string[]; boundMcp?: string[] }): Promise<BotInfo> {
     const now = Date.now()
     const bot: BotInfo = {
       id: `bot_${randomUUID()}`,
@@ -179,7 +161,6 @@ export class BotRegistry {
       homeSessionId: input.homeSessionId ?? '',
       boundSkills: input.boundSkills ?? [],
       boundMcp: input.boundMcp ?? [],
-      canAskBots: input.canAskBots ?? null,
       createdAt: now,
       updatedAt: now,
     }
@@ -187,7 +168,7 @@ export class BotRegistry {
     return bot
   }
 
-  async update(id: string, patch: Partial<Pick<BotInfo, 'name' | 'group' | 'emoji' | 'avatarColor' | 'avatarShape' | 'avatarMaterial' | 'avatarMood' | 'instructions' | 'homeSessionId' | 'boundSkills' | 'boundMcp' | 'canAskBots'>>): Promise<BotInfo> {
+  async update(id: string, patch: Partial<Pick<BotInfo, 'name' | 'group' | 'emoji' | 'avatarColor' | 'avatarShape' | 'avatarMaterial' | 'avatarMood' | 'instructions' | 'homeSessionId' | 'boundSkills' | 'boundMcp'>>): Promise<BotInfo> {
     const bot = await this.read(id)
     if (!bot) throw new Error(`Bot not found: ${id}`)
     const merged: BotInfo = { ...bot, ...patch, updatedAt: Date.now() }

@@ -115,15 +115,9 @@ export const IPC_CHANNELS = {
   ROUTINE_DELETE: 'routine:delete',
   ROUTINE_SWEEP_STATUS: 'routine:sweepStatus',
   BOT_LIST: 'bot:list',
-  BOT_CREATE: 'bot:create',
   BOT_UPDATE: 'bot:update',
-  SESSION_BIND_BOT: 'session:bindBot',
-  /** 会话内容被别的 Bot 写入了（交接答复落地）：渲染层据此重新拉一次消息 */
+  /** 会话内容被后台写入（routine 结果落地）：渲染层据此重新拉一次消息 */
   SESSION_UPDATED: 'session:updated',
-  /** 某个 Bot 正在/不再跑交接的一跳（侧栏按它画转圈） */
-  BOT_ACTIVITY: 'bot:activity',
-  /** 一跳交接有了终态（答复已落地 / 彻底失败）：Stage 的派工栏靠它收尾 */
-  HANDOFF_SETTLED: 'handoff:settled',
   MCP_BRIDGE_STATUS: 'mcp-bridge:status',
   MCP_BRIDGE_TOGGLE: 'mcp-bridge:toggle',
 } as const
@@ -148,35 +142,10 @@ export interface SendMessagePayload {
   /** 本轮所属 Bot。给了就把会话绑定到这个 Bot（侧栏按 Bot 组织会话）。 */
   botId?: string
   /**
-   * 单 Bot 执行模式（Stage）：本轮不向模型暴露同事名单/message_bot。
-   * 缺省 false，保持 chat 与旧调用的多 Bot 交接能力不变。
-   */
-  singleBot?: boolean
-  /**
    * 本轮的 botId 是否要写成会话的归属。默认 true。
-   *
-   * routine 触发时必须传 false：它以创建者的 Bot 身份跑，但那不代表用户的会话
-   * 换了主人 —— 无条件写会把用户刚切到 B 的会话静默改回 A。
+   * routine 触发时传 false：它以创建者的身份跑，但不代表会话换了主人。
    */
   bindSession?: boolean
-  /**
-   * Bot 交接（message_bot）的传递链，只有「被别的 Bot 派起来的一轮」才带。
-   *
-   * depth 由派发方 +1 后塞进来，chain 一路追加，所以 A→B→C→A 这种环会在深度闸处被拒。
-   * 刻意放在载荷里而不是让模型自己报：模型能改的数字等于没有闸。
-   */
-  handoff?: {
-    depth: number
-    chain: string[]
-    /**
-     * 这条链的起点会话（用户真正在看的那个）。
-     *
-     * 被派起来的一轮跑在一次性 scratch 会话里，它若再往下派，用 scratch 会话当
-     * 投递目标的话，答复会落进一个马上被删掉的会话 —— 用户永远看不到。所以起点会话
-     * 必须跟着载荷一路传下去。
-     */
-    threadId?: string
-  }
 }
 
 /** 一轮 run 的结束原因：abort 收尾不能报成 complete，否则中断和跑完在 UI 上同形 */
@@ -247,48 +216,6 @@ export interface ContentBlock {
   approvalId?: string
   approved?: boolean
   reason?: string
-}
-
-/**
- * 一个 Bot 此刻是否在跑交接的一跳。
- *
- * 只表达「在动 / 不在动」，不表达进度：一跳是一整轮 agent，中途没有可靠的百分比，
- * 编一个出来只会让人盯着一个假数字。
- *
- * threadId 是发起方会话 —— 侧栏只在「这个 Bot 与我正在看的会话有关」时才该亮状态，
- * 否则别的会话里它干活会让我这边的头像跟着闪。
- */
-export interface BotActivity {
-  botId: string
-  botName: string
-  threadId: string
-  working: boolean
-}
-
-/**
- * 一跳交接的终态。
- *
- * 与 BotActivity 分开：那边只回答「在动 / 不在动」，这边要回答「它干完了吗、
- * 干成什么样、结果在哪个会话」。Stage 的派工栏需要后者，否则只能一直转圈。
- */
-export interface HandoffSettled {
-  /** 发起方会话：Stage 只对正在看的会话展示派工状态。 */
-  threadId: string
-  fromBotId: string
-  fromName?: string
-  /** 被派出去干活的 Bot。派工栏的头像、名字、emoji 都以它为准。 */
-  toBotId: string
-  toName?: string
-  /**
-   * done —— 答复已写进会话；error —— 重试到上限，会话里会有一条发起方的「没回来」。
-   * 注意 error 的落地会话是发起方会话，done 可能是目标 Bot 自己的会话（deliver=message）。
-   */
-  outcome: 'done' | 'error'
-  /** 答复真正写进的会话；点击派工卡跳这里。 */
-  landedSessionId: string
-  /** 答复首行 / 失败原因，≤120 字；派工栏 tooltip 与短提示共用。 */
-  preview?: string
-  at: number
 }
 
 export interface ChatMessage {

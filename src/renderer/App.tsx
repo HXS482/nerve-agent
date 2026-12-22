@@ -24,8 +24,8 @@ export default function App() {
     const apply = (maximized: boolean) => {
       document.documentElement.setAttribute('data-window-maximized', maximized ? 'true' : 'false')
     }
-    void window.claude.windowIsMaximized?.().then(apply).catch(() => {})
-    const off = window.claude.onMaximizedChanged?.(apply)
+    void window.nerve.windowIsMaximized?.().then(apply).catch(() => {})
+    const off = window.nerve.onMaximizedChanged?.(apply)
     return () => off?.()
   }, [])
 
