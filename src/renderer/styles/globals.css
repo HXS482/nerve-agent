@@ -851,6 +851,7 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
    亮色是实一档的白玻璃 + 深色发丝线压亮纸面，换主题整套跟随 */
 :root {
   --stage-paper: #030303;
+  --stage-sidebar-surface: #0b0c0f;
   --stage-frame: #0a0a0a;
   --stage-frost: rgba(255, 255, 255, 0.03);
   --stage-ring: rgba(255, 255, 255, 0.22);
@@ -868,6 +869,7 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
 [data-theme="light"] {
   /* 纸面与 chat 模式的 --bg-chat-surface 同色，两种模式切过去底不会「褪一档」 */
   --stage-paper: #f8f9fa;
+  --stage-sidebar-surface: #f1f3f6;
   --stage-frame: #f8f9fa;
   --stage-frost: rgba(0, 0, 0, 0.04);
   --stage-ring: rgba(0, 0, 0, 0.16);
@@ -2759,6 +2761,27 @@ html[data-window-maximized='true'] .stage-shell {
   display: flex;
   min-height: 0;
 }
+.stage-main[data-panel-open='true']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: var(--stage-sidebar-width, 0px);
+  z-index: 0;
+  width: 16px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 0 100%, transparent 15.5px, var(--stage-sidebar-surface) 16px)
+      top left / 16px 16px no-repeat,
+    radial-gradient(circle at 0 0, transparent 15.5px, var(--stage-sidebar-surface) 16px)
+      bottom left / 16px 16px no-repeat;
+}
+.stage-main[data-panel-open='true'] > .stage-content {
+  position: relative;
+  z-index: 1;
+  border: 1px solid var(--stage-border-faint);
+  border-radius: 16px;
+}
 .stage-content {
   position: relative;
   flex: 1;
@@ -2768,9 +2791,8 @@ html[data-window-maximized='true'] .stage-shell {
   flex-direction: column;
   overflow: hidden;
 }
-/* Stage 内嵌右栏：作为主区 flex sibling，打开时画布自然缩窄。
-   它和左侧 Stage 共用同一张外框，只通过一条竖向分割线分区，
-   不额外套边、阴影或外层留缝，避免视觉上变成第二张卡片。 */
+/* Stage 右侧抽屉栏：展开时作为贴右的独立列，把主画布自然推窄。
+   圆角只属于左侧 Stage 容器，右栏本身不套卡片，和参考布局保持同一层级。 */
 .stage-right-sidebar {
   position: relative;
   flex: 0 0 auto;
@@ -2778,8 +2800,10 @@ html[data-window-maximized='true'] .stage-shell {
   height: 100%;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  border-left: 1px solid var(--border-subtle);
+  /* 玻璃输入框的投影画布会外扩到宿主之外，不能贴着分界线直接裁掉，
+     否则会在 stage / 侧栏交界处留下笔直的直角裁边。 */
+  overflow: clip;
+  overflow-clip-margin: 64px;
   color: var(--text-on-surface);
   /* 输入区露出与主画布相同的 Stage 背景，供 clear 玻璃采样；
      内容区自己在 body 上铺回纸面，避免整栏不透明底把玻璃压平。 */
@@ -2817,7 +2841,7 @@ html[data-window-maximized='true'] .stage-shell {
   overflow-y: auto;
   overflow-x: hidden;
   padding-top: 40px;
-  background: var(--stage-paper);
+  background: var(--stage-sidebar-surface);
 }
 .stage-sidebar-input {
   position: relative;
@@ -2825,6 +2849,7 @@ html[data-window-maximized='true'] .stage-shell {
   flex: 0 0 auto;
   width: 100%;
   padding: 8px 10px 10px;
+  background: var(--stage-sidebar-surface);
 }
 .stage-sidebar-input-row,
 .stage-sidebar-input-column {
@@ -2834,6 +2859,38 @@ html[data-window-maximized='true'] .stage-shell {
 .stage-sidebar-input-column {
   display: flex;
   flex-direction: column;
+}
+.stage-sidebar-command-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-height: 44px;
+  margin: 0 4px 6px;
+  overflow-y: auto;
+  color: var(--text-on-surface-variant);
+  font-size: 10.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.stage-sidebar-command-dot {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: #34a853;
+}
+.stage-sidebar-command-feedback[data-tone='warning'] {
+  color: var(--text-on-surface-variant);
+}
+.stage-sidebar-command-feedback[data-tone='warning'] .stage-sidebar-command-dot {
+  background: #d9a441;
+}
+.stage-sidebar-command-feedback[data-tone='error'] {
+  color: var(--error);
+}
+.stage-sidebar-command-feedback[data-tone='error'] .stage-sidebar-command-dot {
+  background: var(--error);
 }
 .stage-sidebar-input .stage-composer {
   width: 100%;
@@ -2854,17 +2911,17 @@ html[data-window-maximized='true'] .stage-shell {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--accent-primary);
-  color: var(--accent-on-primary);
+  background: transparent;
+  color: var(--text-on-surface-variant);
   cursor: pointer;
-  transition: opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 .stage-sidebar-send:hover:not(:disabled) {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
+  background: var(--stage-hover);
+  color: var(--text-on-surface);
 }
 .stage-sidebar-send:active:not(:disabled) {
-  transform: translateY(0);
+  background: var(--stage-hover-strong);
 }
 .stage-sidebar-send:focus-visible {
   outline: 2px solid var(--accent-primary);
@@ -2873,6 +2930,9 @@ html[data-window-maximized='true'] .stage-shell {
 .stage-sidebar-send:disabled {
   opacity: 0.32;
   cursor: default;
+}
+.stage-sidebar-send-spinner {
+  animation: spin 0.8s linear infinite;
 }
 .stage-git-panel,
 .stage-git-view,
@@ -2936,7 +2996,7 @@ html[data-window-maximized='true'] .stage-shell {
 }
 .stage-panel-action.is-active,
 .stage-panel-action[data-active='true'] {
-  background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
+  background: transparent;
   color: var(--accent-primary);
 }
 /* 会话抽屉 */

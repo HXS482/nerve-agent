@@ -181,7 +181,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
       )}
 
       {/* 主体：产物空间 + 固定状态点 */}
-      <div className="stage-main">
+      <div className="stage-main" data-panel-open={panelOpen ? 'true' : 'false'}>
         <div className="stage-content">
           <Stage messages={claude.messages} onEmptyChange={setStageEmpty} />
           <StageActBar messages={claude.messages} />
@@ -193,8 +193,6 @@ export function StageShell({ claude, onOpenSettings }: Props) {
           view={panelView}
           width={panelWidthRef.current}
           stageBotId={stageBot?.id ?? null}
-          onSend={claude.send}
-          isLoading={claude.isLoading}
           onWidthCommit={(width) => {
             panelWidthRef.current = width
           }}

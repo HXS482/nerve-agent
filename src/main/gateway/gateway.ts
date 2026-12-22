@@ -265,6 +265,20 @@ export class NerveGateway extends EventEmitter {
         this.log('error', `Failed to create adapter ${ch.name}: ${err}`)
       }
     }
+
+    // 运行中热重载：旧适配器已在上面断开，新建后要把启用的重新连上。
+    // 否则在 Gateway 面板切换一个适配器会把其他适配器也留在断开状态。
+    if (this.running) {
+      for (const [name, adapter] of this.adapters.entries()) {
+        try {
+          this.log('info', `Starting adapter: ${name}`)
+          await adapter.connect()
+          this.log('info', `Adapter ${name} started`)
+        } catch (err) {
+          this.log('error', `Failed to start adapter ${name}: ${err}`)
+        }
+      }
+    }
   }
 
   /**

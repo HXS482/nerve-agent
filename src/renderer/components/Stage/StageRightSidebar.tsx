@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useShallow } from 'zustand/react/shallow'
 import { followGlass } from '../liquid-glass/glass-layer'
@@ -9,31 +9,42 @@ import { RoutinesView } from '../RoutinesView'
 import { DiffLineView } from '../DiffLineView'
 import { StageSidebarInput } from './StageSidebarInput'
 import { parseUnifiedDiff } from '../../lib/diff-parser'
+import { executePanelCommand } from '../../lib/panel-commands'
 
 export type StagePanelView = 'git' | 'gateway' | 'routines'
+
+const COMMAND_INPUTS: Record<StagePanelView, { placeholder: string; ariaLabel: string }> = {
+  git: {
+    placeholder: 'Git 操作，如：提交并推送 修复输入框',
+    ariaLabel: '输入并执行 Git 操作',
+  },
+  gateway: {
+    placeholder: 'Gateway 控制，如：启动、停止、启用 Telegram',
+    ariaLabel: '输入并执行 Gateway 操作',
+  },
+  routines: {
+    placeholder: '创建任务，如：每天 09:00 总结昨日进展',
+    ariaLabel: '输入并创建定时任务',
+  },
+}
 
 interface Props {
   open: boolean
   view: StagePanelView
   width: number
   stageBotId: string | null
-  onSend: (prompt: string) => void
-  isLoading: boolean
   onWidthCommit: (width: number) => void
 }
 
 /**
- * Stage 内嵌右栏：复用 Git / Gateway / Routines 面板内容，
- * 但拥有独立的显隐、宽度和定位。作为 `.stage-main` 的 flex sibling，
- * 打开时让主画布自然缩窄，不用 fixed 浮层盖住内容。
+ * Stage 右侧抽屉栏：复用 Git / Gateway / Routines 面板内容。
+ * 展开时占据右侧一列并让主画布自然缩窄，左侧 Stage 保持独立圆角面板。
  */
 export function StageRightSidebar({
   open,
   view,
   width,
   stageBotId,
-  onSend,
-  isLoading,
   onWidthCommit,
 }: Props) {
   const [liveWidth, setLiveWidth] = useState(width)
@@ -53,6 +64,11 @@ export function StageRightSidebar({
       {view === 'routines' && <RoutinesView botId={stageBotId} />}
     </>
   ), [view, stageBotId])
+
+  const handleCommandSubmit = useCallback(
+    (command: string) => executePanelCommand(view, command, { botId: stageBotId }),
+    [view, stageBotId],
+  )
 
   const handleResizeStart = (event: React.MouseEvent) => {
     event.preventDefault()
@@ -130,7 +146,12 @@ export function StageRightSidebar({
           <div className="stage-right-sidebar-body">
             {panelContent}
           </div>
-          <StageSidebarInput onSend={onSend} isLoading={isLoading} />
+          <StageSidebarInput
+            key={view}
+            placeholder={COMMAND_INPUTS[view].placeholder}
+            ariaLabel={COMMAND_INPUTS[view].ariaLabel}
+            onSubmit={handleCommandSubmit}
+          />
         </motion.aside>
       )}
     </AnimatePresence>
