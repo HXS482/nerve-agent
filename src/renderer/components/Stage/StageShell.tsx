@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { useClaude } from '../../hooks/useClaude'
 import { useStageStore } from '../../stores/stageStore'
 import { useChatStore } from '../../stores/chatStore'
@@ -29,11 +29,12 @@ interface Props {
 // StageShell —— Stage 模式的独立界面骨架
 // 顶栏（交通灯 + 会话抽屉 + 面板入口 + 模型 + 设置）+ 产物空间 + 固定状态点
 export function StageShell({ claude, onOpenSettings }: Props) {
+  const shellRef = useRef<HTMLDivElement>(null)
   const [sessionsOpen, setSessionsOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [panelOpen, setPanelOpen] = useState(false)
   const [panelView, setPanelView] = useState<StagePanelView>('git')
-  const [panelWidth, setPanelWidth] = useState(320)
+  const panelWidthRef = useRef(320)
   // 空会话：Stage 中间有 EmptyState 的 Bot，顶栏这只就隐身 —— 否则两个头像叠在一起
   const [stageEmpty, setStageEmpty] = useState(false)
   const stageBg = useChatStore((s) => s.stageBg)
@@ -62,6 +63,30 @@ export function StageShell({ claude, onOpenSettings }: Props) {
     void useRoutineStore.getState().loadBots()
   }, [])
 
+  // 顶栏 Bot 以主画布为中心，而不是以整个窗口为中心：侧栏展开、收起或拖拽时，
+  // 每帧把侧栏的真实渲染宽度同步给根节点，CSS 再用它计算 50% 的位置。
+  useLayoutEffect(() => {
+    const shell = shellRef.current
+    if (!shell) return
+    const syncSidebarWidth = () => {
+      const sidebar = shell.querySelector<HTMLElement>('.stage-right-sidebar')
+      const width = sidebar?.getBoundingClientRect().width ?? 0
+      shell.style.setProperty('--stage-sidebar-width', `${width}px`)
+      shell.style.setProperty('--stage-input-right-inset', `${width > 0.5 ? width + 22 : 4}px`)
+    }
+    syncSidebarWidth()
+    const sidebar = shell.querySelector<HTMLElement>('.stage-right-sidebar')
+    const observer = sidebar && typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(syncSidebarWidth)
+      : null
+    if (sidebar && observer) observer.observe(sidebar)
+    window.addEventListener('resize', syncSidebarWidth)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', syncSidebarWidth)
+    }
+  }, [panelOpen])
+
   const togglePanel = (view: StagePanelView) => {
     if (panelOpen && panelView === view) {
       setPanelOpen(false)
@@ -72,7 +97,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
   }
 
   return (
-    <div className="stage-shell">
+    <div ref={shellRef} className="stage-shell">
       {/* 背景：仅自定义壁纸（图片/视频/HTML）；无壁纸时露出纯纸面。
           刻意不加 glisse 的 data-glisse-backdrop：那会让玻璃改用 WebGL 直接
           绘制这块壁纸、把玻璃背后的真实内容（卡片、文字）整个替换掉。
@@ -166,9 +191,13 @@ export function StageShell({ claude, onOpenSettings }: Props) {
         <StageRightSidebar
           open={panelOpen}
           view={panelView}
-          width={panelWidth}
+          width={panelWidthRef.current}
           stageBotId={stageBot?.id ?? null}
-          onWidth={(width) => setPanelWidth(width)}
+          onSend={claude.send}
+          isLoading={claude.isLoading}
+          onWidthCommit={(width) => {
+            panelWidthRef.current = width
+          }}
         />
       </div>
 
@@ -180,8 +209,6 @@ export function StageShell({ claude, onOpenSettings }: Props) {
         onSelectModel={(model, providerId) =>
           claude.updateConfig({ model, ...(providerId ? { provider: providerId } : {}) })
         }
-        workingDirectory={claude.config.cwd}
-        rightInset={panelOpen ? panelWidth + 22 : 4}
       />
 
       {/* 选中文字的上下文 AI 操作条（stage：旁白/卡片文字划选） */}

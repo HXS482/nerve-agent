@@ -444,14 +444,6 @@ html[data-theme="dark"] {
   outline-offset: 2px;
 }
 
-/* 状态行要跳过两侧各一枚 40 的独立按钮（加号 / 发送），和胶囊左右缘对齐：
-   48 = 按钮 40 + 间距 8。 */
-.stage-input-status {
-  width: calc(100% - 44px - 44px);
-  margin-left: 44px;
-  margin-right: 44px;
-}
-
 .stage-composer {
   position: relative;
   display: flex;
@@ -761,7 +753,8 @@ html[data-theme="dark"] {
    在跑的全部露出来，当前那只永远在最右（44px），点它回聊天。 */
 .stage-workbar {
   position: absolute;
-  left: 50%;
+  /* 以左侧主画布为中心：右栏展开或拖拽时由 StageShell 同步实际宽度 */
+  left: calc((100% - var(--stage-sidebar-width, 0px)) / 2);
   top: 8px;
   transform: translateX(-50%);
   z-index: 31;
@@ -2788,7 +2781,9 @@ html[data-window-maximized='true'] .stage-shell {
   overflow: hidden;
   border-left: 1px solid var(--border-subtle);
   color: var(--text-on-surface);
-  background: var(--stage-paper);
+  /* 输入区露出与主画布相同的 Stage 背景，供 clear 玻璃采样；
+     内容区自己在 body 上铺回纸面，避免整栏不透明底把玻璃压平。 */
+  background: transparent;
   z-index: 28;
 }
 .stage-right-sidebar-handle {
@@ -2822,6 +2817,62 @@ html[data-window-maximized='true'] .stage-shell {
   overflow-y: auto;
   overflow-x: hidden;
   padding-top: 40px;
+  background: var(--stage-paper);
+}
+.stage-sidebar-input {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 auto;
+  width: 100%;
+  padding: 8px 10px 10px;
+}
+.stage-sidebar-input-row,
+.stage-sidebar-input-column {
+  width: 100%;
+  min-width: 0;
+}
+.stage-sidebar-input-column {
+  display: flex;
+  flex-direction: column;
+}
+.stage-sidebar-input .stage-composer {
+  width: 100%;
+  min-height: 36px;
+  padding: 4px;
+  gap: 4px;
+}
+.stage-sidebar-input .stage-composer-field {
+  padding: 0 4px;
+}
+.stage-sidebar-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  color: var(--accent-on-primary);
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
+}
+.stage-sidebar-send:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.stage-sidebar-send:active:not(:disabled) {
+  transform: translateY(0);
+}
+.stage-sidebar-send:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.stage-sidebar-send:disabled {
+  opacity: 0.32;
+  cursor: default;
 }
 .stage-git-panel,
 .stage-git-view,

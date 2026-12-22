@@ -1,15 +1,13 @@
 import { useState, useRef, useEffect } from 'react'
 import { useVoiceInput } from '../hooks/useVoiceInput'
 import { useChatStore } from '../stores/chatStore'
-import { useGitStore } from '../stores/gitStore'
 import { ModelIsland } from './ModelIsland'
-import { useCurrentBot } from '../hooks/useCurrentBot'
-import { ContextRing } from './ContextRing'
 import { Glass } from 'glisse'
 import { GlassButton } from './liquid-glass/glass-button'
 import { GlassLayer } from './liquid-glass/glass-layer'
 import { StageSendButton } from './StageSendButton'
 import { stageControlWidthsChanged, stageInputWidths, shouldExpandStageInput } from './inputbar-layout'
+import { STAGE_GLASS_OPTICS } from './stage-glass'
 import type { ClaudeConfig, FileAttachment } from '../../shared/types'
 
 interface Props {
@@ -19,10 +17,6 @@ interface Props {
   // 模型岛嵌在胶囊右侧；不传则不渲染
   currentModel?: string
   onSelectModel?: (model: string, providerId?: string) => void
-  // 状态行左半的「Local checkout / 当前分支」
-  workingDirectory?: string
-  /** Stage 右栏展开时给输入胶囊让出的宽度（px）。 */
-  rightInset?: number
 }
 
 // Stage 是一枚 md 档（40px）的长条胶囊：单行时所有控件和文字并排；
@@ -39,24 +33,6 @@ const STAGE_MAX_INPUT_HEIGHT = STAGE_LINE_HEIGHT * STAGE_MAX_INPUT_ROWS + STAGE_
 // 判定要用它算可用宽度，所以必须和 CSS 里的数值同源 —— 改这里就等于改了样式。
 const STAGE_FIELD_PAD_X = 2
 const STAGE_FIELD_PAD_X_EXPANDED = 6
-
-// Stage 胶囊的玻璃光学：就是 GlassInput 的 md 档同一套值，
-// 这样输入框和旁边的搜索条、按钮是一块料，不会隔着一条看不见的材质缝。
-const STAGE_GLASS_OPTICS = {
-  outlineColor: '#000000',
-  outlineAlpha: 0.13,
-  outlineWidth: 0.85,
-  inner: 0.25,
-  reflection: 0.25,
-  caustic: 0.25,
-  rim: 0.75,
-  mirror: 0.25,
-  saturation: 2,
-  shadow: 1.74,
-  shadowSoftness: 4.17,
-  shadowOffset: 1.82,
-  shadowFlush: true,
-}
 
 // 思考强度档位：存的是 API enum，显示说人话
 const EFFORT_LABELS: Record<string, string> = {
@@ -83,7 +59,7 @@ function FileIcon({ mimeType }: { mimeType: string }) {
   )
 }
 
-export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectModel, workingDirectory, rightInset = 4 }: Props) {
+export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectModel }: Props) {
   const isLightTheme = useChatStore((s) => s.theme) === 'light'
   const [input, setInput] = useState('')
   const [hasVoice, setHasVoice] = useState(false)
@@ -111,44 +87,11 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
   const [effortMenuOpen, setEffortMenuOpen] = useState(false)
   const effortRootRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  // 整列（胶囊 + 状态行）的高度要报给滚动区，否则输入框长高会把最后一条消息盖住
+  // 整列的高度要报给滚动区，否则输入框长高会把最后一条消息盖住
   const columnRef = useRef<HTMLDivElement>(null)
   const conversationWidth = useChatStore((s) => s.conversationWidth)
   const effort = useChatStore((s) => s.config.effort)
   const setConfigEffort = useChatStore((s) => s.setConfig)
-
-  // 状态行的当前分支：只在 gitStore 的 cwd 与 stage 工作目录一致时可信
-  //（chat 模式的 git 面板会往同一个 store 写自己的 cwd）
-  /*
-   * 「这句话发给谁」。
-   *
-   * 走 useCurrentBot：和顶栏那颗球、空会话中央的小人是同一套判定（显式选中的 >
-   * 会话绑定的 > 默认 Bot）。输入框不该自己再猜一遍 —— 两份判定迟早会不一致，
-   * 而那正好会显示成「你以为在跟 A 说话，其实发给了 B」。
-   */
-  const { name: listenerName, ink: listenerInk } = useCurrentBot()
-  const gitCwd = useGitStore((s) => s.cwd)
-  const gitStatus = useGitStore((s) => s.status)
-  const gitBranches = useGitStore((s) => s.branches)
-  const setGitCwd = useGitStore((s) => s.setCwd)
-  const fetchGitStatus = useGitStore((s) => s.fetchStatus)
-  const fetchGitBranches = useGitStore((s) => s.fetchBranches)
-  const currentBranch = gitCwd === workingDirectory
-    ? gitStatus?.current || gitBranches.find((branch) => branch.current)?.name || ''
-    : ''
-
-  // gitStore 的 cwd 是单例：把它指向当前工作目录，否则 fetch* 会打到旧目录
-  useEffect(() => {
-    if (workingDirectory && gitCwd !== workingDirectory) {
-      setGitCwd(workingDirectory)
-    }
-  }, [workingDirectory, gitCwd, setGitCwd])
-
-  useEffect(() => {
-    if (workingDirectory && gitCwd === workingDirectory) {
-      void Promise.all([fetchGitStatus(), fetchGitBranches()])
-    }
-  }, [workingDirectory, gitCwd, fetchGitStatus, fetchGitBranches])
 
   const voice = useVoiceInput((text) => {
     setHasVoice(true)
@@ -398,10 +341,9 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
       style={{
         paddingLeft: '11px',
         paddingRight: '11px',
-        bottom: '14px',
+        bottom: '10px',
         marginLeft: '4px',
-        marginRight: `${rightInset}px`,
-        transition: 'margin-right 0.3s ease',
+        marginRight: 'var(--stage-input-right-inset, 4px)',
       }}
     >
       {/* Attachment thumbnails */}
@@ -485,8 +427,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
         </div>
       )}
 
-      {/* Input row：外层列容器把胶囊和状态行绑成同宽一组（max-w-4xl 挂这里，
-          状态行才跟着胶囊一起限宽，而不是自己顶到窗口边缘） */}
+      {/* Input row：外层列容器约束输入胶囊的宽度 */}
       <div className="flex justify-center items-center gap-3 w-full">
         {/* 与正文列共用 .chat-column：宽度只有一个来源，边缘才对得上 */}
         <div
@@ -507,7 +448,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                data-glass-host。pull={false}：按住胶囊不跟指针跑 —— 输入区要待在原处。
                胶囊内部的按钮一律不套玻璃（玻璃套玻璃会互相采样，画面会发糊）。 */}
           <div className="stage-input-row">
-              <div className="inputbar-plus-root stage-plus-standalone" ref={plusRootRef}>
+            <div className="inputbar-plus-root stage-plus-standalone" ref={plusRootRef}>
                 <GlassButton
                   size="md"
                   material="clear"
@@ -528,7 +469,7 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                     <path d="M12 5v14" />
                   </svg>
                 </GlassButton>
-              </div>
+            </div>
 
               <div
                 data-glass-host=""
@@ -659,71 +600,6 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
             )}
           </div>
 
-        {/* 状态行：左半「谁在听」+ Local checkout + 当前分支，右半 context 用量环。
-            宽度扣掉 12px 两侧内边距，和胶囊的视觉边缘对齐。
-            没有工作目录时也要渲染 —— 「这句话发给谁」与仓库无关，不能跟着一起消失 */}
-        {(workingDirectory || listenerName) && (
-          <div
-            className="flex items-center justify-between stage-input-status"
-            style={{ minHeight: 20 }}
-          >
-            <div
-              className="flex min-w-0 items-center gap-2 overflow-hidden text-[10px]"
-              style={{ color: 'var(--text-on-surface-variant)', textShadow: 'var(--stage-ink-halo)' }}
-            >
-              {/* 谁在听：切 Bot 只换顶栏小球，输入框永远写着「Ask anything」——
-                  发出去的消息归谁全靠记性。这里补一枚点名的小胶囊，颜色跟着 Bot 走 */}
-              {listenerName && (
-                <>
-                  <span
-                    className="inline-flex shrink-0 items-center gap-1.5"
-                    title={`这句话发给「${listenerName}」`}
-                  >
-                    <span
-                      aria-hidden
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: '50%',
-                        background: listenerInk ?? 'currentColor',
-                        boxShadow: `0 0 6px ${listenerInk ?? 'transparent'}`,
-                      }}
-                    />
-                    <span className="truncate" style={{ maxWidth: 96 }}>{listenerName}</span>
-                  </span>
-                  {workingDirectory && (
-                    <span className="h-3 w-px shrink-0" style={{ background: 'var(--border-default)' }} />
-                  )}
-                </>
-              )}
-              {workingDirectory && (
-                <>
-              <span className="inline-flex shrink-0 items-center gap-1.5" title={workingDirectory || 'Local checkout'}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 7.5A2.5 2.5 0 015.5 5H9l2 2h7.5A2.5 2.5 0 0121 9.5v7A2.5 2.5 0 0118.5 19h-13A2.5 2.5 0 013 16.5v-9z" />
-                </svg>
-                <span>Local checkout</span>
-              </span>
-              <span className="h-3 w-px shrink-0" style={{ background: 'var(--border-default)' }} />
-              <span
-                className="inline-flex min-w-0 items-center gap-1.5"
-                title={`Current branch: ${currentBranch || 'unknown'}`}
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
-                  <circle cx="6" cy="5" r="2" />
-                  <circle cx="18" cy="6" r="2" />
-                  <circle cx="6" cy="19" r="2" />
-                  <path d="M6 7v10" />
-                  <path d="M8 6h4a4 4 0 014 4v2a4 4 0 01-4 4H8" />
-                </svg>
-                <span className="truncate">{currentBranch || 'unknown'}</span>
-              </span>
-                </>
-              )}
-            </div>
-            <ContextRing compact />
-          </div>
-        )}
         </div>
       </div>
 

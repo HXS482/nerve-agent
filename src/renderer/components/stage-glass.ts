@@ -1,0 +1,15 @@
+export const STAGE_GLASS_OPTICS = {
+  outlineColor: '#000000',
+  outlineAlpha: 0.13,
+  outlineWidth: 0.85,
+  inner: 0.25,
+  reflection: 0.25,
+  caustic: 0.25,
+  rim: 0.75,
+  mirror: 0.25,
+  saturation: 2,
+  shadow: 1.74,
+  shadowSoftness: 4.17,
+  shadowOffset: 1.82,
+  shadowFlush: true,
+}

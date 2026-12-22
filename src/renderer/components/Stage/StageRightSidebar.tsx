@@ -1,11 +1,13 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useShallow } from 'zustand/react/shallow'
+import { followGlass } from '../liquid-glass/glass-layer'
 import { useGitStore } from '../../stores/gitStore'
 import { GitView } from '../GitView'
 import { GatewayView } from '../GatewayView'
 import { RoutinesView } from '../RoutinesView'
 import { DiffLineView } from '../DiffLineView'
+import { StageSidebarInput } from './StageSidebarInput'
 import { parseUnifiedDiff } from '../../lib/diff-parser'
 
 export type StagePanelView = 'git' | 'gateway' | 'routines'
@@ -15,7 +17,9 @@ interface Props {
   view: StagePanelView
   width: number
   stageBotId: string | null
-  onWidth: (width: number) => void
+  onSend: (prompt: string) => void
+  isLoading: boolean
+  onWidthCommit: (width: number) => void
 }
 
 /**
@@ -23,27 +27,87 @@ interface Props {
  * 但拥有独立的显隐、宽度和定位。作为 `.stage-main` 的 flex sibling，
  * 打开时让主画布自然缩窄，不用 fixed 浮层盖住内容。
  */
-export function StageRightSidebar({ open, view, width, stageBotId, onWidth }: Props) {
-  const resizing = useRef(false)
+export function StageRightSidebar({
+  open,
+  view,
+  width,
+  stageBotId,
+  onSend,
+  isLoading,
+  onWidthCommit,
+}: Props) {
+  const [liveWidth, setLiveWidth] = useState(width)
+  const [resizing, setResizing] = useState(false)
+  const resizingRef = useRef(false)
+  const latestWidthRef = useRef(width)
+  const resizeFrameRef = useRef(0)
+
+  useEffect(() => () => {
+    if (resizeFrameRef.current) cancelAnimationFrame(resizeFrameRef.current)
+  }, [])
+
+  const panelContent = useMemo(() => (
+    <>
+      {view === 'git' && <StageGitPanel />}
+      {view === 'gateway' && <GatewayView />}
+      {view === 'routines' && <RoutinesView botId={stageBotId} />}
+    </>
+  ), [view, stageBotId])
 
   const handleResizeStart = (event: React.MouseEvent) => {
     event.preventDefault()
-    resizing.current = true
+    const aside = event.currentTarget.closest('.stage-right-sidebar') as HTMLElement | null
+    const glassRoot = event.currentTarget.closest('.stage-shell') as HTMLElement | null
+    resizingRef.current = true
+    setResizing(true)
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
     const startX = event.clientX
-    const startWidth = width
-    const onMove = (move: MouseEvent) => {
-      if (!resizing.current) return
-      onWidth(Math.min(460, Math.max(260, Math.round(startWidth + startX - move.clientX))))
+    const startWidth = latestWidthRef.current
+
+    const syncLayoutWidth = (nextWidth: number) => {
+      if (!glassRoot) return
+      glassRoot.style.setProperty('--stage-sidebar-width', `${nextWidth}px`)
+      glassRoot.style.setProperty('--stage-input-right-inset', `${nextWidth + 22}px`)
     }
+
+    const applyResizeFrame = () => {
+      resizeFrameRef.current = 0
+      if (!resizingRef.current) return
+      const nextWidth = latestWidthRef.current
+      syncLayoutWidth(nextWidth)
+      setLiveWidth(nextWidth)
+    }
+
+    const onMove = (move: MouseEvent) => {
+      if (!resizingRef.current) return
+      const next = Math.min(460, Math.max(260, Math.round(startWidth + startX - move.clientX)))
+      if (next === latestWidthRef.current) return
+      latestWidthRef.current = next
+      if (!resizeFrameRef.current) {
+        resizeFrameRef.current = requestAnimationFrame(applyResizeFrame)
+      }
+    }
+
     const onUp = () => {
-      resizing.current = false
+      if (!resizingRef.current) return
+      resizingRef.current = false
+      if (resizeFrameRef.current) {
+        cancelAnimationFrame(resizeFrameRef.current)
+        resizeFrameRef.current = 0
+      }
+      const finalWidth = latestWidthRef.current
+      syncLayoutWidth(finalWidth)
+      setLiveWidth(finalWidth)
+      setResizing(false)
+      onWidthCommit(finalWidth)
+      followGlass(glassRoot ?? aside ?? document.body)
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
     }
+
     document.addEventListener('mousemove', onMove)
     document.addEventListener('mouseup', onUp)
   }
@@ -54,9 +118,9 @@ export function StageRightSidebar({ open, view, width, stageBotId, onWidth }: Pr
         <motion.aside
           className="stage-right-sidebar"
           initial={{ width: 0, opacity: 0 }}
-          animate={{ width, opacity: 1 }}
+          animate={{ width: liveWidth, opacity: 1 }}
           exit={{ width: 0, opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+          transition={resizing ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 34 }}
         >
           <div
             className="stage-right-sidebar-handle"
@@ -64,10 +128,9 @@ export function StageRightSidebar({ open, view, width, stageBotId, onWidth }: Pr
             title="拖拽调整宽度"
           />
           <div className="stage-right-sidebar-body">
-            {view === 'git' && <StageGitPanel />}
-            {view === 'gateway' && <GatewayView />}
-            {view === 'routines' && <RoutinesView botId={stageBotId} />}
+            {panelContent}
           </div>
+          <StageSidebarInput onSend={onSend} isLoading={isLoading} />
         </motion.aside>
       )}
     </AnimatePresence>
