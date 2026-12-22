@@ -78,6 +78,25 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState(0)
   const editorRef = useRef<HTMLDivElement | null>(null)
+  const [sceneEl, setSceneEl] = useState<HTMLElement | null>(null)
+  const [avatarSize, setAvatarSize] = useState(228)
+
+  // 头像跟定制台画布一起收放，避免抽屉变大后仍停在固定像素。
+  useEffect(() => {
+    if (!sceneEl) return
+    const measure = (width: number, height: number) => {
+      if (width <= 0 || height <= 0) return
+      const next = Math.round(Math.max(176, Math.min(width * 0.51, height * 0.56, 240)))
+      setAvatarSize((current) => (current === next ? current : next))
+    }
+    measure(sceneEl.clientWidth, sceneEl.clientHeight)
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => {
+      measure(entry.contentRect.width, entry.contentRect.height)
+    })
+    observer.observe(sceneEl)
+    return () => observer.disconnect()
+  }, [sceneEl])
 
   /*
    * 表单什么时候重置。
@@ -190,6 +209,7 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
   return (
     <div className="stage-studio">
       <section
+        ref={setSceneEl}
         className="stage-studio-scene"
         aria-label={`${preview.name} 外观预览`}
         style={{ '--studio-ink': ink } as CSSProperties}
@@ -240,7 +260,7 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
         <div className="stage-studio-hero">
           <BotAvatar
             bot={preview}
-            size={228}
+            size={avatarSize}
             animate
             followPointer
             avatarState={previewState}

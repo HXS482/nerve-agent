@@ -6,23 +6,24 @@ import {
   Link01Icon,
 } from '@hugeicons/core-free-icons'
 import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group'
+import { StageNotifications } from './StageNotifications'
 import type { StagePanelView } from './StageRightSidebar'
 
 /**
  * Stage 顶栏的侧栏入口。
  *
  * 动效开销全部来自 Liquid Glass 的绘制方式，所以组合上有三条硬约束：
- *   1. 只用 tinted，不用 clear。clear 每一帧都要把玻璃背后的 DOM 截一张图画上去，
+ *   1. 侧栏入口组只用 tinted。clear 每一帧都要把玻璃背后的 DOM 截一张图画上去，
  *      Stage 顶栏背后是壁纸和滚动画面，那张图几乎一直「过期」，等于每帧走一遍整页。
  *   2. 玻璃体越少越好。每个 GlassButtonGroup 是一张独立 canvas + 一个 WebGL 上下文，
- *      所以白色那组把 Git / Gateway / 定时任务放在同一块玻璃里连排。
+ *      所以 Git / Gateway / 定时任务共用一块玻璃。
  *   3. 不用 reveal。它靠动画 padding 让文字挤进来，每帧都在改布局，
  *      还会让 followGlass 每帧量一遍所有玻璃宿主，整条栏跟着抖。
  *      图标按钮用 aria-label + title，悬停仍然有整块玻璃的鼓起。
  * size="sm"（32px）与右侧头像同高，画布面积也比 md 小一档。
  *
- * 返回按钮保持独立的深色玻璃体，唯一功能是收起 Stage 侧栏；浅色玻璃里的三个按钮连排：
- * Git / Gateway / Routines，分别打开 Stage 内嵌右栏。
+ * 返回按钮保持独立的深色玻璃体，唯一功能是收起 Stage 侧栏；Git / Gateway /
+ * Routines 共用一条图标胶囊，右侧通知按钮独立成圆形。
  */
 export function StageAvatarActions({
   activeView,
@@ -35,47 +36,52 @@ export function StageAvatarActions({
   onOpenPanel: (view: StagePanelView) => void
   onBack: () => void
 }) {
-  const items: Array<{ id: StagePanelView; label: string; icon: typeof GitBranchIcon }> = [
+  const panelItems: Array<{ id: StagePanelView; label: string; icon: typeof GitBranchIcon }> = [
     { id: 'git', label: 'Git', icon: GitBranchIcon },
     { id: 'gateway', label: 'Gateway', icon: Link01Icon },
     { id: 'routines', label: '定时任务', icon: Clock01Icon },
   ]
 
+  const renderPanelItem = (item: (typeof panelItems)[number]) => {
+    const isActive = open && activeView === item.id
+    return (
+      <GlassButtonGroupItem
+        key={item.id}
+        aria-label={item.label}
+        title={item.label}
+        aria-pressed={isActive}
+        data-active={isActive ? 'true' : 'false'}
+        className={`stage-panel-action${isActive ? ' is-active' : ''}`}
+        onClick={() => onOpenPanel(item.id)}
+      >
+        <HugeiconsIcon icon={item.icon} />
+      </GlassButtonGroupItem>
+    )
+  }
+
   return (
-    <GlassButtonGroup
-      size="sm"
-      tempo="quick"
-      aria-label="Stage 侧栏"
-      className="stage-avatar-actions"
-    >
-      <GlassButtonGroup size="sm" className="bg-neutral-900 text-white">
-        <GlassButtonGroupItem
-          aria-label="隐藏侧边栏"
-          title="隐藏侧边栏"
-          className="px-0"
-          onClick={onBack}
-        >
-          <HugeiconsIcon icon={ArrowLeft02Icon} />
-        </GlassButtonGroupItem>
+    <div className="stage-avatar-controls">
+      <GlassButtonGroup
+        size="sm"
+        tempo="quick"
+        aria-label="Stage 侧栏"
+        className="stage-avatar-actions"
+      >
+        <GlassButtonGroup size="sm" className="bg-neutral-900 text-white">
+          <GlassButtonGroupItem
+            aria-label="隐藏侧边栏"
+            title="隐藏侧边栏"
+            className="px-0"
+            onClick={onBack}
+          >
+            <HugeiconsIcon icon={ArrowLeft02Icon} />
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
+        <GlassButtonGroup size="sm">
+          {panelItems.map(renderPanelItem)}
+        </GlassButtonGroup>
       </GlassButtonGroup>
-      <GlassButtonGroup size="sm">
-        {items.map((item) => {
-          const isActive = open && activeView === item.id
-          return (
-            <GlassButtonGroupItem
-              key={item.id}
-              aria-label={item.label}
-              title={item.label}
-              aria-pressed={isActive}
-              data-active={isActive ? 'true' : 'false'}
-              className={`stage-panel-action px-0${isActive ? ' is-active' : ''}`}
-              onClick={() => onOpenPanel(item.id)}
-            >
-              <HugeiconsIcon icon={item.icon} />
-            </GlassButtonGroupItem>
-          )
-        })}
-      </GlassButtonGroup>
-    </GlassButtonGroup>
+      <StageNotifications />
+    </div>
   )
 }
