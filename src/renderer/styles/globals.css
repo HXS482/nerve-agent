@@ -22,16 +22,8 @@
   --bg-surface-container-highest: #353534;
   --bg-surface-variant: #353534;
 
-  /* 聊天区与消息卡片：这两个必须成对翻转 ——
-     暗色下卡片比页面亮，浅色下卡片也比页面亮，同一条视觉逻辑。
-     之前直接拿 --bg-surface / --bg-surface-container 当代替品：暗色是对的，
-     浅色正好相反（页面纯白 255、卡片 238），卡片看起来像一块脏灰底、凹进去。 */
+  /* Stage 面板共用底色；旧会话/网关组件仍沿用 --bg-chat-surface 命名。 */
   --bg-chat-surface: #0D0D0D;
-  --bg-message-card: #201f1f;
-
-  /* 用户气泡：暗色下用白纸 —— 整个界面里唯一的纯白实心块，代表「我说的」 */
-  --bg-user-bubble: #ffffff;
-  --text-on-user-bubble: #0D0D0D;
 
   --text-on-surface: #e5e2e1;
   --text-on-surface-variant: #c2c6d6;
@@ -64,12 +56,6 @@
   --border-default: #2A2A2A;
   --border-strong: #3a3a3a;
   --border-subtle: rgba(255, 255, 255, 0.06);
-  /* 聊天面板描边单独一档。单独开变量是为了不动 border-subtle —— 那个还管着
-     几十处细分隔线，一起加深会把界面弄脏。
-     0.22 是量出来的：暗色下 0.10 的边框亮度只有 38（背景 13、窗口外框 42），
-     比窗口那圈 #2A2A2A 还暗，等于「内框比外框还不显眼」——反的。
-     0.22 实测亮度 66，落在窗口框之上、正文之下，才是「嵌在窗口里的一块面板」。 */
-  --chat-frame-border: var(--border-default);
 
   /* 状态色：成功取全 app 已在用的 #34d399，失败/警告沿用设置面板原有值，仅提到 token */
   --text-success: #34d399;
@@ -116,13 +102,8 @@
   --bg-surface-container-highest: #e0e0e0;
   --bg-surface-variant: #e0e0e0;
 
-  /* 见暗色主题同名注释：浅色下页面用柔灰、卡片用纯白，卡片才是「浮起来」的 */
+  /* Stage 面板共用底色；旧会话/网关组件仍沿用 --bg-chat-surface 命名。 */
   --bg-chat-surface: #f8f9fa;
-  --bg-message-card: #ffffff;
-
-  /* 用户气泡：亮色下用墨块 —— 与页面完全反相，是本方唯一「重」的色块 */
-  --bg-user-bubble: #111111;
-  --text-on-user-bubble: #ffffff;
 
   --text-on-surface: #1a1a1a;
   --text-on-surface-variant: #49454f;
@@ -155,9 +136,6 @@
   --border-default: #e0e0e0;
   --border-strong: rgba(0, 0, 0, 0.15);
   --border-subtle: rgba(0, 0, 0, 0.06);
-  /* 见暗色主题同名注释。亮色下 0.13 已经是「清楚但不吵」的档位：
-     背景 #f8f9fa（248）上实测暗到 217，与窗口框 #e0e0e0（224）同量级。 */
-  --chat-frame-border: rgba(0, 0, 0, 0.13);
 
   /* 白底上 #34d399/#ff5f56 只有 ~2:1 对比度，浅色主题改用同色系深一档 */
   --text-success: #1a7f37;
@@ -199,30 +177,6 @@
   --radius-full: 9999px;
   --app-window-radius: 17px;
   --app-shell-radius: 16px;
-  /* 聊天面板（main）的描边宽度。抽成变量是因为它有两处必须同步：
-     面板自己的 border，以及顶部渐隐层的内缩 + 圆角补偿 ——
-     渐隐层要正好贴在描边内侧，弧线才和描边同一条。
-     取 1.5px：2px 在 1x 屏上是一整条又黑又粗的框，太抢眼；1.5px 会被抗锯齿
-     摊成 ~1px 的实际行，再配 --chat-frame-border 那一档略深的颜色，
-     细但看得清 —— 想要的是「勾了一条线」，不是「套了个框」。 */
-  --chat-frame-border-w: 1.5px;
-  /* 聊天区与右侧边栏之间的间隙。单开变量是为了让 App.tsx 的 marginRight 与
-     右侧边栏自己的定位（top/bottom/right）用同一个来源，改一处两边同步。
-     取 3.5px：与面板顶部距窗口边（根容器 border 1.5px + main margin 2px）对齐。 */
-  --panel-gap: 3.5px;
-  /*
-   * 面板开合（左右侧栏）的时长与缓动 —— 只有这一个来源。
-   *
-   * 为什么必须共享：侧栏在动 width，主区在动 margin-left，是两个独立过渡。
-   * 时长或曲线差一点，中间每一帧两者的位移就不相等，肉眼看到的是
-   * 「侧栏先到位、主区慢半拍」，或者主区从侧栏底下钻出来。
-   * 用同一条曲线起步，两条动画的进度函数严格相等，间隙在整段里才恒等于设计值。
-   *
-   * 曲线取 material 的 standard：起步略快、末段收得干净。
-   * 不用 ease —— 它慢起，抽屉打开时会显得迟疑。
-   */
-  --panel-ms: 260ms;
-  --panel-ease: cubic-bezier(0.4, 0, 0.2, 1);
 
   /*
    * ===== 层级（z-index）=====
@@ -370,80 +324,16 @@ select[class^='lg-'], select[class*=' lg-'] {
   box-shadow: none;
 }
 
-/* 底部 Ask anything 输入容器：聚焦不改矩形外观。
-   输入胶囊现在直接是 glisse 的 <Glass>（.lg-glass），所以两组选择器都要覆盖：
-   .inputbar-dock 是胶囊本体，.glass-dock 是顶栏 / 模型岛那些遗留的旧胶囊。
-
-   只关 outline 就够了 —— 别顺手写 box-shadow: none。
-   这里以前有一行 box-shadow: none，是胶囊还是普通 div 时清聚焦投影用的；
-   现在 Glass 用 box-shadow 画「外投影 + 发丝边」，那一行会把 --lg-drop
-   整个吃掉：实测把 --lg-drop 从 .08 一路加到 .45，渲染结果一个像素都不变。
-   而 textarea 是 autoFocus 的，元素几乎永远处于 :focus-within ——
-   等于输入胶囊从来没有过投影。 */
-.inputbar-dock:focus-within,
+/* 输入胶囊聚焦不改矩形外观；只关 outline，保留玻璃自己的投影与发丝边。 */
 .glass-dock:focus-within {
   outline: none;
 }
-/* textarea 也要一并抑制：输入框从 input 换成 textarea 后，全局的
-   :focus-visible 描边（2px accent）会在这块多行框上画出一圈亮框，
-   而规矩本来就是「聚焦不改变容器外观」 */
-.inputbar-dock input:focus,
-.inputbar-dock input:focus-visible,
-.inputbar-dock textarea:focus,
-.inputbar-dock textarea:focus-visible,
 .glass-dock input:focus,
 .glass-dock input:focus-visible,
 .glass-dock textarea:focus,
 .glass-dock textarea:focus-visible {
   outline: none;
   box-shadow: none;
-}
-
-/* ===== 输入面板的玻璃材质：不覆盖，用组件默认 =====
- *
- * 这里以前挂着四条 --lg-* 覆盖（clear 62% / edge 22% / drop 8% / rim-shine 0），
- * 是为「在白底上也要分清玻璃和背景」逐像素调出来的。代价是玻璃被自己涂白了：
- * 62% 白压上去，背后透不上来，看上去就是一块奶白板 —— 正是「light 下厚厚白底」。
- *
- * 现在一个令牌都不覆盖，直接吃 glisse 的默认值：
- *
- *   1) 输入面板上那个模型下拉菜单本来就是纯组件默认，观感是对的。
- *      该对齐的是让输入面板向它看齐，而不是反过来把菜单也涂白。
- *   2) chat 和 stage 共用 .inputbar-dock，不覆盖 = 两个模式天然完全一致，
- *      不会再出现「改了这边那边又不对」。
- *   3) 组件默认 clear 档是 14% 白 + 0.5px 霜化 + 0.30 边缘亮线，
- *      本来就是给「浮在内容之上、要让背后透过来」设计的。
- *
- * 深色那边同理：只留下面 html[data-theme="dark"] 全局那段（那是整个深色主题
- * 换暗玻璃底，菜单和面板都吃到，不是面板专属）。
- *
- * 唯一还留在 JSX 内联的是录音时的那一次描边变色 —— 那是状态色，不是材质。
- *
- * ---- 只调两件事：霜化 + 边缘折射 ----
- *
- * 完全不覆盖时，clear 档的霜化只有 0.5px（等于完全不糊）、折射是默认的 2，
- * 浅底上玻璃感只剩一条发丝线。所以只覆盖这两件事，别的一概不碰：
- *
- *   --lg-blur          0.5px → 2px   背后揉柔一层，但不至于糊成板
- *   --lg-glass-bend    2 → 3         边缘透镜的弯折幅度
- *
- * 参照点（都是实拍比过的）：
- *   blur 0.5 等于完全不糊，背后内容会跟正文抢；12 直接糊成一块白板。
- *   bend 2  浅底上几乎看不出弯折（弯折带约 9px），玻璃感只剩一条发丝线。
- *   bend 8  弯折明显，但边缘开始有塑料味；14 会脱色出彩色色散。
- * 现在取 blur 2 / bend 3 —— 在两端的中间偏保守，边上的弯折看得见但不抢戏。
- *
- * --lg-glass-dispersion 保持默认 0.6 —— 色散跟着弯折一起放大，调高会出彩虹边。
- *
- * 这两个令牌组件每次渲染都重新读，改完立刻生效。
- */
-html[data-theme="light"] .inputbar-dock {
-  --lg-blur: 2px;
-  --lg-glass-bend: 3;
-}
-html[data-theme="dark"] .inputbar-dock {
-  --lg-blur: 2px;
-  --lg-glass-bend: 3;
 }
 
 /* ===== 暗色主题：真正的暗色玻璃 =====
@@ -486,28 +376,6 @@ html[data-theme="dark"] {
   --stage-ink-halo: 0 0 4px rgba(0, 0, 0, 0.75), 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
-/* ===== 输入胶囊：单行 / 展开两种排布 =====
- *
- * 单行：左按钮组 · 文字 · 右按钮组，三块并排，胶囊高 36。
- * 展开：文字独占一整行、从胶囊左内缘起排；两个按钮组落到第二行（左一组贴左、
- *       右一组贴右）。这样多行文字整块宽度可用，不会因为左边两个按钮的存在
- *       而整体右移、右边又提前截断 —— 也就是「两边同时留空」的观感。
- *
- * 切态由 data-expanded 决定（InputBar 里按内容高度判，超过一行就为 true）。
- * 用 flex-wrap + order + flex-basis 100% 实现，而不是两套 JSX：
- * 换行位置交给布局引擎，DOM 保持一份，按钮的事件与状态都不用重建。
- */
-/* 胶囊自己是 flex 容器（原来靠 Tailwind 的 flex/items-end，换成语义类后必须显式声明） */
-.inputbar-dock {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: nowrap;
-  /* 4 是同一行里相邻控件的间隔。写在样式表而非内联，是因为内联 gap 是简写，
-     会把 row-gap 一起锁死，展开态就没法单独调行间距了。 */
-  gap: 4px;
-}
-
-.inputbar-left,
 .inputbar-right {
   display: flex;
   align-items: center;
@@ -515,84 +383,6 @@ html[data-theme="dark"] {
 }
 .inputbar-right {
   gap: 4px;
-}
-
-/* 文字容器：单行态下吃掉剩余宽度，左右各留一点呼吸 */
-.inputbar-field {
-  display: flex;
-  align-items: flex-end;
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-left: 4px;
-  padding-right: 8px;
-}
-
-/* 输入框内部的滚动条：只留那根圆角滑块，不要轨道方框和两端箭头。
- *
- * 之前 textarea 上写着 scrollbar-width: thin —— 这条标准属性一出现，
- * Chromium 就会把 ::-webkit-scrollbar 那套自定义样式整个忽略，回退成系统原生滚动条：
- * 一条带上下三角的直角长条。想要细圆角滑块就不能碰 scrollbar-width，
- * 只能用 webkit 伪元素自己画。
- *
- * 轨道透明无边框、滑块 6px 圆角胶囊，hover 才加深，平时不抢注意力。
- */
-.inputbar-dock textarea::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.inputbar-dock textarea::-webkit-scrollbar-track {
-  background: transparent;
-  border: none;
-}
-.inputbar-dock textarea::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 999px;
-  border: none;
-}
-.inputbar-dock textarea::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
-}
-/* 两端不要箭头占位 */
-.inputbar-dock textarea::-webkit-scrollbar-button {
-  display: none;
-  height: 0;
-}
-.inputbar-dock textarea::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-/* 展开态：文字换到第一行整行，按钮组到第二行。
- *
- * row-gap 归 0，让按钮行直接接在文字块下缘后面：
- *   首行墨迹 → 上边框 = 3(胶囊内边距) + 1(描边) + 5(textarea 上内边距) + 3(行内余量) = 12
- *   末行墨迹 → 按钮行顶 = 3(行内余量) + 5(textarea 下内边距) + row-gap = 8
- *   按钮底 → 下边框 = 3 + 1 = 4
- * 再叠一个 4 的行间距，末行到按钮就会变成 12，和上方 12 一样 —— 但那正是
- * 之前「按钮行悬在中间」的来源：文字与按钮之间被撑开，而按钮与底边只有 4。
- * 归 0 后上下节奏是 12 / 8 / 4，由外到内收紧，读起来才是一整块。
- * 列间距仍由 .inputbar-dock 的 gap 提供。 */
-.inputbar-dock[data-expanded='true'] {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-.inputbar-dock[data-expanded='true'] .inputbar-field {
-  order: 1;
-  /* 100% 而不是 flex: 1：必须独占一行，否则还会试图和按钮挤在同一行 */
-  flex: 0 0 100%;
-  /* 水平内边距要和「文字到上边框」的距离对齐。
-     文字墨迹到上边框 = 胶囊内边距 3 + 描边 1 + textarea 上内边距 5 + 行内半行距 3 = 12。
-     左边同理要有 12：3 + 1 + 这里 7 + 字形自身留白 1 ≈ 12。
-     原来写 0 会让文字贴着左边框（实测 5px）而上边 12px，视觉上明显偏。 */
-  padding-left: 7px;
-  padding-right: 7px;
-}
-.inputbar-dock[data-expanded='true'] .inputbar-left {
-  order: 2;
-}
-.inputbar-dock[data-expanded='true'] .inputbar-right {
-  order: 3;
-  /* 顶到第二行右端 */
-  margin-left: auto;
 }
 
 /* ===== Stage 输入胶囊 =====
@@ -836,11 +626,6 @@ html[data-theme="dark"] {
    以前这里贴的是 Night Sky 星空 canvas，只在「还没说话」这一屏出现，
    发出第一条消息就换材质，看起来像闪了一下 —— 已移除。
    这里只补一次圆角切口：面板圆角内缩了 border 宽，子层要跟上。 */
-.empty-state-plain {
-  border-radius: calc(var(--app-shell-radius) - var(--chat-frame-border-w));
-  overflow: hidden;
-}
-
 .empty-state {
   position: relative;
   display: flex;
@@ -936,28 +721,6 @@ html[data-theme="dark"] {
   width: 18px;
   height: 18px;
   display: block;
-}
-
-.empty-state-avatar-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.empty-state-avatar-btn:hover {
-  transform: translateY(-2px);
-}
-.empty-state-avatar-btn:active {
-  transform: translateY(0) scale(0.98);
-}
-.empty-state-avatar-btn:focus-visible {
-  outline: 2px solid var(--text-outline);
-  outline-offset: 6px;
-  border-radius: 50%;
 }
 
 .empty-state-name {
@@ -1086,6 +849,7 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
   flex: 1;
   position: relative;
   display: flex;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -1206,6 +970,10 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
   text-align: left;
   transition: background 0.15s, border-color 0.15s;
 }
+.stage-section-head[data-thinking='true'] {
+  padding: 5px 10px 5px 5px;
+  max-width: min(460px, 92vw);
+}
 .stage-section-head:hover {
   background: var(--stage-glass-strong);
   border-color: var(--stage-border);
@@ -1325,6 +1093,19 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
   color: var(--text-outline);
   background: var(--stage-glass-strong);
 }
+/* 交接答复标签：从胶囊挪到正文上方，胶囊只留归属与状态 */
+.stage-section-relay-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-outline);
+  background: var(--stage-glass-strong);
+}
 .stage-section-time {
   flex-shrink: 0;
   font-size: 10px;
@@ -1339,6 +1120,36 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
   border-radius: 50%;
   background: var(--accent-primary);
   animation: section-live 1.5s ease-in-out infinite;
+}
+/* 思考中：胶囊里滚动的思考文本，只露最新一行，超宽时横向循环 */
+.stage-section-think {
+  min-width: 0;
+  max-width: min(280px, 46vw);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--text-on-surface-variant);
+  mask-image: linear-gradient(to right, transparent 0, black 8px, black calc(100% - 16px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 8px, black calc(100% - 16px), transparent 100%);
+}
+.stage-section-think-track {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  white-space: nowrap;
+}
+.stage-section-think-track[data-scrolling='true'] {
+  animation: section-think-marquee 14s linear infinite;
+}
+.stage-section-think-gap {
+  display: inline-block;
+  width: 40px;
+}
+@keyframes section-think-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
 }
 @keyframes section-live {
   0%, 100% { opacity: 1; box-shadow: 0 0 0 rgba(96, 165, 250, 0); }
@@ -2529,7 +2340,7 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
   gap: 8px;
   font-size: 12px;
   color: var(--text-outline-variant);
-  animation: fade-up 0.3s ease-out both;
+  animation: fade-in-simple 0.3s ease-out both;
 }
 .writing-card-body {
   flex: 1;
@@ -2664,10 +2475,6 @@ html[data-window-maximized='true'] .app-shell-root {
   border-radius: 0 !important;
   clip-path: none !important;
   border-width: 0 !important;
-}
-html[data-window-maximized='true'] .app-main {
-  border-radius: 0 !important;
-  margin: 0 !important;
 }
 html[data-window-maximized='true'] .stage-shell {
   border-radius: 0 !important;
@@ -2959,6 +2766,128 @@ html[data-window-maximized='true'] .stage-shell {
   display: flex;
   min-height: 0;
 }
+.stage-content {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* Stage 内嵌右栏：作为主区 flex sibling，打开时画布自然缩窄。
+   它和左侧 Stage 共用同一张外框，只通过一条竖向分割线分区，
+   不额外套边、阴影或外层留缝，避免视觉上变成第二张卡片。 */
+.stage-right-sidebar {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-left: 1px solid var(--border-subtle);
+  color: var(--text-on-surface);
+  background: var(--stage-paper);
+  z-index: 28;
+}
+.stage-right-sidebar-handle {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: 3;
+  cursor: col-resize;
+}
+.stage-right-sidebar-handle::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  width: 3px;
+  height: 30px;
+  border-radius: 2px;
+  background: var(--stage-border-strong);
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.stage-right-sidebar-handle:hover::after {
+  opacity: 1;
+}
+.stage-right-sidebar-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-top: 40px;
+}
+.stage-git-panel,
+.stage-git-view,
+.stage-diff-panel {
+  height: 100%;
+  min-height: 0;
+}
+.stage-git-view.is-hidden {
+  display: none;
+}
+.stage-diff-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.stage-diff-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.stage-diff-file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-on-surface);
+}
+.stage-diff-close {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-outline);
+  cursor: pointer;
+}
+.stage-diff-close:hover {
+  background: var(--bg-surface-container);
+  color: var(--text-on-surface);
+}
+.stage-diff-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 0 12px;
+}
+.stage-diff-empty {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  font-size: 11px;
+  color: var(--text-outline);
+}
+.stage-panel-action.is-active,
+.stage-panel-action[data-active='true'] {
+  background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
+  color: var(--accent-primary);
+}
 /* 会话抽屉 */
 .stage-drawer-mask {
   position: absolute;
@@ -2990,7 +2919,7 @@ html[data-window-maximized='true'] .stage-shell {
   from { transform: translate(-50%, -46%) scale(0.96); opacity: 0; }
   to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 }
-/* 抽屉内容分两栏：左侧 Bot 列表（固定宽），右侧定制台（吃满剩余） */
+/* 抽屉内容分两栏：左侧会话列表（固定宽），右侧定制台（吃满剩余） */
 .stage-browser {
   display: flex;
   height: 100%;
@@ -3933,9 +3862,76 @@ html[data-window-maximized='true'] .stage-shell {
   color: var(--error);
 }
 
-/* BotList 在抽屉里：卡片圆角/内距跟随抽屉宽度（BotList 自身是 chat 侧栏的像素值） */
-.stage-sessions .bot-card {
+/* 左栏会话列表：沿用 BotList 卡片的密度，但只承载会话，不承载 Bot 切换 */
+.stage-session-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 30px 8px 10px;
+  border: 1px solid transparent;
   border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.stage-session-card:hover {
+  background: var(--stage-hover);
+  border-color: var(--stage-border-faint);
+}
+.stage-session-card[data-active='true'] {
+  background: var(--stage-hover-strong);
+  border-color: var(--stage-border);
+}
+.stage-session-card-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-on-surface);
+}
+.stage-session-card-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--text-on-surface-variant);
+}
+.stage-session-card-meta {
+  font-size: 9.5px;
+  color: var(--text-outline-variant);
+}
+.stage-session-delete {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--stage-border);
+  border-radius: 6px;
+  background: var(--bg-surface-container-highest);
+  color: var(--text-on-surface-variant);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+.group\/session:hover .stage-session-delete,
+.stage-session-delete:focus-visible {
+  opacity: 1;
+}
+.stage-session-delete:hover {
+  color: var(--text-on-surface);
+}
+.stage-session-empty {
+  padding: 18px 8px;
+  font-size: 11px;
+  color: var(--text-outline);
 }
 
 /* ===== Stage 画布导航轨 =====
@@ -3979,121 +3975,6 @@ html[data-window-maximized='true'] .stage-shell {
   filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.7));
 }
 
-
-/* 全局思考点（Stage 形态）：顶栏 loader 正下方，悬浮展开思考内容 */
-.think-spot {
-  position: absolute;
-  top: 46px;
-  left: -8px;
-  z-index: 25;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  pointer-events: none;
-}
-/* 展开面板与内容区矩形相交（窗口过窄）时整块隐藏，窗口恢复后自动出现 */
-.think-spot[data-crowded='true'] {
-  visibility: hidden;
-}
-.think-spot .think-toggle {
-  margin-left: 28px;
-  pointer-events: auto;
-}
-/* 思考中的蓝色状态气泡：从笔记本右上方冒出 */
-.think-bubble {
-  position: absolute;
-  top: -6px;
-  left: calc(100% - 14px);
-  padding: 4px 10px;
-  border-radius: 12px 12px 12px 3px;
-  background: linear-gradient(135deg, #3b82f6 0%, #0066ff 100%);
-  color: #fff;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-  box-shadow: 0 4px 14px rgba(0, 102, 255, 0.4);
-  pointer-events: none;
-  transform-origin: bottom left;
-  animation: think-bubble-pop 0.35s cubic-bezier(0.22, 1.6, 0.36, 1), think-bubble-bob 2.4s ease-in-out 0.35s infinite;
-}
-@keyframes think-bubble-pop {
-  0% { opacity: 0; transform: scale(0.3); }
-  100% { opacity: 1; transform: scale(1); }
-}
-@keyframes think-bubble-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
-/* 流式限高视口：高度随内容（≤ maxHeight）增长，超限后靠 y 弹簧偏移贴底跟随 */
-.think-stream {
-  position: relative;
-  overflow: hidden;
-}
-/* 完成后回看：内容已回弹到顶部，超长部分交给容器滚动 */
-.think-stream.is-scrollable {
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.think-stream.is-scrollable::-webkit-scrollbar { display: none; }
-.think-spot-panel {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  /* 限宽：不侵占主内容区（参照视口宽度，.think-spot 自身只有图标宽，不能用 %）；
-     限高：不压下方工具 dock */
-  width: 260px;
-  max-width: 40vw;
-  pointer-events: auto;
-  /* 无边框无底卡：思考文本直接悬浮在壁纸上；滚动由内容区自己承担 */
-  margin-top: 6px;
-}
-/* stage 思考面板：流式阶段限高由 TS 端 useStreamMaxHeight 控制（170px 与 26vh 取小） */
-.think-spot-panel .think-trace-content {
-  max-height: none;
-}
-/* stage 思考面板字号：8px 过小且行距失衡导致排版重叠，放宽到可读字号并统一行距 */
-.think-spot-panel .think-trace-row-text {
-  font-size: 11px;
-  line-height: 1.55;
-  color: #b3b8c2;
-}
-[data-theme="light"] .think-spot-panel .think-trace-row-text {
-  color: #3a4149;
-}
-/* stage 思考面板竖线：中性灰再降饱和，上下两端大范围渐隐 */
-.think-spot-panel .think-trace-line {
-  background: var(--stage-border-strong);
-  -webkit-mask-image: linear-gradient(to bottom, transparent, black 28px, black calc(100% - 28px), transparent);
-  mask-image: linear-gradient(to bottom, transparent, black 28px, black calc(100% - 28px), transparent);
-}
-/* stage 思考面板：收紧线与文字之间的状态图标区（勾/spinner 更小、行距更矮、间隙更窄） */
-.think-spot-panel .think-trace-content {
-  gap: 2px;
-  padding: 2px 0;
-}
-.think-spot-panel .think-trace-row {
-  gap: 4px;
-  min-height: 20px;
-  padding: 1px 2px;
-}
-.think-spot-panel .think-trace-check {
-  width: 11px;
-  height: 11px;
-  margin-top: 4px;
-}
-.think-spot-panel .think-trace-spinner {
-  width: 10px;
-  height: 10px;
-  margin-top: 5px;
-}
-.think-spot-panel .think-trace-inner {
-  padding-left: 8px;
-}
-/* 收起时不挡壁纸交互 */
-.think-spot-panel[data-open="false"] {
-  pointer-events: none;
-}
 
 /* ─── Stage 动作条：左侧一句话说清「它现在在做什么」 ───
    历史动作淡成上方几行，眼前只留一条。
@@ -4204,34 +4085,6 @@ html[data-window-maximized='true'] .stage-shell {
   white-space: nowrap;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
 }
-/* 面板内的 subagent 任务行：颜色走状态语义 */
-.toolflow-subtask {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 2px 0;
-  font-size: 10.5px;
-  line-height: 1.6;
-}
-.toolflow-subtask-dot {
-  flex: 0 0 4px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  transform: translateY(-1px);
-  background: var(--accent-primary);
-}
-.toolflow-subtask-dot[data-status="completed"] {
-  background: var(--text-success);
-}
-.toolflow-subtask-dot[data-status="error"] {
-  background: var(--text-danger);
-}
-.toolflow-subtask-text {
-  flex: 1;
-  min-width: 0;
-}
-
 /* ===== 派工回执（目标 Bot 自己的窗口）：只有一条「已完成来自谁的委派」 =====
    这一屏本来就该是空的：B 只是被派去干活，没跟用户说话。给它一段正文反而像自言自语。 */
 .stage-receipts {
@@ -4285,9 +4138,10 @@ html[data-window-maximized='true'] .stage-shell {
    与左侧 .stage-actbar 对称：左=这一轮在做什么动作，右=这一轮请谁干活。
    刻意避开右上角 todo 卡（top:46 / right:20）和右下角时间轴（right:40），
    垂直居中，所以定在 top:46% 而不是贴边。 */
+/* 右缘是一条竖轨道：导航轨贴右 20–48px，派工栏让到它左边，避免遮挡与点击抢占 */
 .stage-delegations {
   position: absolute;
-  right: 10px;
+  right: 58px;
   top: 46%;
   transform: translateY(-50%);
   z-index: 25;
@@ -4491,71 +4345,6 @@ html[data-window-maximized='true'] .stage-shell {
     black 36px);
 }
 
-/* iOS 风格顶部渐隐：progressive blur 覆盖层
- *
- * 几个数字都是量出来的，别随手改：
- *   top/left/right 内缩 = 描边宽度 —— 贴着 main 的描边内侧，不压线。
- *   border-radius = main 圆角 - 描边宽度，弧线才和描边同一条；写大了会在角上
- *   露缝，写小了两条弧错开半像素发毛。两者都由 --chat-frame-border-w 派生，
- *   改描边粗细时不用再手改这里。
- *   z-index 20 在内容之上、顶栏（30）之下：遮住滚上去的内容，但不挡按钮。
- */
-.chat-top-fade {
-  position: absolute;
-  top: var(--chat-frame-border-w);
-  left: var(--chat-frame-border-w);
-  right: var(--chat-frame-border-w);
-  height: 56px;
-  border-radius: calc(var(--app-shell-radius) - var(--chat-frame-border-w)) calc(var(--app-shell-radius) - var(--chat-frame-border-w)) 0 0;
-  z-index: 20;
-  pointer-events: none;
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 100%);
-  mask-image: linear-gradient(to bottom, black 0%, transparent 100%);
-}
-
-/* ===== 用户消息气泡 =====
- *
- * 与助手卡片刻意相反：助手用「比页面亮一点点的同色系」，用户气泡用
- * 「和页面反相的实心块」—— 表达的是「这句是我说的」，语气上要比 AI 的输出重。
- *
- *   暗色主题：气泡 #ffffff（白纸）+ 文字 #0d0d0d（页面墨色）
- *   亮色主题：气泡 #111111（墨块）+ 文字 #ffffff（纸色）
- *
- * 两者的对比都是 19:1 左右，远超 WCAG AAA。
- */
-.user-bubble {
-  background: var(--bg-user-bubble);
-  color: var(--text-on-user-bubble);
-  border: none;
-}
-
-/* 气泡里的链接胶囊：颜色跟着气泡的文字色走（currentColor），
-   否则会套用页面级的 --bg-surface-container-high —— 那是给深底设计的，
-   放在白气泡里就是一块突兀的灰砖。 */
-.user-bubble a {
-  background: color-mix(in srgb, currentColor 10%, transparent) !important;
-  border-color: color-mix(in srgb, currentColor 20%, transparent) !important;
-  color: inherit !important;
-}
-
-/* ===== 对话滚动区（MessageScroller）=====
- *
- * 上下留白原来写在 ChatPanel 的内联样式里（32px / 80px），现在滚动容器是
- * MessageScroller 的 <section>，内联够不着，挪到这里。
- * 左右留白仍由内容层的 paddingInline 控制，跟输入胶囊同一条对齐线。
- */
-.chat-scroll-viewport {
-  padding-top: 32px;
-  /* 底部留白跟着输入栏的实际高度走：InputBar 用 ResizeObserver 把整列
-     （胶囊 + 状态行）的高度写到 --input-dock-height 上，输入框长高多少，
-     留白就自动多多少 —— 否则最后一条消息会被撑高后的胶囊盖住。
-     没有该变量时回落到 60（单行态：胶囊 36 + 间距 4 + 状态行 20）+ 40 的呼吸余量 = 100，
-     和原来的固定值是同一个数。 */
-  padding-bottom: calc(var(--input-dock-height, 60px) + 40px);
-}
-
 /*
  * 正文列宽 —— 消息区和底部输入胶囊共用这一条，别再各写一份。
  *
@@ -4576,121 +4365,6 @@ html[data-window-maximized='true'] .stage-shell {
   width: 100%;
   max-width: min(100%, 84%, var(--conversation-max, 660px));
   margin-inline: auto;
-}
-
-.chat-scroll-content {
-  min-height: 100%;
-}
-
-/* ===== 侧栏 Bot 卡片 =====
- *
- * 版式参考的是主流消息列表：头像在左，右侧两行 ——
- * 第一行「名字 …… 时间」，第二行「状态词 · 摘要 …… 角标」。
- *
- * 为什么状态词要上色、而摘要不上：扫这列卡片时读者只挑「在等我的」
- * 和「在跑的」，状态词是索引，摘要只是佐证。索引抢眼、佐证退后，
- * 一列里才扫得动。三种状态用三档语义色，不加图标 —— 图标在这行会
- * 把摘要挤掉，而摘要才是「点进去能看到什么」的唯一线索。
- */
-.bot-card {
-  background: transparent;
-  border: 1px solid transparent;
-  transition: background 140ms ease, border-color 140ms ease;
-}
-
-.bot-card:hover {
-  background: var(--bg-surface-container);
-}
-
-/* 选中态：实心底 + 一圈描边。底色和悬停同一档，靠边框区分「当前」 */
-.bot-card[data-active='true'] {
-  background: var(--bg-surface-container-high);
-  border-color: var(--border-subtle);
-}
-
-/* 「等你回应」的计数角标。用主题色而不是红色 —— 它不是错误，是待办 */
-.bot-card-badge {
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  color: #fff;
-  background: var(--accent-primary-container);
-}
-
-/* ===== 面板开合：侧栏与主区共用同一条过渡 =====
- *
- * 之前两边各写各的：侧栏是 Tailwind 的 `transition-[width] duration-300`
- * （曲线取默认 standard），主区是 `margin-left 0.3s ease`。
- * 时长一样但**曲线不同** —— ease 起手慢，standard 起手快，于是同一条时间轴上
- * 两边的位移不相等：中间每一帧主区都落后于侧栏，看起来就是「抽屉在走，
- * 但里面的东西跟不上」，也就是「逻辑不正常」的观感来源。
- *
- * 另外 300ms 对 200px 的位移偏长：每帧只挪 0.6px，在 60Hz 下显得拖沓，
- * 还会把上面那个不同步放大。260ms 是实测下来「有质感但不拖」的长度。
- *
- * 拖动调宽时过渡必须关掉 —— 否则每帧都在补一段 260ms 的动画，
- * 手感像拉橡皮筋。由 data-panel-resizing 统一切断。
- */
-.app-sidebar {
-  width: var(--sidebar-w, 208px);
-  /*
-   * 开合走 translateX，不走 width。
-   *
-   * width 是布局属性，动画期间每帧都要重排侧栏里的全部内容
-   * （几十张头像、用量卡片、会话列表）；translate 只走合成层。
-   * 关闭时往左平移整整一个身位，元素仍在 DOM 里 —— 所以再打开时
-   * 有「上一帧的位移」可补间，动画才真的会播。
-   *
-   * 展开态必须写 `transform: none` 而不是 `translateX(0)`：
-   * 只要元素上有非 none 的 transform（哪怕是零位移），它就成为
-   * fixed 后代的包含块 —— 侧栏底部那个主题下拉、用量卡片的悬浮提示
-   * 都是 position: fixed 并按视口坐标算的，会被拽到侧栏内部去。
-   * none ↔ translateX(-100%) 之间的补间，Chromium 按单位矩阵处理，照样平滑。
-   *
-   * 同理不能加 will-change: transform —— 它也会建立包含块。
-   * 现代的 Chromium 在 transform 动画期间自己会提升合成层，不需要手动提示。
-   */
-  transform: none;
-  transition:
-    transform var(--panel-ms) var(--panel-ease),
-    opacity var(--panel-ms) linear;
-}
-
-.app-sidebar[data-open='false'] {
-  transform: translateX(-100%);
-  opacity: 0;
-}
-
-.app-main {
-  transition:
-    margin-left var(--panel-ms) var(--panel-ease),
-    margin-right var(--panel-ms) var(--panel-ease);
-}
-
-/* 拖动调宽期间：所有边都不做过渡，鼠标到哪儿就到哪儿 */
-[data-panel-resizing='true'] .app-sidebar,
-[data-panel-resizing='true'] .app-main {
-  transition: none;
-}
-
-/*
- * 减少动效偏好：两边一起跳变。
- *
- * 这里不能只关一侧 —— 侧栏淡出而主区瞬间归位，会有一瞬间内容叠在一起。
- * 要么都动，要么都不动。
- */
-@media (prefers-reduced-motion: reduce) {
-  .app-sidebar,
-  .app-main {
-    transition: none;
-  }
 }
 
 /* ===== 消息导航轨的预览卡片 =====
@@ -4875,6 +4549,15 @@ pre.hljs {
 [data-theme="light"] .prose pre code .hljs-params { color: #1a1a1a; }
 
 /* ===== Animations ===== */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 @keyframes fade-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -5032,16 +4715,6 @@ pre.hljs {
   animation: beam-rotate 2.5s linear infinite;
 }
 
-/* ===== Gold Spin (GradientButtonGroup) ===== */
-@keyframes gold-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@utility animate-gold-spin {
-  animation: gold-spin 3s linear infinite;
-}
-
 /* ===== Utility ===== */
 .no-select {
   user-select: none;
@@ -5055,7 +4728,7 @@ pre.hljs {
   scrollbar-width: none;
 }
 
-/* 状态圆点呼吸（.toolflow-row[data-status="running"] .toolflow-dot） */
+/* 状态圆点呼吸 */
 @keyframes thinking-pulse {
   0%, 100% { opacity: 0.4; transform: scale(0.85); }
   50% { opacity: 1; transform: scale(1.1); }
@@ -5141,458 +4814,6 @@ pre.hljs {
 
 [data-theme="light"] .prose tbody tr:hover {
   background: rgba(0, 0, 0, 0.03);
-}
-
-/* ===== Assistant 正文列 =====
- *
- * 文字直接铺在对话列里，不套卡片。参考的形态是「一列正文」：
- * 左边缘对齐到同一条轴，行宽吃满整个列宽。
- *
- * 之前是 inline-block 卡片，两个副作用都很明显：
- *   1. 短消息缩成一小块，右侧留大片空白 —— 看起来「稀」而不是「饱满」；
- *   2. 左右各 12px 内边距，等于把可用行宽削掉 24px，长段落更早换行。
- *
- * 身份识别交给 SpeakerLine（头像 + 名字），不需要靠盒子兜住一段话。
- */
-/*
- * 正文卡片。
- *
- * 工具链裸排在背景上（过程，扫一眼就走），正文装在这一层里（结论，要读）。
- * 两层容器的差别就是「这段该不该被框住」这一件事带来的层次感 ——
- * 全部裸排会散，全部框住会闷。
- *
- * 边框用 --border-subtle 而不是 --border-default：这是内容容器，不是控件，
- * 描边只负责在深底上勾出一道极淡的边界，不该抢眼。
- */
-.assistant-card {
-  margin: 6px 0 8px;
-  /* 与用户气泡（MessageBubble 的 5px 9px）一比一对齐的内边距。
-     无描边：卡片边界只靠 --bg-message-card 和页面的明度差，不用线条去勾。 */
-  padding: 5px 9px;
-  border-radius: var(--radius-xl);
-  background: var(--bg-message-card);
-  max-width: 100%;
-}
-
-/* 卡片里和卡片外的段落节奏要一致 —— 卡片有 padding，内层不再加首尾外边距 */
-.assistant-card > *:first-child { margin-top: 0; }
-.assistant-card > *:last-child { margin-bottom: 0; }
-
-.toolflow-body {
-  display: flex;
-  flex-direction: column;
-  /*
-   * align-items: stretch（默认）会让每张卡片撑满整列 —— 于是「好嘞」这种三个字的
-   * 回复也占满一行，右边拖出一大片空白。短回答应该缩成一小块，长回答才铺满。
-   *
-   * flex-start + max-width:100% 就是这个语义：宽度跟着内容走，但不超过列宽。
-   */
-  align-items: flex-start;
-  min-width: 0;
-}
-
-/* 段落之间给一点呼吸，但不要库默认的 1em —— 那是给长文的，
-   聊天流里每条之间还有 marginBottom，叠加起来会松。 */
-.toolflow-body .prose > * + * {
-  margin-top: 0.62em;
-}
-
-/* 列表和引用块额外留一点，否则和上一段挤在一起 */
-.toolflow-body .prose > ul + *,
-.toolflow-body .prose > ol + *,
-.toolflow-body .prose > * + ul,
-.toolflow-body .prose > * + ol {
-  margin-top: 0.78em;
-}
-
-/* 标题不要上面那 1.5em 的大空档 —— 聊天里的 h3 是分段标签，不是章节 */
-.toolflow-body .prose > h1,
-.toolflow-body .prose > h2,
-.toolflow-body .prose > h3 {
-  margin-top: 0.9em;
-}
-
-/* ===== Toolflow Unit =====
- *
- * 一条工具调用 = 一行，一行只有一个状态信号：左侧 4px 圆点。
- *
- * 这里曾经同时叠了三层状态信号（左侧竖线、14px 状态图标、胶囊里的圆点），
- * 三层说的是同一件事；配色是六个硬编码暖色（#dfa88f/#e0c878/#8db88d/#cf2d56/
- * #4880ff/#d48898），和 Material 3 的冷色主题不属于同一个色系，浅色主题下
- * #8db88d 的对比度只有 2.1:1。现在全部收敛到主题已有的四个 token。
- *
- * 竖线也改了：以前是每行各自一小截（position:absolute + top:50% + height:14px），
- * 展开后是一排高低不齐带缝的短线；现在由容器画一条贯穿的线（见
- * .toolflow-tool-list::before），圆点压在上面，才像一条真正的时间轴。
- */
-
-/* 摘要行（收起态）：没有胶囊、没有背景、没有边框。
-   展开后本来就看得见每一行，再套一层玻璃胶囊只是同一份信息上的第二个容器。 */
-.toolflow-unit {
-  margin: 6px 0 2px;
-}
-.toolflow-summary-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0;
-  margin: 0;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-family: var(--font-sans);
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--text-outline);
-  transition: color 0.15s;
-}
-.toolflow-summary-line:hover {
-  color: var(--text-on-surface-variant);
-}
-.toolflow-summary-line[data-status="active"] {
-  color: var(--text-on-surface-variant);
-}
-.toolflow-summary-line[data-status="error"] {
-  color: var(--text-danger);
-}
-.toolflow-summary-chevron {
-  font-size: 9px;
-  opacity: 0.5;
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.toolflow-summary-chevron[data-expanded="true"] {
-  transform: rotate(90deg);
-}
-
-/* 单行：字体分工 —— 工具名是界面元素用 sans，参数是可复制的内容用 mono。
-   以前整行 mono，导致每行字符宽度不一致、右端参差。 */
-.toolflow-row {
-  display: flex;
-  align-items: baseline;
-  gap: 0;
-  padding: 2px 0;
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  line-height: 1.65;
-  color: var(--text-outline);
-  cursor: default;
-  border-radius: 4px;
-  animation: toolflow-row-in 0.22s cubic-bezier(0.23, 1, 0.32, 1) both;
-}
-@keyframes toolflow-row-in {
-  from { opacity: 0; transform: translateY(2px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.toolflow-row[data-clickable="true"] {
-  cursor: pointer;
-}
-.toolflow-row[data-clickable="true"]:hover .toolflow-name {
-  color: var(--text-on-surface);
-}
-
-/* 状态圆点：唯一的信号源。
-   z-index 让它压在容器的贯穿竖线上，圆点本身不再需要描边光环 ——
-   竖线在圆点上下自然延续，就是时间轴该有的样子。 */
-.toolflow-dot {
-  position: relative;
-  z-index: 1;
-  flex: 0 0 4px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  margin-right: 12px;
-  transform: translateY(-1px);
-  background: var(--text-success);
-}
-.toolflow-row[data-status="running"] .toolflow-dot {
-  background: var(--accent-primary);
-  animation: thinking-pulse 1.6s ease-in-out infinite;
-}
-.toolflow-row[data-status="pending"] .toolflow-dot {
-  background: var(--text-warning);
-}
-.toolflow-row[data-status="done"] .toolflow-dot {
-  background: var(--text-success);
-}
-.toolflow-row[data-status="error"] .toolflow-dot {
-  background: var(--text-danger);
-}
-
-.toolflow-row .toolflow-name {
-  flex-shrink: 0;
-  font-weight: 550;
-  color: var(--text-on-surface-variant);
-  transition: color 0.15s;
-}
-.toolflow-sep {
-  flex-shrink: 0;
-  margin: 0 6px;
-  color: var(--text-outline-variant);
-}
-.toolflow-row .toolflow-summary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-outline);
-}
-.toolflow-chevron {
-  margin-left: auto;
-  padding-left: 8px;
-  flex-shrink: 0;
-  font-size: 9px;
-  opacity: 0.45;
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.toolflow-chevron[data-open="true"] { transform: rotate(90deg); }
-
-/* 详情：grid rows 平滑展开（内容常驻挂载，收起时 0fr 裁掉） */
-.toolflow-detail-wrap {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.toolflow-detail-wrap[data-open="true"] { grid-template-rows: 1fr; }
-.toolflow-detail-clip { overflow: hidden; min-height: 0; }
-/* 缩进到文字轴（16px = 圆点 4 + 间距 12），不再用左侧粗边 ——
-   那条 2px 竖边是引用块的语法，借到工具输出上只会显得廉价。 */
-.toolflow-detail {
-  margin: 4px 0 6px 16px;
-  padding: 8px 10px;
-  background: var(--bg-surface-container-low);
-  border-radius: 6px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1.7;
-  max-height: 400px;
-  overflow-y: auto;
-  color: var(--text-on-surface-variant);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.toolflow-detail::-webkit-scrollbar { width: 3px; }
-.toolflow-detail::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 10px; }
-
-/* 思考块（chat 模式）：纯 SVG 图标，无胶囊 */
-.think-toggle {
-  display: inline-flex;
-  align-items: center;
-  background: transparent;
-  border: none;
-  padding: 2px;
-  margin: 6px 0;
-  cursor: pointer;
-  color: #4880ff;
-  transition: opacity 0.15s;
-}
-.think-toggle:hover {
-  opacity: 0.75;
-}
-.think-toggle[data-status="active"] svg {
-  animation: thinking-pulse 1.4s ease-in-out infinite;
-}
-
-/* ===== 思考 trace（Thinking 示例风格）：header + 竖线展开区，全程悬浮在背景上 ===== */
-.think-trace {
-  display: flex;
-  flex-direction: column;
-  margin: 4px 0;
-}
-/* header：火花图标 + 状态文字 + chevron */
-.think-trace-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  margin: 0 -6px;
-  padding: 4px 6px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background 0.1s;
-}
-.think-trace-header:hover {
-  background: var(--bg-surface-container);
-}
-.think-trace-status {
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--text-on-surface-variant);
-  animation: fade-in 350ms ease-out both;
-}
-/* 进行中：shimmer 流光文字 */
-.think-trace-status.is-working {
-  background-image: linear-gradient(90deg, var(--text-outline-variant) 35%, var(--text-on-surface) 50%, var(--text-outline-variant) 65%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: shimmer-text 1.4s linear infinite;
-}
-/* 卡片头部那枚火花：思考进行中轻微呼吸 + 旋转，静止时不动。
-   只做 transform/opacity，不动布局，避免整行抖动。 */
-@keyframes think-spark {
-  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.75; }
-  50% { transform: scale(1.18) rotate(24deg); opacity: 1; }
-}
-@keyframes shimmer-text {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-.think-trace-chevron {
-  color: var(--text-outline-variant);
-  transition: transform 0.3s;
-}
-.think-trace-header[data-open="true"] .think-trace-chevron {
-  transform: rotate(180deg);
-}
-/* 展开区：grid 行高动画 */
-.think-trace-body {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition: grid-template-rows 0.4s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.4s;
-}
-.think-trace-body[data-open="true"] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-.think-trace-clip {
-  overflow: hidden;
-  min-height: 0;
-}
-/* 竖线 + 内容 */
-.think-trace-inner {
-  position: relative;
-  margin-top: 4px;
-  margin-left: 5px;
-  padding-left: 10px;
-}
-.think-trace-line {
-  position: absolute;
-  left: 3px;
-  top: -8px;
-  /*
-   * 1px 是硬下限（再细在高 DPI 上会被抹掉），所以「看起来细」只能靠颜色和渐变：
-   * 原来用 --text-outline(#8c909f)，那是正文副标题的亮度，一条贯穿整段思考的实线
-   * 在深底上比文字还抢眼。改成 variant(#424754)，亮度降到约 1/3。
-   *
-   * 上下各 6px 淡出，让它像「一条渐隐的注记」而不是「一个框」。
-   */
-  width: 1px;
-  background: var(--text-outline-variant);
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 6px, #000 calc(100% - 6px), transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 6px, #000 calc(100% - 6px), transparent);
-  transition: height 500ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.think-trace-content {
-  padding: 4px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 280px;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.think-trace-content::-webkit-scrollbar { display: none; }
-/* 每一行：勾（完成）/ spinner（进行中最后一行）+ 文本 */
-.think-trace-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  min-height: 28px;
-  padding: 2px 2px;
-  border-radius: 6px;
-  /* 关键是:容器带 max-height + overflow 自动滚动时，flex 子项默认 flex-shrink:1
-     会把每行压到自然高度以下，文本溢出叠到下一行（叠影/重叠）。禁止收缩，改为容器内滚动。 */
-  flex-shrink: 0;
-}
-.think-trace-check {
-  flex-shrink: 0;
-  margin-top: 5px;
-  color: var(--text-outline-variant);
-}
-.think-trace-spinner {
-  flex-shrink: 0;
-  width: 12px;
-  height: 12px;
-  margin-top: 6px;
-  border-radius: 50%;
-  border: 1.5px solid var(--border-strong);
-  border-top-color: var(--text-on-surface-variant);
-  animation: spin 700ms linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-.think-trace-row-text {
-  min-width: 0;
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.625;
-  color: var(--text-on-surface);
-  word-break: break-word;
-}
-@keyframes fade-up {
-  0% { opacity: 0; transform: translateY(6px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-/* stage 思考行过渡：纯 CSS 淡入保留作回退（Stage 面板已迁移到 motion 弹簧行入场） */
-@keyframes think-row-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-/* Stage 模式的思考点用笔记本 loader（em 缩放：约 68×62px） */
-.think-spot .laptop-loader {
-  font-size: 2.6px;
-}
-
-.toolflow-expand-grid {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.toolflow-expand-grid[data-open="true"] { grid-template-rows: 1fr; }
-.toolflow-expand-clip { overflow: hidden; min-height: 0; }
-
-/* 展开态：分区标签 */
-.toolflow-section-label {
-  font-size: 10px;
-  color: var(--text-outline-variant);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  margin: 8px 0 4px;
-}
-.toolflow-section-label:first-child {
-  margin-top: 0;
-}
-
-/* 展开态：工具列表 = 一条时间轴。
-   贯穿的竖线画在容器上，不是每行各画一小截 —— 后者在展开后是一排带缝的短线，
-   而且行数一变竖线就跟着重新排，视觉上像拼凑的。 */
-.toolflow-tool-list {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  margin: 4px 0 2px;
-  padding-left: 0;
-}
-.toolflow-tool-list::before {
-  content: "";
-  position: absolute;
-  left: 1.5px;
-  top: 10px;
-  bottom: 10px;
-  width: 1px;
-  background: var(--border-default);
-  pointer-events: none;
 }
 
 /* ── 账号面板（Stage 头像菜单「账号」入口）：独立高斯模糊浮层 ──

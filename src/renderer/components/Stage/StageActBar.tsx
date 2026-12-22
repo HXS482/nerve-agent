@@ -4,6 +4,7 @@ import type { ChatMessage, ContentBlock } from '../../../shared/types'
 import { useChatStore } from '../../stores/chatStore'
 import { ToolIcon } from './ToolIcon'
 import { listActs, currentAct, trailActs, type ActStatus } from './stage-act-utils'
+import { DONE_HOLD } from '../../lib/botStatus'
 
 /**
  * 动作条 —— Stage 里「它现在在干嘛」的唯一实时指示。
@@ -16,7 +17,6 @@ import { listActs, currentAct, trailActs, type ActStatus } from './stage-act-uti
  * 让用户看到收尾，而不是动作条瞬间蒸发留下空舞台。
  */
 
-const DONE_HOLD_MS = 2600
 
 const STATUS_TONE: Record<ActStatus, string> = {
   running: 'var(--tool-spot-running, #60a5fa)',
@@ -47,23 +47,12 @@ function currentRoundToolBlocks(messages: ChatMessage[], sessionId: string | nul
 
 export const StageActBar = memo(function StageActBar({ messages }: { messages: ChatMessage[] }) {
   const currentSessionId = useChatStore((s) => s.currentSessionId)
-  const workingBots = useChatStore((s) => s.workingBots)
-  const isLoading = useChatStore((s) => s.isLoading)
+  const loadingSessionIds = useChatStore((s) => s.loadingSessionIds)
   const pendingApprovals = useChatStore((s) => s.pendingApprovals)
   const reduce = useReducedMotion() ?? false
 
-  /*
-   * 统一画布上几只 Bot 可能同时在跑，而动作条只有一条位置。
-   *
-   * 优先级：当前会话在跑就看它；否则看被派出去的那几只里任意一个正在跑的会话
-   * （Object.values 的顺序就是它们开跑的顺序，取最后一个最新的）。
-   * 都不在跑就仍然看当前会话 —— 收尾那一下要能说出「刚做完什么」。
-   */
-  const runningSessionId = useMemo(() => {
-    const others = Object.values(workingBots)
-    if (isLoading && currentSessionId) return currentSessionId
-    return others.length > 0 ? others[others.length - 1] : currentSessionId
-  }, [workingBots, isLoading, currentSessionId])
+  // Stage 只有一个舞台：动作条永远只看当前会话，不再从别的会话里挑一个「最近在跑的」
+  const runningSessionId = currentSessionId
 
   // 工具块只在 assistant IPC 到达时变化，
   // 流式文本 tick 不能让它每帧重算。
@@ -114,16 +103,14 @@ export const StageActBar = memo(function StageActBar({ messages }: { messages: C
       : 0
 
   // 收尾停留：这一轮动作全部结束、模型也不在跑了，才允许收起。
-  // 统一画布上别的 Bot 还在干活时也继续挂着 —— 动作条说的是「现在在做什么」，
-  // 不是「我这个会话做完了」。
-  const anyRunning = isLoading || Object.keys(workingBots).length > 0
+  const anyRunning = !!(currentSessionId && loadingSessionIds[currentSessionId])
   const settled = !!cur && !anyRunning && cur.status !== 'running' && cur.status !== 'pending'
   const [holding, setHolding] = useState(false)
   const prevSettled = useRef(false)
   useLayoutEffect(() => {
     if (settled && !prevSettled.current) {
       setHolding(true)
-      const t = setTimeout(() => setHolding(false), DONE_HOLD_MS)
+      const t = setTimeout(() => setHolding(false), DONE_HOLD)
       prevSettled.current = settled
       return () => clearTimeout(t)
     }

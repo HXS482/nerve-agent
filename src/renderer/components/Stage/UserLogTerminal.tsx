@@ -3,8 +3,6 @@ import type { ChatMessage } from '../../../shared/types'
 import { buildStageCanvas, type StageCanvasSection } from '../../adapters/stageAdapter'
 import { PreviewRail, type PreviewRailItem } from '../motion/preview-rail'
 import { useChatStore } from '../../stores/chatStore'
-import { useStageStore } from '../../stores/stageStore'
-import { filterVisible } from '../../lib/stageVisibility'
 
 /**
  * Stage 画布的导航轨 —— 直接复用 chat 模式右边那一排刻度（PreviewRail）。
@@ -46,22 +44,20 @@ export function scrollToSection(sectionId: string) {
 
 export function UserLogTerminal({ messages }: { messages: ChatMessage[] }) {
   const sessions = useChatStore((s) => s.sessions)
-  const workingBots = useChatStore((s) => s.workingBots)
   const currentSessionId = useChatStore((s) => s.currentSessionId)
-  const isLoading = useChatStore((s) => s.isLoading)
-  // 可见性：导航轨是画布的镜像，必须跟画布用同一套规则。
-  // 列一个滚不到的节点，比不列更糟 —— 点了没反应，用户以为坏了。
-  const canvasScope = useStageStore((s) => s.canvasScope)
-  const revealedBots = useStageStore((s) => s.revealedBots)
+  const loadingSessionIds = useChatStore((s) => s.loadingSessionIds)
 
   const sections: StageCanvasSection[] = useMemo(() => {
-    const streaming = new Set<string>(Object.values(workingBots))
-    if (isLoading && currentSessionId) streaming.add(currentSessionId)
-    return filterVisible(
-      buildStageCanvas(messages, sessions, { streamingSessionIds: streaming }),
-      { anchorSessionId: currentSessionId, scope: canvasScope, revealedBots },
-    )
-  }, [messages, sessions, workingBots, currentSessionId, isLoading, canvasScope, revealedBots])
+    const currentMessages = currentSessionId
+      ? messages.filter((message) => message.sessionId === currentSessionId)
+      : []
+    const currentSessions = currentSessionId
+      ? sessions.filter((session) => session.id === currentSessionId)
+      : []
+    const streaming = new Set<string>()
+    if (currentSessionId && loadingSessionIds[currentSessionId]) streaming.add(currentSessionId)
+    return buildStageCanvas(currentMessages, currentSessions, { streamingSessionIds: streaming })
+  }, [messages, sessions, currentSessionId, loadingSessionIds])
 
   const items: PreviewRailItem[] = useMemo(
     () =>
@@ -101,8 +97,7 @@ export function UserLogTerminal({ messages }: { messages: ChatMessage[] }) {
          * 表现就是「悬停什么都不显示」。
          */
         className="h-full min-h-0"
-        /* 这一串 data-slot 覆盖和 ChatPanel 那边逐字一致 —— 轨道的观感由它决定，
-           两边写得不一样就会「看似同一套、实际两种手感」 */
+        /* 这一串 data-slot 覆盖决定轨道的观感。 */
         railClassName="pointer-events-auto absolute inset-y-0 right-0 w-7 content-center py-1 [&_[data-slot=preview-rail-item]]:w-7 [&_[data-slot=preview-rail-item]]:justify-end [&_[data-slot=preview-rail-tick]]:h-px [&_[data-slot=preview-rail-tick]]:w-4 [&_[data-slot=preview-rail-tick]]:origin-right"
         previewClassName="mr-1"
       />

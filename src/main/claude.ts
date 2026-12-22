@@ -117,10 +117,6 @@ export class ClaudeService {
     this.channel.setMainWindow(window)
   }
 
-  pushFlowItem(type: string, content: string, meta?: Record<string, any>) {
-    this.send(IPC_CHANNELS.FLOW_ITEM, { type, content, meta })
-  }
-
   getConfig(): ClaudeConfig {
     return this.core.getConfig()
   }
@@ -156,18 +152,6 @@ export class ClaudeService {
 
   async tagSession(sessionId: string, tag: string) {
     return this.core.tagSession(sessionId, tag)
-  }
-
-  async branchSession(sessionId: string, fromEntryId: string, branchName?: string) {
-    return this.core.branchSession(sessionId, fromEntryId, branchName)
-  }
-
-  async switchBranch(sessionId: string, branchName: string) {
-    return this.core.switchBranch(sessionId, branchName)
-  }
-
-  async listBranches(sessionId: string) {
-    return this.core.listBranches(sessionId)
   }
 
   async getSessionUsage(sessionId: string): Promise<SessionUsage> {

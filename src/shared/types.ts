@@ -37,21 +37,13 @@ export const IPC_CHANNELS = {
   ROLLBACK_MCP: 'nerve:rollback-mcp',
   // Voice
   TRANSCRIBE_AUDIO: 'nerve:transcribe-audio',
-  // Branches
-  BRANCH_SESSION: 'nerve:branch-session',
-  SWITCH_BRANCH: 'nerve:switch-branch',
-  LIST_BRANCHES: 'nerve:list-branches',
   // Providers
   GET_PROVIDERS: 'nerve:get-providers',
   // Session usage
   GET_SESSION_USAGE: 'nerve:get-session-usage',
   // Aggregate usage stats
   GET_USAGE_STATS: 'nerve:get-usage-stats',
-  // Images / Gallery
-  IMAGE_SAVE: 'nerve:image-save',
-  IMAGE_LIST: 'nerve:image-list',
-  IMAGE_DELETE: 'nerve:image-delete',
-  IMAGE_GET_PATH: 'nerve:image-get-path',
+  // Images
   IMAGE_LOAD: 'nerve:image-load',
   // Stage 背景（视频等大文件落盘）
   STAGE_BG_SAVE: 'nerve:stage-bg-save',
@@ -116,12 +108,6 @@ export const IPC_CHANNELS = {
   GATEWAY_PUBLIC_ACCESS_GET: 'gateway:publicAccess:get',
   GATEWAY_PUBLIC_ACCESS_SAVE: 'gateway:publicAccess:save',
 
-  // Tickets（阶段 4：右侧栏 Tasks 视图）
-  TICKET_LIST: 'ticket:list',
-  TICKET_GET: 'ticket:get',
-  TICKET_STOP: 'ticket:stop',
-  /** 主进程 → 渲染层：某个 Ticket 状态变了 */
-  TICKET_CHANGED: 'ticket:changed',
   // Routines / Bots (bot 驱动改造)
   ROUTINE_LIST: 'routine:list',
   ROUTINE_CREATE: 'routine:create',
@@ -161,6 +147,11 @@ export interface SendMessagePayload {
   cwd?: string
   /** 本轮所属 Bot。给了就把会话绑定到这个 Bot（侧栏按 Bot 组织会话）。 */
   botId?: string
+  /**
+   * 单 Bot 执行模式（Stage）：本轮不向模型暴露同事名单/message_bot。
+   * 缺省 false，保持 chat 与旧调用的多 Bot 交接能力不变。
+   */
+  singleBot?: boolean
   /**
    * 本轮的 botId 是否要写成会话的归属。默认 true。
    *

@@ -2,7 +2,7 @@
  * stageAdapter —— Stage 模式的数据适配层
  *
  * 把 chatStore 的消息流转成 Stage 视图模型（轮次/卡片/旁白/批注）。
- * Stage 组件只消费这里的输出，不直接解析消息——与 ChatPanel 彻底解耦。
+ * Stage 组件只消费这里的输出，不直接解析消息——与消息数据层解耦。
  */
 
 import type { ChatMessage } from '../../shared/types'
@@ -34,6 +34,8 @@ export interface StageRound {
    * 回执不是对话内容：不进展旁白、不挂落款，渲染层只把它当一条状态标签。
    */
   receipts?: StageReceipt[]
+  /** 该轮思考文本（流式时最后一条在增长），只用于段落胶囊的滚动条 */
+  thinking?: string
   /** 该轮的用户消息文本（仅 fromUser 轮有值） */
   userText: string
   /** false = 会话恢复时 assistant 开头的孤儿轮（auto-*），不进消息列表 */
@@ -121,6 +123,8 @@ export interface StageCanvasSection {
   awaiting: boolean
   /** 这一轮仍在产出（该会话正在跑） */
   streaming: boolean
+  /** 该轮思考文本：思考中在段落胶囊里滚动显示，结束后不再展示 */
+  thinking?: string
   receipts?: StageReceipt[]
   ts: number
 }
@@ -234,6 +238,7 @@ export function buildStageCanvas(
       cards,
       awaiting: empty && round.fromUser,
       streaming: streaming?.has(sessionId) ?? false,
+      ...(round.thinking ? { thinking: round.thinking } : {}),
       ...(round.receipts?.length ? { receipts: round.receipts } : {}),
       ts: round.startTs,
     })
@@ -421,6 +426,13 @@ function groupRounds(messages: ChatMessage[], isLoading = false): StageRound[] {
     // 流式优化：历史消息不可变，其解析产物按消息对象弱缓存；
     // 每次流式 flush 只有最后一条消息（内容在增长）需要重解析，长会话不再整轮重算
     const c = assistantContribution(msg, msg === messages[messages.length - 1], isLoading)
+    // 思考文本只服务于段落胶囊里的滚动条：取该轮全部 thinking，流式时最后一条在增长
+    const thinkingText = msg.content
+      .filter((b) => b.type === 'thinking' && b.thinking)
+      .map((b) => b.thinking!.trim())
+      .filter(Boolean)
+      .join('\n')
+    if (thinkingText) r.thinking = thinkingText
     r.artifactCards.push(...c.artifactCards)
     r.textSegments.push(...c.textSegments)
     // 逐段落款：这一条消息说的每一段话都归它（交接答复的 answeredBy）
@@ -480,7 +492,7 @@ function assistantContribution(msg: ChatMessage, isLastMsg: boolean, isLoading =
   // 结果与图片块分两条 IPC 事件到达，中间空窗期占位卡必须保持生成中状态（不卸载），
   // 图片块流入后同一张卡内完成动画→图片的浮现；只队尾消息可能有在途图片，历史消息不补。
   groupBlocks(msg.content).forEach((g, gi) => {
-    // 工具调用/thinking 抽离到全局 StageActBar / ThinkSpot，不落卡；
+    // 工具调用/thinking 不落卡：动作进 StageActBar，思考进段落胶囊的 ticker；
     // 但 GenerateImage 未出结果时落一张「生成中」占位卡，结果到达后由真实图片卡替换
     if (g.kind === 'toolflow') {
       pairTools(g.blocks).tools.forEach((p, pi) => {

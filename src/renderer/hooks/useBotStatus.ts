@@ -11,7 +11,8 @@ import { selectTodos, useTodoStore } from '../stores/todoStore'
  * 也要在窗口到期时自己补一次渲染（见下面那个 setTimeout）。
  */
 export function useBotStatus(sessionId: string | null): BotStatus {
-  const isLoading = useChatStore((s) => s.isLoading)
+  // 只看这条会话自己是否在跑：全局单值会让侧栏所有 Bot 的头像一起转
+  const isLoading = useChatStore((s) => !!(sessionId && s.loadingSessionIds[sessionId]))
   const lastRunErrorAt = useChatStore((s) => s.lastRunErrorAt)
   // 只看本条会话的清单：别的会话残留的 in_progress 不该让这只球转起来
   const hasRunningTodo = useTodoStore((s) =>

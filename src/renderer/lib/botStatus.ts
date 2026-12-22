@@ -21,6 +21,69 @@ export const ERROR_HOLD = 4000
 /** 收尾展示时长：done 的一次庆祝 + 余量，超时必须回 idle，否则会一直转 */
 export const DONE_HOLD = 2600
 
+/**
+ * 「谁在忙」的唯一口径。
+ *
+ * 三处各自算过一遍（画布段落、顶栏头带、左缘动作条），口径还不一样：
+ * 段落按会话判、头带按 Bot 判、动作条取 Object.values 末位。这里收成一份。
+ *
+ * 关键区别：workingBots 的 value 是**发起方会话 id**，被派工的 Bot 是在
+ * 它自己的会话里干活 —— 所以既要把 Bot 算进 botIds，也要把它自己的会话
+ * 算进 sessionIds，否则它自己窗口那一段永远不转圈。
+ */
+export interface BusyInput {
+  /** 主轮在跑的会话（chatStore.loadingSessionIds） */
+  loadingSessions: Readonly<Record<string, true>>
+  /** 被派工的 Bot（botId → 发起方会话 id） */
+  workingBots: Readonly<Record<string, string>>
+  sessions: ReadonlyArray<{ id: string; botId?: string; updatedAt?: number }>
+  currentSessionId: string | null
+}
+
+export interface BusySnapshot {
+  /** 正在跑的会话：主轮在跑的 + 被派工 Bot 自己的会话 */
+  sessionIds: ReadonlySet<string>
+  /** 正在干活的 Bot */
+  botIds: ReadonlySet<string>
+  /** 当前这条会话是否在跑 */
+  currentBusy: boolean
+  /** 最近有动静的那条在跑会话（「看谁」的兜底） */
+  lastSessionId: string | null
+}
+
+export function deriveBusy(i: BusyInput): BusySnapshot {
+  const botIds = new Set(Object.keys(i.workingBots))
+  const sessionIds = new Set(Object.keys(i.loadingSessions))
+  let lastSessionId: string | null = null
+  let lastAt = -Infinity
+  for (const s of i.sessions) {
+    if (!sessionIds.has(s.id)) continue
+    const at = s.updatedAt ?? 0
+    if (at >= lastAt) { lastAt = at; lastSessionId = s.id }
+  }
+  for (const botId of botIds) {
+    const own = i.sessions
+      .filter((s) => s.botId === botId)
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
+    if (!own) continue
+    sessionIds.add(own.id)
+    const at = own.updatedAt ?? 0
+    if (at >= lastAt) { lastAt = at; lastSessionId = own.id }
+  }
+  const currentBot = i.currentSessionId
+    ? i.sessions.find((s) => s.id === i.currentSessionId)?.botId
+    : undefined
+  if (currentBot && i.currentSessionId && i.loadingSessions[i.currentSessionId]) {
+    botIds.add(currentBot)
+  }
+  return {
+    sessionIds,
+    botIds,
+    currentBusy: !!i.currentSessionId && sessionIds.has(i.currentSessionId),
+    lastSessionId,
+  }
+}
+
 export interface BotStatusInput {
   isLoading: boolean
   /** 最近一次错误的时间戳，0 = 这一轮还没出过错 */

@@ -16,8 +16,9 @@ const api = {
     files?: FileAttachment[],
     runId?: string,
     cwd?: string,
-    botId?: string
-  ) => ipcRenderer.invoke(IPC_CHANNELS.SEND_MESSAGE, { prompt, sessionId, files, runId, cwd, botId }),
+    botId?: string,
+    singleBot?: boolean
+  ) => ipcRenderer.invoke(IPC_CHANNELS.SEND_MESSAGE, { prompt, sessionId, files, runId, cwd, botId, singleBot }),
   cancel: (sessionId?: string) => ipcRenderer.invoke(IPC_CHANNELS.CANCEL, sessionId),
   // sessionId 可选：带了只改该会话（主进程写 ctx.config），缺省保持旧的全局写入
   setModel: (model: string, sessionId?: string) =>
@@ -28,16 +29,6 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.SET_PROVIDER, providerId, sessionId),
   setCwd: (cwd: string) => ipcRenderer.invoke(IPC_CHANNELS.SET_CWD, cwd),
 
-  // ── Tickets（右侧栏 Tasks 视图）──
-  listTickets: (opts?: { includeEnded?: boolean }) =>
-    ipcRenderer.invoke(IPC_CHANNELS.TICKET_LIST, opts),
-  getTicket: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.TICKET_GET, id),
-  stopTicket: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.TICKET_STOP, id),
-  onTicketChanged: (callback: (ticket: unknown) => void) => {
-    const handler = (_event: any, ticket: unknown) => callback(ticket)
-    ipcRenderer.on(IPC_CHANNELS.TICKET_CHANGED, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.TICKET_CHANGED, handler)
-  },
   setPermissionMode: (mode: string, sessionId?: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_PERMISSION_MODE, mode, sessionId),
   respondToolApproval: (response: ToolApprovalResponse) =>
@@ -145,13 +136,6 @@ const api = {
   // Voice
   transcribeAudio: (audioData: Uint8Array, mimeType: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIBE_AUDIO, audioData, mimeType),
-  // Branches
-  branchSession: (sessionId: string, fromEntryId: string, branchName?: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.BRANCH_SESSION, sessionId, fromEntryId, branchName),
-  switchBranch: (sessionId: string, branchName: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.SWITCH_BRANCH, sessionId, branchName),
-  listBranches: (sessionId: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.LIST_BRANCHES, sessionId),
   // Providers
   getProviders: () => ipcRenderer.invoke(IPC_CHANNELS.GET_PROVIDERS),
   // Session usage
@@ -159,12 +143,7 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.GET_SESSION_USAGE, sessionId),
   // Aggregate usage stats
   getUsageStats: () => ipcRenderer.invoke(IPC_CHANNELS.GET_USAGE_STATS),
-  // Images / Gallery
-  saveImage: (filename: string, buffer: ArrayBuffer, source?: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.IMAGE_SAVE, { filename, buffer, source }),
-  listImages: () => ipcRenderer.invoke(IPC_CHANNELS.IMAGE_LIST),
-  deleteImage: (filename: string) => ipcRenderer.invoke(IPC_CHANNELS.IMAGE_DELETE, filename),
-  getImagePath: (filename: string) => ipcRenderer.invoke(IPC_CHANNELS.IMAGE_GET_PATH, filename),
+  // Images
   loadImage: (path: string) => ipcRenderer.invoke(IPC_CHANNELS.IMAGE_LOAD, path),
   // Stage 背景（视频落盘，返回 nerve-file URL）
   saveStageBg: (buffer: ArrayBuffer, ext: string): Promise<string> =>
@@ -178,8 +157,6 @@ const api = {
     ipcRenderer.on(IPC_CHANNELS.FLOW_ITEM, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.FLOW_ITEM, handler)
   },
-  pushFlowItem: (type: string, content: string, meta?: Record<string, any>) =>
-    ipcRenderer.send(IPC_CHANNELS.FLOW_ITEM, { type, content, meta }),
   openInBrowser: (type: string, content: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.OPEN_IN_BROWSER, { type, content }),
   listDir: (dirPath: string): Promise<import('../shared/types').DirListResult> =>

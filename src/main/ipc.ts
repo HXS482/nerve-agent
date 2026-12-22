@@ -5,7 +5,7 @@ import { homedir, hostname } from 'os'
 import { IPC_CHANNELS, SendMessagePayload, ClaudeConfig, FileAttachment, ToolApprovalResponse } from '../shared/types'
 import { ClaudeService, testConnection, fetchModels, getSkills, toggleSkill, transcribeAudio } from './claude'
 import { NERVE_DIR, getNerveSettings, saveNerveSettings, getMcpServers, saveMcpServers, getAvailableModels, getChannels, saveChannels, getProxy, saveProxy, getGatewayPublicAccess, getGatewayToken, saveGatewayPublicAccess, loadMcpBridgeConfig, saveMcpBridgeConfig, isRemoteMcpConfig, getRecentProjects, type McpServerConfig } from './settings'
-import { saveImage, listImages, deleteImage, getImagePath, getImagesDir } from './images'
+import { getImagesDir } from './images'
 import { scanMemoryBrowser, readMemoryContent } from './memory-browser'
 import { GitService } from './git'
 import { NerveGateway } from './gateway'
@@ -27,12 +27,6 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
   gateway?.on('log', forwardLog)
   mcpBridge?.on('log', forwardLog)
 
-  // Ticket 阶段变化 → 推给渲染层，Tasks 视图靠它实时刷新（不轮询）
-  gateway?.on('ticket-changed', (ticket: unknown) => {
-    if (!window.isDestroyed()) {
-      window.webContents.send(IPC_CHANNELS.TICKET_CHANGED, ticket)
-    }
-  })
   ipcMain.handle(IPC_CHANNELS.SEND_MESSAGE, async (_event, payload: SendMessagePayload) => {
     // cwd 可能是 undefined / 空串（老会话或渲染层没取到）：原样交给 agent-core，
     // 由 resolveCwd 统一回落全局 projectDir，这里不做路径补全
@@ -43,6 +37,7 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
       runId: payload.runId,
       cwd: payload.cwd,
       botId: payload.botId,
+      singleBot: payload.singleBot,
     })
   })
 
@@ -158,18 +153,6 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
 
   ipcMain.handle(IPC_CHANNELS.DELETE_SESSION, async (_event, sessionId: string) => {
     return claude.deleteSession(sessionId)
-  })
-
-  ipcMain.handle(IPC_CHANNELS.BRANCH_SESSION, async (_event, sessionId: string, fromEntryId: string, branchName?: string) => {
-    return claude.branchSession(sessionId, fromEntryId, branchName)
-  })
-
-  ipcMain.handle(IPC_CHANNELS.SWITCH_BRANCH, async (_event, sessionId: string, branchName: string) => {
-    return claude.switchBranch(sessionId, branchName)
-  })
-
-  ipcMain.handle(IPC_CHANNELS.LIST_BRANCHES, async (_event, sessionId: string) => {
-    return claude.listBranches(sessionId)
   })
 
   ipcMain.handle(IPC_CHANNELS.GET_PROVIDERS, () => {
@@ -289,23 +272,7 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
     return transcribeAudio(audioData, mimeType)
   })
 
-  // Images / Gallery
-  ipcMain.handle(IPC_CHANNELS.IMAGE_SAVE, async (_event, { filename, buffer, source }: { filename: string; buffer: ArrayBuffer; source?: string }) => {
-    return saveImage(filename, Buffer.from(buffer), source)
-  })
-
-  ipcMain.handle(IPC_CHANNELS.IMAGE_LIST, () => {
-    return listImages()
-  })
-
-  ipcMain.handle(IPC_CHANNELS.IMAGE_DELETE, (_event, filename: string) => {
-    return deleteImage(filename)
-  })
-
-  ipcMain.handle(IPC_CHANNELS.IMAGE_GET_PATH, (_event, filename: string) => {
-    return getImagePath(filename)
-  })
-
+  // Images
   ipcMain.handle(IPC_CHANNELS.IMAGE_LOAD, (_event, filePath: string) => {
     const absPath = resolve(filePath)
     const imagesDir = resolve(getImagesDir())
@@ -590,7 +557,25 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
       console.log(`[Gateway] Delete session: ${sessionId}`)
     })
 
-  
+    ipcMain.handle(IPC_CHANNELS.GATEWAY_START, async () => {
+      try {
+        await gateway.start()
+        return { success: true }
+      } catch (err: any) {
+        return { success: false, error: err.message }
+      }
+    })
+
+    ipcMain.handle(IPC_CHANNELS.GATEWAY_STOP, async () => {
+      try {
+        await gateway.stop()
+        return { success: true }
+      } catch (err: any) {
+        return { success: false, error: err.message }
+      }
+    })
+  }
+
   // ── Routines / Bots（bot 驱动改造）────────────────────────
   //
   // setupIPC 会被调用两次（主窗口 / activate 重建），而 ipcMain.handle
@@ -697,49 +682,6 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
     }
   })
   window.on('closed', offHandoffSettled)
-  // ── Tickets（右侧栏 Tasks 视图）──────────────────────────
-    //
-    // Gateway 未启动时这几个都返回空/失败而不是抛错：
-    // 右侧栏在任何时候都可能被打开，UI 不该因为 gateway 没开就报错。
-    ipcMain.handle(IPC_CHANNELS.TICKET_LIST, async (_event, opts?: { includeEnded?: boolean }) => {
-      if (!gateway) return []
-      return gateway.listTickets(opts ?? {})
-    })
-
-    ipcMain.handle(IPC_CHANNELS.TICKET_GET, async (_event, id: string) => {
-      if (!gateway) return undefined
-      return gateway.getTicket(id)
-    })
-
-    ipcMain.handle(IPC_CHANNELS.TICKET_STOP, async (_event, id: string) => {
-      const router = gateway?.getTicketRouter()
-      if (!router) return { success: false, error: 'Gateway not running' }
-      try {
-        router.stop(id)
-        return { success: true }
-      } catch (err) {
-        return { success: false, error: err instanceof Error ? err.message : String(err) }
-      }
-    })
-
-    ipcMain.handle(IPC_CHANNELS.GATEWAY_START, async () => {
-      try {
-        await gateway.start()
-        return { success: true }
-      } catch (err: any) {
-        return { success: false, error: err.message }
-      }
-    })
-
-    ipcMain.handle(IPC_CHANNELS.GATEWAY_STOP, async () => {
-      try {
-        await gateway.stop()
-        return { success: true }
-      } catch (err: any) {
-        return { success: false, error: err.message }
-      }
-    })
-  }
 
   if (mcpBridge) {
     ipcMain.handle(IPC_CHANNELS.MCP_BRIDGE_STATUS, async () => mcpBridge.getHealth())

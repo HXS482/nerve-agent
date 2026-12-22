@@ -19,11 +19,55 @@ export function resolveCurrentBot<T extends BotSelection>(
 }
 
 /**
+ * Stage 的唯一负责人：当前会话的归属优先。
+ *
+ * 打开一条历史会话时，负责人必须是这条会话自己的 Bot；
+ * 只有空 Stage 才回落到上次的 stageBotId / activeBotId / 默认 Bot。
+ * 左栏只列同一负责人的会话，切换会话不会再换 Bot。
+ */
+export function resolveStageBot<T extends BotSelection>(
+  bots: readonly T[],
+  stageBotId?: string | null,
+  activeBotId?: string | null,
+  sessionBotId?: string | null,
+): T | null {
+  const session = sessionBotId ? bots.find((bot) => bot.id === sessionBotId) : undefined
+  if (session) return session
+
+  const pinned = stageBotId ? bots.find((bot) => bot.id === stageBotId) : undefined
+  if (pinned) return pinned
+
+  const active = activeBotId ? bots.find((bot) => bot.id === activeBotId) : undefined
+  return active ?? bots.find((bot) => bot.isDefault) ?? bots[0] ?? null
+}
+
+/**
+ * Stage 会话筛选：只把同一个固定 Bot 的会话放进左栏。
+ *
+ * 旧数据里可能有历史多 Bot 会话，Stage 不能因为它们存在就重新变成多 Bot
+ * 选择器；边界兼容交给调用方：没有负责人信息时全部保留，避免首次启动空白。
+ */
+export function sessionsForStageBot<T extends Pick<Session, 'botId' | 'mode'>>(
+  sessions: readonly T[],
+  botId?: string | null,
+): T[] {
+  if (!botId) return [...sessions]
+  return sessions.filter((session) => session.botId === botId)
+}
+
+/** 会话列表排序：最近有动静的排前面，旧会话不会沉到列表底部。 */
+export function sortSessionsByRecent<T extends Pick<Session, 'updatedAt' | 'createdAt'>>(
+  sessions: readonly T[],
+): T[] {
+  return [...sessions].sort(
+    (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0),
+  )
+}
+
+/**
  * 每个 Bot 只对应一条「最近会话」。
  *
- * Chat 与 Stage 共用同一份数据：会话属于 Bot，不属于某个视图。
- * 因此这里刻意不按 `mode` 过滤 —— 旧数据里被标成 stage 的会话也必须
- * 出现在两侧列表里，否则同一个 Bot 在 Stage 里会看起来「没有对话」。
+ * 会话属于 Bot，不属于某个视图；历史 `mode` 字段不参与筛选。
  */
 export function latestSessionByBot(sessions: Session[]): Map<string, Session> {
   const map = new Map<string, Session>()

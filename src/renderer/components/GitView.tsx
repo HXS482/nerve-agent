@@ -519,7 +519,7 @@ const TAB_CONTENT: Record<GitTab, React.FC<{ onShowDiff: (f: string, s: boolean)
   history: HistoryTab,
 }
 
-export function GitView() {
+export function GitView({ onShowDiff }: { onShowDiff?: (file: string, staged: boolean) => void } = {}) {
   const { status, loading, error, cwd, refresh, init, clearError, setCwd, push, pull, fetch: gitFetch, commit, setSelectedDiffFile, fetchDiff } = useGitStore(useShallow((s) => ({
     status: s.status,
     loading: s.loading,
@@ -537,7 +537,6 @@ export function GitView() {
     fetchDiff: s.fetchDiff,
   })))
   const chatConfig = useChatStore((s) => s.config)
-  const setView = useChatStore((s) => s.setRightSidebarView)
   const theme = useChatStore((s) => s.theme)
   const isDark = theme !== 'light'
   const [activeTab, setActiveTab] = useState<GitTab>('changes')
@@ -553,8 +552,13 @@ export function GitView() {
   const branch = status?.current || ''
 
   const showDiff = useCallback((f: string, s: boolean) => {
-    setSelectedDiffFile(f); fetchDiff([f], s); setView('diff')
-  }, [setSelectedDiffFile, fetchDiff, setView])
+    if (onShowDiff) {
+      onShowDiff(f, s)
+      return
+    }
+    setSelectedDiffFile(f)
+    fetchDiff([f], s)
+  }, [setSelectedDiffFile, fetchDiff, onShowDiff])
 
   const doCommit = useCallback(async () => { if (!msg.trim()) return; await commit(msg.trim()); setMsg('') }, [msg, commit])
 

@@ -96,7 +96,7 @@ export function deriveUnitStatus(blocks: ContentBlock[]): UnitStatus {
   return 'done'
 }
 
-// ─── 从 MessageBubble 搬迁的工具函数与配色 ───
+// ─── 工具流共用的函数与配色 ───
 
 export const TIMELINE = {
   thinking: '#dfa88f',

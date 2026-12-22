@@ -4,6 +4,7 @@ import { useChatStore } from '../../stores/chatStore'
 import { useRoutineStore } from '../../stores/routineStore'
 import { latestUnseen, useHandoffStore } from '../../stores/handoffStore'
 import { Glass } from 'glisse'
+import { DONE_HOLD } from '../../lib/botStatus'
 
 /**
  * 玻璃本体直接当动画元素用：不套 motion.button > div 的中间层，
@@ -21,8 +22,8 @@ const MotionGlass = motion.create(Glass)
  * （top:8 / z:31），右上角被 todo 卡占着，塞进去就会打架。
  */
 
-/** 提示停留时长：够读一行中文，又不至于挡着下一轮输入。 */
-const HOLD_MS = 4200
+/** 提示停留时长：与动作条、派工栏的收尾节拍保持一致（botStatus.DONE_HOLD）。 */
+const HOLD_MS = DONE_HOLD
 
 interface Props {
   onOpen: (target: { botId: string; sessionId: string }) => void

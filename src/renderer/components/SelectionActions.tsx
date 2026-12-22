@@ -62,7 +62,7 @@ export function SelectionActions({ onAction }: Props) {
         const text = s && !s.isCollapsed ? s.toString().trim() : ''
         if (!s || !text) { setSel(null); return }
         const range = s.getRangeAt(0)
-        // 生效区域：chat 消息流（[data-chat-scroll]）或 stage 主体（.stage-main，含旁白/卡片文字）
+        // 生效区域：Stage 主体（.stage-main，含旁白/卡片文字；兼容 [data-chat-scroll]）
         const node = range.commonAncestorContainer
         const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement
         if (!el?.closest('[data-chat-scroll], .stage-main')) { setSel(null); return }

@@ -1,11 +1,9 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-export type ViewMode = 'chat' | 'stage'
 export type CanvasScope = 'current' | 'all'
 
 interface StageState {
-  viewMode: ViewMode
   // 回看的轮次（内存态，null = 跟随最新轮）
   selectedRoundId: string | null
   /**
@@ -65,7 +63,6 @@ interface StageState {
   // 应用内项目选择面板（内存态）
   projectPickerOpen: boolean
   setProjectPickerOpen: (open: boolean) => void
-  setViewMode: (mode: ViewMode) => void
   setSelectedRoundId: (roundId: string | null) => void
   setCardOffset: (cardId: string, offset: { x: number; y: number }) => void
   setCardSize: (cardId: string, width: number) => void
@@ -77,7 +74,6 @@ interface StageState {
 export const useStageStore = create<StageState>()(
   persist(
     (set) => ({
-      viewMode: 'stage',
       selectedRoundId: null,
       draftSession: false,
       startDraftSession: () => set({ draftSession: true }),
@@ -109,7 +105,6 @@ export const useStageStore = create<StageState>()(
       hiddenCardIds: {},
       projectPickerOpen: false,
       setProjectPickerOpen: (projectPickerOpen) => set({ projectPickerOpen }),
-      setViewMode: (viewMode) => set({ viewMode }),
       setSelectedRoundId: (selectedRoundId) => set({ selectedRoundId }),
       setCardOffset: (cardId, offset) =>
         set((s) => ({ cardOffsets: { ...s.cardOffsets, [cardId]: offset } })),
@@ -123,8 +118,8 @@ export const useStageStore = create<StageState>()(
     }),
     {
       name: 'nerve-stage',
-      // 会话 id 只有一份（chatStore.currentSessionId）；这里只记视图与布局
-      partialize: (s) => ({ viewMode: s.viewMode }),
+      // 视图模式已固定为 Stage，无需持久化布局之外的模式状态。
+      partialize: () => ({}),
     },
   ),
 )

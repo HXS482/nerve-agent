@@ -604,7 +604,8 @@ export class AgentCore {
         cwd,
         bot.id,
         { botId: bot.id, boundSkills: bot.boundSkills ?? [], boundMcp: bot.boundMcp ?? [] },
-        payload.handoff
+        payload.handoff,
+        payload.singleBot === true
       )
 
       // 图片工具结果路由
@@ -788,27 +789,29 @@ export class AgentCore {
      * 只会让它去找不存在的工具。
      */
     let coworkers: { name: string; role?: string }[] = []
-    try {
-      const reg = await this.getBotRegistry()
-      const self = await reg.get(bot.id)
-      const grant = self?.canAskBots
-      const caps = readHandoffCaps()
-      if (caps.maxDepth > 0 && caps.maxPerRun > 0) {
-        coworkers = (await reg.list())
-          .filter((b) => {
-            if (b.id === bot.id) return false
-            if (grant === null || grant === undefined) return true
-            return grant.includes(b.id)
-          })
-          .map((b) => ({
-            name: b.name,
-            // 角色只取第一句：整段 instructions 塞进系统提示会挤掉真正重要的东西，
-            // 而这句话的作用只是让模型知道「该找谁」，不是替它写人设。
-            ...(b.instructions ? { role: (b.instructions.split(/[\n。]/)[0] || '').slice(0, 80) } : {}),
-          }))
+    if (payload.singleBot !== true) {
+      try {
+        const reg = await this.getBotRegistry()
+        const self = await reg.get(bot.id)
+        const grant = self?.canAskBots
+        const caps = readHandoffCaps()
+        if (caps.maxDepth > 0 && caps.maxPerRun > 0) {
+          coworkers = (await reg.list())
+            .filter((b) => {
+              if (b.id === bot.id) return false
+              if (grant === null || grant === undefined) return true
+              return grant.includes(b.id)
+            })
+            .map((b) => ({
+              name: b.name,
+              // 角色只取第一句：整段 instructions 塞进系统提示会挤掉真正重要的东西，
+              // 而这句话的作用只是让模型知道「该找谁」，不是替它写人设。
+              ...(b.instructions ? { role: (b.instructions.split(/[\n。]/)[0] || '').slice(0, 80) } : {}),
+            }))
+        }
+      } catch (err) {
+        console.warn('[AgentCore] 读取同事名单失败，本轮不注入:', err)
       }
-    } catch (err) {
-      console.warn('[AgentCore] 读取同事名单失败，本轮不注入:', err)
     }
 
     /*
@@ -1616,7 +1619,9 @@ export class AgentCore {
     botBindings: { botId: string; boundSkills: string[]; boundMcp: string[] },
     // Bot 交接链（只有被别的 Bot 派起来的一轮才带）。没给默认值：默认成 0 看起来方便，
     // 实际会让「忘了传」和「真的是根」长得一模一样，深度闸就永远关着了。
-    handoff: { depth: number; chain: string[] } | undefined
+    handoff: { depth: number; chain: string[] } | undefined,
+    // Stage 等单 Bot 模式：不注册 message_bot，连模型看到的能力都没有。
+    singleBot = false
   ) {
     const allToolCalls: Array<{ id: string; name: string; input: unknown }> = []
     const allToolResults: Array<{ toolCallId: string; content: string; is_error?: boolean }> = []
@@ -1645,8 +1650,10 @@ export class AgentCore {
 
     // Bot 交接：拿不到上下文（= 这个 Bot 谁都不能问）就整块不注册，
     // 而不是注册了每次都被拒 —— 后者会让模型对用户说「我试了但失败了」。
-    const handoffCtx = await this.handoffToolCtx(botId, sessionId, cwd, handoff)
-    if (handoffCtx) Object.assign(builtinTools, buildBotHandoffTools(handoffCtx))
+    if (!singleBot) {
+      const handoffCtx = await this.handoffToolCtx(botId, sessionId, cwd, handoff)
+      if (handoffCtx) Object.assign(builtinTools, buildBotHandoffTools(handoffCtx))
+    }
 
     // TDAI 记忆工具：auto-recall 早就把它们写进了系统提示词，却从未注册 ——
     // 模型被明确告知可以调，实际撞空。合并进 builtinTools 后，下面的
@@ -2196,21 +2203,6 @@ export class AgentCore {
   async tagSession(sessionId: string, tag: string) {
     const store = await this.ensureSessionStore()
     await store.append({ sessionId }, [{ type: 'tag', tag }])
-  }
-
-  async branchSession(sessionId: string, fromEntryId: string, branchName?: string) {
-    const store = await this.ensureSessionStore()
-    return store.branch(sessionId, fromEntryId, branchName)
-  }
-
-  async switchBranch(sessionId: string, branchName: string) {
-    const store = await this.ensureSessionStore()
-    return store.switchBranch(sessionId, branchName)
-  }
-
-  async listBranches(sessionId: string) {
-    const store = await this.ensureSessionStore()
-    return store.listBranches(sessionId)
   }
 
   /**

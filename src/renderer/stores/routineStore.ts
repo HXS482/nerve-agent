@@ -67,11 +67,11 @@ interface RoutineState {
   error: string | null
 
   loadBots: () => Promise<void>
-  loadRoutines: (botId: string) => Promise<void>
+  loadRoutines: (botId: string, options?: { select?: boolean }) => Promise<void>
   refreshSweep: () => Promise<void>
-  create: (input: { botId: string; sessionId: string; instruction: string; schedule: string }) => Promise<boolean>
-  setEnabled: (id: string, enabled: boolean) => Promise<void>
-  remove: (id: string) => Promise<void>
+  create: (input: { botId: string; sessionId: string; instruction: string; schedule: string }, options?: { select?: boolean }) => Promise<boolean>
+  setEnabled: (id: string, enabled: boolean, botId?: string, options?: { select?: boolean }) => Promise<void>
+  remove: (id: string, botId?: string, options?: { select?: boolean }) => Promise<void>
   selectBot: (id: string) => void
   saveBot: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; canAskBots?: string[] | null; boundSkills?: string[] }) => Promise<void>
   createBot: (input: { name: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarOrb?: boolean; instructions?: string }) => Promise<string | null>
@@ -108,11 +108,15 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
     }
   },
 
-  loadRoutines: async (botId: string) => {
+  loadRoutines: async (botId: string, options) => {
     set({ loading: true })
     try {
       const routines = (await api().routineList(botId)) as Routine[]
-      set({ routines, activeBotId: botId, loading: false })
+      set({
+        routines,
+        loading: false,
+        ...(options?.select === false ? {} : { activeBotId: botId }),
+      })
     } catch (err) {
       set({ loading: false, error: errText(err) })
     }
@@ -126,10 +130,10 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
     }
   },
 
-  create: async (input) => {
+  create: async (input, options) => {
     try {
       await api().routineCreate(input)
-      await get().loadRoutines(input.botId)
+      await get().loadRoutines(input.botId, options)
       set({ error: null })
       return true
     } catch (err) {
@@ -139,21 +143,21 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
     }
   },
 
-  setEnabled: async (id, enabled) => {
+  setEnabled: async (id, enabled, botIdArg, options) => {
     try {
       await api().routineUpdate(id, { enabled })
-      const botId = get().activeBotId
-      if (botId) await get().loadRoutines(botId)
+      const botId = botIdArg ?? get().activeBotId
+      if (botId) await get().loadRoutines(botId, options)
     } catch (err) {
       set({ error: errText(err) })
     }
   },
 
-  remove: async (id) => {
+  remove: async (id, botIdArg, options) => {
     try {
       await api().routineDelete(id)
-      const botId = get().activeBotId
-      if (botId) await get().loadRoutines(botId)
+      const botId = botIdArg ?? get().activeBotId
+      if (botId) await get().loadRoutines(botId, options)
     } catch (err) {
       set({ error: errText(err) })
     }

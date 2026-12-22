@@ -1,7 +1,17 @@
 import { useEffect, useCallback } from 'react'
 import { Glass } from 'glisse'
 import { useChatStore } from '../stores/chatStore'
-import { getApprovalSummary } from './ChatPanel'
+import type { ToolApprovalRequest } from '../../shared/types'
+
+export function getApprovalSummary(req: ToolApprovalRequest): string {
+  const input = req.toolInput
+  if (req.toolName === 'Bash') return (input.command as string)?.slice(0, 80) || ''
+  if (req.toolName === 'Write' || req.toolName === 'Edit') {
+    const path = (input.file_path as string) || ''
+    return path.split(/[/\\]/).slice(-2).join('/') || path
+  }
+  return JSON.stringify(input).slice(0, 80)
+}
 
 export function ApprovalBar() {
   const pendingApprovals = useChatStore((s) => s.pendingApprovals)

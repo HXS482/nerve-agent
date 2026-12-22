@@ -1,62 +1,64 @@
-import { useEffect, useState } from 'react'
-import { Bot as BotIcon, Check, Plus, Search } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Plus, Search } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass/glass-button'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { useChatStore } from '../../stores/chatStore'
-import { useRoutineStore } from '../../stores/routineStore'
+import { useStageStore } from '../../stores/stageStore'
 import { baseName } from '../../utils/projectPaths'
-import { BotList } from '../BotList'
+import { sessionsForStageBot, sortSessionsByRecent } from '../../lib/botSessions'
 import { ProjectMenu } from './ProjectMenu'
 import { StageBotStudio } from './StageBotStudio'
+import type { Bot } from '../../stores/routineStore'
 
 interface Props {
   onSelectSession: (sessionId: string) => void
   onNewSession: () => void
-  onBotCreated: () => void
   onSelectProject: (path: string) => void
   onNewProject: () => void
   status?: 'idle' | 'thinking' | 'busy' | 'done' | 'error'
+  /** 整个 Stage 的唯一负责人；由 Shell 按当前会话归属解析后传入。 */
+  studioBot: Bot | null
 }
 
-// Stage 模式的会话面板：项目头 + 与 chat 侧栏同一套 Bot 列表 + 右侧定制台。
-// 会话属于 Bot，不属于视图 —— Stage 不再按会话切割，选 Bot 就是选它那唯一一条对话。
-// 右栏是「这只 Bot 长什么样」：列表负责找，定制台负责改，一眼看得见结果。
+// Stage 模式的会话面板：左边是多会话列表，右边是唯一 Stage Bot 的定制台。
+// 会话列表只切换当前会话，不切换 Bot；整个 Stage 始终由同一个 Bot 执行。
 export function StageSessions({
   onSelectSession,
   onNewSession,
-  onBotCreated,
   onSelectProject,
   onNewProject,
   status = 'idle',
+  studioBot,
 }: Props) {
   const configCwd = useChatStore((s) => s.config.cwd)
+  const sessions = useChatStore((s) => s.sessions)
+  const messages = useChatStore((s) => s.messages)
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   const deleteSession = useChatStore((s) => s.deleteSession)
-  const createBot = useRoutineStore((s) => s.createBot)
-  const clearRoutineError = useRoutineStore((s) => s.clearError)
   const [menuOpen, setMenuOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [addingBot, setAddingBot] = useState(false)
-  const [newBotName, setNewBotName] = useState('')
-  const [creatingBot, setCreatingBot] = useState(false)
-  const [createBotError, setCreateBotError] = useState('')
 
-  /*
-   * 定制台跟着「当前选中的 Bot」走。
-   *
-   * 列表里点一行 = 切到它（BotList 内部会 setActiveBotId），所以这里读 activeBotId
-   * 就够了，不需要再加一条「点了谁」的状态链 —— 两个真相源迟早打架。
-   */
-  const bots = useRoutineStore((s) => s.bots)
-  const activeBotId = useChatStore((s) => s.activeBotId)
-  const currentBotId = useChatStore((s) =>
-    s.sessions.find((x) => x.id === s.currentSessionId)?.botId,
-  )
-  const studioBot =
-    bots.find((b) => b.id === (activeBotId ?? currentBotId)) ??
-    bots.find((b) => b.isDefault) ??
-    bots[0] ??
-    null
+  const visibleSessions = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    const recentMessages = new Map<string, string>()
+    for (const msg of messages) {
+      if (!msg.sessionId) continue
+      const last = recentMessages.get(msg.sessionId)
+      if (!last) {
+        const firstText = msg.content.find((block) => block.type === 'text')?.text ?? ''
+        if (firstText.trim()) recentMessages.set(msg.sessionId, firstText.trim())
+      }
+    }
+    return sortSessionsByRecent(sessionsForStageBot(sessions, studioBot?.id))
+      .map((session) => {
+        const latestPreview = recentMessages.get(session.id) ?? session.preview ?? ''
+        return { session, preview: latestPreview }
+      })
+      .filter(({ session, preview }) => {
+        if (!q) return true
+        return `${session.title} ${preview}`.toLowerCase().includes(q)
+      })
+  }, [messages, query, sessions, studioBot?.id])
 
   // 机器名：进程级常量，进组件取一次
   const [host, setHost] = useState('')
@@ -65,41 +67,6 @@ export function StageSessions({
   }, [])
 
   const repo = configCwd ? baseName(configCwd) : ''
-
-  const beginAddBot = () => {
-    setQuery('')
-    setNewBotName('')
-    setCreateBotError('')
-    clearRoutineError()
-    setAddingBot(true)
-  }
-
-  const cancelAddBot = () => {
-    setAddingBot(false)
-    setNewBotName('')
-    setCreateBotError('')
-  }
-
-  const submitNewBot = async () => {
-    const name = newBotName.trim()
-    if (!name || creatingBot) return
-
-    setCreatingBot(true)
-    setCreateBotError('')
-    clearRoutineError()
-    const botId = await createBot({ name })
-    setCreatingBot(false)
-
-    if (!botId) {
-      setCreateBotError(useRoutineStore.getState().error || '创建 Bot 失败')
-      return
-    }
-
-    setAddingBot(false)
-    setNewBotName('')
-    useChatStore.getState().setActiveBotId(botId)
-    onBotCreated()
-  }
 
   return (
     <div className="stage-browser">
@@ -146,71 +113,101 @@ export function StageSessions({
       {/* 搜索与新增并排：玻璃圆条 + 独立的圆形加号 */}
       <div className="stage-bot-controls">
         <GlassInput
-          key={addingBot ? 'create-bot' : 'search-bots'}
+          key={studioBot?.id ?? 'stage-sessions'}
           size="sm"
-          value={addingBot ? newBotName : query}
-          onValueChange={(value) => (addingBot ? setNewBotName(value) : setQuery(value))}
+          value={query}
+          onValueChange={setQuery}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
-              if (addingBot) cancelAddBot()
-              else setQuery('')
-            } else if (addingBot && event.key === 'Enter') {
-              event.preventDefault()
-              void submitNewBot()
+              setQuery('')
             }
           }}
-          autoFocus={addingBot}
-          aria-label={addingBot ? '新 Bot 名称' : '搜索 Bot'}
-          placeholder={addingBot ? '输入 Bot 名称' : '搜索 Bot'}
-          start={addingBot ? <BotIcon /> : <Search />}
-          clearLabel={addingBot ? '清空 Bot 名称' : '清除搜索'}
+          aria-label="搜索会话"
+          placeholder="搜索会话"
+          start={<Search />}
+          clearLabel="清除搜索"
           className="stage-bot-search min-w-0 flex-1 w-full"
           inputClassName="!text-[11px]"
           spellCheck={false}
         />
         <GlassButton
           size="sm"
-          icon={addingBot ? <Check /> : <Plus />}
+          icon={<Plus />}
           iconPosition="start"
           className="stage-bot-add w-8 !px-0"
-          aria-label={addingBot ? '创建 Bot' : '添加 Bot'}
-          title={addingBot ? (creatingBot ? '正在创建 Bot' : '创建 Bot') : '添加 Bot'}
-          disabled={creatingBot || (addingBot && !newBotName.trim())}
-          onClick={() => (addingBot ? void submitNewBot() : beginAddBot())}
+          aria-label="新建会话"
+          title="新建会话"
+          onClick={onNewSession}
         />
       </div>
-      {createBotError && <div className="stage-bot-create-error" role="alert">{createBotError}</div>}
 
       <div className="stage-sessions-list">
-        <BotList
-          onSelectSession={(session) => onSelectSession(session.id)}
-          onNewChat={onNewSession}
-          status={status}
-          query={query}
-          currentSessionId={currentSessionId}
-          allowNewConversation={false}
-          onDeleteSession={(session) => {
-            /*
-             * 先删盘再删内存：只删内存的话下次 syncSessions 会把会话带回来，
-             * 看起来像「删不掉」。删除失败就保留原样，别让列表撒谎。
-             */
-            void window.claude
-              .deleteSessionRemote(session.id)
-              .then(() => {
-                /*
-                 * 只清这条会话自己的消息与指针。统一画布上别的 Bot 那几段都还在，
-                 * 用 clearMessages（连 messages 一起清）会把整张舞台擦掉。
-                 */
-                const store = useChatStore.getState()
-                store.removeSessionMessages(session.id)
-                if (session.id === currentSessionId) store.setSessionId(null)
-                deleteSession(session.id)
-              })
-              .catch((err) => {
-                console.error('[StageSessions] delete session failed:', err)
-              })
-          }}
-        />
+        {visibleSessions.length === 0 ? (
+          <div className="stage-session-empty">
+            {query.trim() ? '没有匹配的会话' : '还没有会话'}
+          </div>
+        ) : (
+          visibleSessions.map(({ session, preview }) => {
+            const isActive = session.id === currentSessionId
+            const sessionStatus = isActive ? status : 'idle'
+            return (
+              <div key={session.id} className="group/session relative">
+                <button
+                  type="button"
+                  onClick={() => onSelectSession(session.id)}
+                  className="stage-session-card"
+                  data-active={isActive ? 'true' : 'false'}
+                  title={session.title || '未命名会话'}
+                >
+                  <span className="stage-session-card-title">{session.title || '未命名会话'}</span>
+                  <span className="stage-session-card-preview">{preview || '暂无消息'}</span>
+                  <span className="stage-session-card-meta">
+                    {sessionStatus === 'busy' || sessionStatus === 'thinking'
+                      ? 'Working'
+                      : sessionStatus === 'error'
+                        ? 'Error'
+                        : sessionStatus === 'done'
+                          ? 'Done'
+                          : isActive
+                            ? '当前'
+                            : 'Idle'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="stage-session-delete"
+                  title="删除会话"
+                  aria-label={`删除会话 ${session.title || '未命名会话'}`}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    /*
+                     * 先删盘再删内存：只删内存的话下次 syncSessions 会把会话带回来，
+                     * 看起来像「删不掉」。删除失败就保留原样，别让列表撒谎。
+                     */
+                    void window.claude
+                      .deleteSessionRemote(session.id)
+                      .then(() => {
+                        const store = useChatStore.getState()
+                        store.removeSessionMessages(session.id)
+                        if (session.id === currentSessionId) {
+                          store.setSessionId(null)
+                          useStageStore.getState().startDraftSession()
+                        }
+                        deleteSession(session.id)
+                      })
+                      .catch((err) => {
+                        console.error('[StageSessions] delete session failed:', err)
+                      })
+                  }}
+                >
+                  <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M4 4l8 8M12 4l-8 8" />
+                  </svg>
+                </button>
+              </div>
+            )
+          })
+        )}
       </div>
       </div>
 

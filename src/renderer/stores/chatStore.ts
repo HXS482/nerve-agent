@@ -3,7 +3,6 @@ import { persist } from 'zustand/middleware'
 import { ChatMessage, ClaudeConfig, Theme, ModelInfo, SessionUsage, ProviderInfo, ToolApprovalRequest, AskUserRequest } from '../../shared/types'
 import { useTodoStore } from './todoStore'
 
-const MAX_FLOW_ITEMS = 30
 /** 会话宽度滑杆量程（px）：下限保证正文可读，过大则宽屏行长难以扫读 */
 export const CONVERSATION_WIDTH_MIN = 480
 export const CONVERSATION_WIDTH_MAX = 1280
@@ -17,7 +16,7 @@ export interface Session {
   createdAt: number
   updatedAt: number
   platform?: string
-  /** 会话所属界面模式；旧会话无此字段 → 归 chat */
+  /** 旧持久化数据中的历史字段，仅用于兼容读取 */
   mode?: 'chat' | 'stage'
   /** 建会话时的工作目录；旧会话无此字段 → 回落到当前 config.cwd */
   cwd?: string
@@ -31,22 +30,25 @@ export interface FlowItem {
   content: string
   timestamp: number
   meta?: Record<string, any>
-  /** 产生该产物的工作区；旧数据无此字段 → 归 chat */
+  /** 旧持久化数据中的历史字段，仅用于兼容读取 */
   workspace?: 'chat' | 'stage'
 }
 
 interface ChatState {
   // Chat
   messages: ChatMessage[]
+  /** 当前这条会话的主轮是否在跑（切走再切回按会话重算，不再是全局单值） */
   isLoading: boolean
+  /** 主轮正在跑的会话集合（sessionId → true）。几只 Bot 并行时各自独立 */
+  loadingSessionIds: Record<string, true>
+  /** Stage 当前固定负责人。第一次进入 Stage 后不再随会话切换漂移。 */
+  stageBotId: string | null
   /** 最近一次运行期错误的时间戳（0 = 还没出过错）。头像靠它判 blocked，错误收尾不等于跑完 */
   lastRunErrorAt: number
   currentSessionId: string | null
-  /** 侧栏当前选中的 Bot。新会话归属它，发消息时一并传给主进程。 */
+  /** 当前选中的 Bot。新会话归属它，发消息时一并传给主进程。 */
   activeBotId: string | null
   config: ClaudeConfig
-  sidebarOpen: boolean
-  sidebarWidth: number
 
   // Theme
   theme: Theme
@@ -66,8 +68,7 @@ interface ChatState {
 
   // Sessions
   sessions: Session[]
-  /** 会话归属工作区的权威记录（sessionId → chat/stage），独立持久化，
-      不受 sessions 列表同步/合并覆盖影响 */
+  /** 旧版本持久化的历史会话模式映射，仅用于兼容读取 */
   sessionModes: Record<string, 'chat' | 'stage'>
 
   // Available models from Nerve config
@@ -83,15 +84,6 @@ interface ChatState {
   // Session usage
   sessionUsage: SessionUsage | null
 
-
-  // Right sidebar
-  rightSidebarOpen: boolean
-  rightSidebarWidth: number
-  /** 与 RightSidebar 的 RightSidebarView 保持一致。'diff' 是历史遗留值，仍接受以免刷新时被清掉。 */
-  rightSidebarView: 'flow' | 'folder' | 'git' | 'gateway' | 'routines' | 'diff'
-
-  // Flow event stream
-  flowItems: FlowItem[]
 
   // Tool approvals
   pendingApprovals: ToolApprovalRequest[]
@@ -113,13 +105,12 @@ interface ChatState {
   // Chat actions
   addMessage: (msg: ChatMessage) => void
   updateLastMessage: (updater: (msg: ChatMessage) => ChatMessage, sessionId?: string) => void
-  setLoading: (loading: boolean) => void
+  setLoading: (loading: boolean, sessionId?: string) => void
   noteRunError: (at?: number) => void
   setSessionId: (id: string | null) => void
   setActiveBotId: (id: string | null) => void
+  setStageBotId: (id: string | null) => void
   setConfig: (config: Partial<ClaudeConfig>) => void
-  setSidebarOpen: (open: boolean) => void
-  setSidebarWidth: (width: number) => void
   clearMessages: () => void
   setMessages: (messages: ChatMessage[]) => void
   /** 只清某个会话的消息（删会话/换 Bot 时用；统一画布不会因为切人丢掉别人那几段） */
@@ -142,9 +133,6 @@ interface ChatState {
   addSession: (session: Session) => void
   updateSession: (id: string, partial: Partial<Session>) => void
   deleteSession: (id: string) => void
-  /** 记录会话的工作区归属（权威源，见 sessionModes） */
-  markSessionMode: (id: string, mode: 'chat' | 'stage') => void
-
   // Model actions
   setAvailableModels: (models: ModelInfo[]) => void
 
@@ -157,16 +145,6 @@ interface ChatState {
   setSessionUsage: (usage: SessionUsage | null) => void
 
 
-  // Right sidebar actions
-  setRightSidebarOpen: (open: boolean) => void
-  setRightSidebarWidth: (width: number) => void
-  setRightSidebarView: (view: 'flow' | 'folder' | 'git' | 'gateway' | 'routines' | 'diff') => void
-  toggleRightSidebar: () => void
-
-  // Flow actions
-  pushFlowItem: (item: Omit<FlowItem, 'id' | 'timestamp'>) => void
-  clearFlow: () => void
-  removeFlowItem: (id: string) => void
 }
 
 export const useChatStore = create<ChatState>()(
@@ -175,6 +153,8 @@ export const useChatStore = create<ChatState>()(
       // Chat state
       messages: [],
       isLoading: false,
+      loadingSessionIds: {},
+      stageBotId: null,
       lastRunErrorAt: 0,
       currentSessionId: null,
       activeBotId: null,
@@ -184,8 +164,6 @@ export const useChatStore = create<ChatState>()(
         cwd: '',
         permissionMode: 'bypassPermissions',
       },
-      sidebarOpen: true,
-      sidebarWidth: 208,
 
       // Theme state
       theme: 'dark',
@@ -212,14 +190,6 @@ export const useChatStore = create<ChatState>()(
       // Session usage
       sessionUsage: null,
 
-
-      // Right sidebar
-      rightSidebarOpen: false,
-      rightSidebarWidth: 280,
-      rightSidebarView: 'flow',
-
-      // Flow event stream
-      flowItems: [],
 
       // Tool approvals
       pendingApprovals: [],
@@ -249,13 +219,28 @@ export const useChatStore = create<ChatState>()(
           }
           return { messages: msgs }
         }),
-      setLoading: (loading) => set({ isLoading: loading }),
+      setLoading: (loading, sessionId) =>
+        set((s) => {
+          if (!sessionId) return { isLoading: loading }
+          const next = { ...s.loadingSessionIds }
+          if (loading) next[sessionId] = true
+          else delete next[sessionId]
+          return {
+            loadingSessionIds: next,
+            // 别的会话跑完不该把当前这条的加载态翻掉
+            isLoading: s.currentSessionId ? !!next[s.currentSessionId] : false,
+          }
+        }),
       noteRunError: (at) => set({ lastRunErrorAt: at ?? Date.now() }),
-      setSessionId: (id) => set({ currentSessionId: id }),
+      setSessionId: (id) =>
+        set((s) => ({
+          currentSessionId: id,
+          // 切会话时按目标会话自己的状态重算，别沿用上一条的忙碌态
+          isLoading: id ? !!s.loadingSessionIds[id] : false,
+        })),
       setActiveBotId: (id) => set({ activeBotId: id }),
+      setStageBotId: (id) => set({ stageBotId: id }),
       setConfig: (partial) => set((s) => ({ config: { ...s.config, ...partial } })),
-      setSidebarOpen: (open) => set({ sidebarOpen: open }),
-      setSidebarWidth: (width) => set({ sidebarWidth: Math.max(160, Math.min(360, width)) }),
       clearMessages: () => set({ currentSessionId: null, messages: [] }),
       setMessages: (messages) => set({ messages }),
       removeSessionMessages: (sessionId) =>
@@ -305,11 +290,16 @@ export const useChatStore = create<ChatState>()(
         set((s) => {
           const sessionModes = { ...s.sessionModes }
           delete sessionModes[id]
-          return { sessions: s.sessions.filter((sess) => sess.id !== id), sessionModes }
+          const loadingSessionIds = { ...s.loadingSessionIds }
+          delete loadingSessionIds[id]
+          return {
+            sessions: s.sessions.filter((sess) => sess.id !== id),
+            sessionModes,
+            loadingSessionIds,
+            isLoading: s.currentSessionId === id ? false : s.isLoading,
+          }
         })
       },
-      markSessionMode: (id, mode) =>
-        set((s) => ({ sessionModes: { ...s.sessionModes, [id]: mode } })),
 
       // Model actions
       setAvailableModels: (models) => set({ availableModels: models }),
@@ -324,25 +314,6 @@ export const useChatStore = create<ChatState>()(
       // Usage actions
       setSessionUsage: (usage) => set({ sessionUsage: usage }),
 
-
-      // Right sidebar actions
-      setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
-      setRightSidebarWidth: (width) => set({ rightSidebarWidth: Math.min(380, Math.max(220, width)) }),
-      setRightSidebarView: (view) => set({ rightSidebarView: view }),
-      toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
-
-      // Flow actions
-      pushFlowItem: (item) => set((s) => ({
-        flowItems: [...s.flowItems, {
-          ...item,
-          id: `flow-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: Date.now(),
-        }],
-      })),
-      clearFlow: () => set({ flowItems: [] }),
-      removeFlowItem: (id) => set((s) => ({
-        flowItems: s.flowItems.filter((item) => item.id !== id),
-      })),
     }),
     {
       name: 'nerve-state',
@@ -356,11 +327,8 @@ export const useChatStore = create<ChatState>()(
         sessions: state.sessions,
         sessionModes: state.sessionModes,
         config: state.config,
-        sidebarOpen: state.sidebarOpen,
         currentSessionId: state.currentSessionId,
-        rightSidebarOpen: state.rightSidebarOpen,
-        rightSidebarView: state.rightSidebarView,
-        flowItems: state.flowItems.slice(-MAX_FLOW_ITEMS),
+        stageBotId: state.stageBotId,
       }),
       onRehydrateStorage: () => {
         return (state?: ChatState) => {
@@ -369,11 +337,6 @@ export const useChatStore = create<ChatState>()(
             const t = state.theme === 'light' ? 'light' : 'dark'
             state.theme = t
             document.documentElement.setAttribute('data-theme', t)
-          }
-          // Sanitize stale persisted view values
-          const validViews = ['flow', 'folder', 'git', 'gateway', 'routines', 'diff']
-          if (state?.rightSidebarView && !validViews.includes(state.rightSidebarView)) {
-            state.rightSidebarView = 'flow'
           }
         }
       },

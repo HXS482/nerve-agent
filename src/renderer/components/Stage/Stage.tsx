@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import type { CSSProperties } from 'react'
 import ReactMarkdown from 'react-markdown'
@@ -11,7 +11,6 @@ import { useRoutineStore } from '../../stores/routineStore'
 import { selectTodos, useTodoStore } from '../../stores/todoStore'
 import { buildStageCanvas, listSessionImageCards, type StageCanvasSection } from '../../adapters/stageAdapter'
 import { resolveCollapsed, sectionSummary, bulkTarget } from './stage-collapse'
-import { filterVisible, botsToReveal, hiddenSectionCount } from '../../lib/stageVisibility'
 import { StageCard, type StageCardData } from './StageCard'
 import { TaskRows } from './TaskRows'
 import { CardCoverFlow } from './CardCoverFlow'
@@ -158,7 +157,7 @@ function DraggableCard({ card, isNew, onClose }: { card: StageCardData; isNew: b
 
 // ─── 正文（Markdown，围栏代码随正文渲染） ───
 
-function SectionText({ text }: { text: string }) {
+const SectionText = memo(function SectionText({ text }: { text: string }) {
   return (
     <div className="prose narration-md stage-section-text">
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[[rehypeHighlight, { detect: false }]]}>
@@ -166,27 +165,82 @@ function SectionText({ text }: { text: string }) {
       </ReactMarkdown>
     </div>
   )
+})
+
+// ─── 胶囊里的思考滚动条：只显示最新一行，超宽时横向循环 ───
+
+function ThinkTicker({ text }: { text: string }) {
+  const lastLine = useMemo(() => {
+    const rows = text.split('\n').map((l) => l.trim()).filter(Boolean)
+    return rows[rows.length - 1] ?? ''
+  }, [text])
+  const wrapRef = useRef<HTMLSpanElement>(null)
+  const trackRef = useRef<HTMLSpanElement>(null)
+  const [scrolling, setScrolling] = useState(false)
+
+  // 一行装不下才滚：装得下就静止显示，避免短句也在晃
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    const track = trackRef.current
+    if (!wrap || !track) return
+    setScrolling(track.scrollWidth > wrap.clientWidth + 1)
+  }, [lastLine])
+
+  if (!lastLine) return null
+  return (
+    <span ref={wrapRef} className="stage-section-think" aria-hidden>
+      <span
+        ref={trackRef}
+        className="stage-section-think-track"
+        data-scrolling={scrolling ? 'true' : undefined}
+      >
+        <span>{lastLine}</span>
+        {scrolling && <span className="stage-section-think-gap" aria-hidden />}
+        {scrolling && <span>{lastLine}</span>}
+      </span>
+    </span>
+  )
 }
 
 // ─── 一段：谁、用户说了什么、它说了什么、它交了什么 ───
 
-function SectionView({
-  section,
-  isNew,
-  collapsed,
-  summary,
-  onToggle,
-  onCloseCard,
-}: {
+/**
+ * 段落 memo 的比较口径：只认真正会改变画面的字段。
+ * section 每次分段都会是新对象，靠引用比永远不等；cards / receipts 逐项比 id，
+ * 否则流式期间整份画布重算会把所有段落的 Markdown 一起重解析。
+ */
+function sectionEqual(a: SectionViewProps, b: SectionViewProps): boolean {
+  if (a === b) return true
+  if (a.isNew !== b.isNew || a.collapsed !== b.collapsed || a.summary !== b.summary) return false
+  const x = a.section
+  const y = b.section
+  if (x.id !== y.id || x.text !== y.text || x.thinking !== y.thinking) return false
+  if (x.streaming !== y.streaming || x.awaiting !== y.awaiting || x.relayed !== y.relayed) return false
+  if (x.cards.length !== y.cards.length || !x.cards.every((c, i) => c.id === y.cards[i].id)) return false
+  const rx = x.receipts ?? []
+  const ry = y.receipts ?? []
+  if (rx.length !== ry.length || !rx.every((r, i) => r.at === ry[i].at && r.fromBotId === ry[i].fromBotId)) return false
+  return true
+}
+
+interface SectionViewProps {
   section: StageCanvasSection
   isNew: boolean
   collapsed: boolean
   /** 折叠时显示的一行摘要（展开时为空串） */
   summary: string
-  onToggle: () => void
   onCloseCard: (card: StageCardData) => void
-}) {
+}
+
+const SectionView = memo(function SectionView({
+  section,
+  isNew,
+  collapsed,
+  summary,
+  onCloseCard,
+}: SectionViewProps) {
   const bots = useRoutineStore((s) => s.bots)
+  const toggleSection = useStageStore((s) => s.toggleSection)
   const bot = useMemo(
     () => (section.botId ? bots.find((b) => b.id === section.botId) : undefined),
     [bots, section.botId],
@@ -209,9 +263,10 @@ function SectionView({
       <button
         type="button"
         className="stage-section-head"
+        data-thinking={!collapsed && section.streaming && section.thinking ? 'true' : undefined}
         aria-expanded={!collapsed}
         title={collapsed ? '展开这一段' : '收起这一段'}
-        onClick={onToggle}
+        onClick={() => toggleSection(section.id, !collapsed)}
       >
         {bot ? (
           <BotAvatar bot={bot} size={18} animate={section.streaming} status={section.streaming ? 'busy' : 'idle'} />
@@ -219,7 +274,7 @@ function SectionView({
           <span className="stage-section-fallback">{name.slice(0, 1).toUpperCase()}</span>
         )}
         <span className="stage-section-name">{name}</span>
-        {section.relayed && <span className="stage-section-relay">交接答复</span>}
+        {!collapsed && section.streaming && section.thinking && <ThinkTicker text={section.thinking} />}
         {summary && <span className="stage-section-summary">{summary}</span>}
         <span className="stage-section-time tabular-nums">{hhmm}</span>
         {section.streaming && <span className="stage-section-live" title="正在干活" />}
@@ -236,7 +291,10 @@ function SectionView({
         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
         style={{ overflow: 'hidden' }}
         aria-hidden={collapsed}
+        inert={collapsed ? true : undefined}
       >
+
+        {section.relayed && <div className="stage-section-relay-tag">交接答复</div>}
 
         {section.userText && (
           <div className="stage-section-prompt" title={section.userText}>
@@ -269,7 +327,7 @@ function SectionView({
           </div>
         )}
 
-        {/* 派工回执：被派工那只 Bot 的窗口里只有这一条状态，它不是对话 */}
+        {/* 派工回执：只显示任务完成状态 */}
         {(section.receipts ?? []).map((r) => (
           <div
             key={r.fromBotId + ':' + r.at}
@@ -285,47 +343,19 @@ function SectionView({
       </motion.div>
     </motion.section>
   )
-}
+}, sectionEqual)
 
-// ─── Stage 空间（统一画布） ───
+// ─── Stage 空间（当前会话的单舞台） ───
 
-/**
- * 把画布滚到某只 Bot 的那一段。
- *
- * 统一画布之后「点派工卡 = 跳到它那一屏」已经没有第二个屏可跳了 ——
- * 结果就在下面。这里只负责把它滚进视线，不切会话、不动 activeBotId
- * （切 Bot 会改掉「下一句话归谁」，那是另一件事，不该由一个提示条顺手做掉）。
- */
-export function scrollToBotSection(botId: string) {
-  /*
-   * 先放出这只 Bot 再找 DOM。
-   *
-   * 默认只显示当前对话，别的 Bot 的段根本没渲染 —— 直接 querySelector 会安静地
-   * 什么也找不到，用户点了派工卡却毫无反应。放出之后等一帧再滚（React 还没提交 DOM）。
-   */
-  useStageStore.getState().revealBots([botId])
-  window.setTimeout(() => {
-    const nodes = document.querySelectorAll<HTMLElement>(`[data-bot="${CSS.escape(botId)}"]`)
-    const el = nodes[nodes.length - 1]
-    if (!el) return
-    // 跳过来是要看内容：这一段若被收起，先展开（否则滚到一行胶囊上，什么也没看到）
-    const sectionId = el.dataset.sectionId
-    if (sectionId) useStageStore.getState().toggleSection(sectionId, false)
-    const canvas = el.closest('.stage-canvas')
-    if (canvas instanceof HTMLElement) {
-      canvas.scrollTo({ top: el.offsetTop - 24, behavior: 'smooth' })
-    } else {
-      el.scrollIntoView({ block: 'start', behavior: 'smooth' })
-    }
-    el.classList.add('stage-section-flash')
-    window.setTimeout(() => el.classList.remove('stage-section-flash'), 1400)
-  }, 0)
-}
-
-export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; onEmptyChange?: (empty: boolean) => void }) {
+export function Stage({
+  messages,
+  onEmptyChange,
+}: {
+  messages: ChatMessage[]
+  onEmptyChange?: (empty: boolean) => void
+}) {
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   const sessions = useChatStore((s) => s.sessions)
-  const workingBots = useChatStore((s) => s.workingBots)
   const isLoading = useChatStore((s) => s.isLoading)
   // 与输入栏共用同一上限：设置里的 Conversation width 一动，正文列同步收放
   const conversationWidth = useChatStore((s) => s.conversationWidth)
@@ -342,84 +372,65 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
   // 折叠：用户手动改过的段 + 自动策略（旧段收起、最新两段展开）
   const collapsedSections = useStageStore((s) => s.collapsedSections)
   const toggleSection = useStageStore((s) => s.toggleSection)
-  // 看谁：默认只看当前对话，派工时自动放出被派工的 Bot（见 lib/stageVisibility.ts）
-  const canvasScope = useStageStore((s) => s.canvasScope)
-  const setCanvasScope = useStageStore((s) => s.setCanvasScope)
-  const revealedBots = useStageStore((s) => s.revealedBots)
-  const revealBots = useStageStore((s) => s.revealBots)
   // 原子订阅（不能 select 新对象——useSyncExternalStore 要求快照稳定。
   // selectTodos 返回存储中的数组引用，缺省走模块级 EMPTY，不制造新对象。）
   const activeTodos = useTodoStore((s) => selectTodos(s, currentSessionId))
 
   /*
-   * 正在跑的会话集合。
-   *
-   * 两处来源：主轮（当前会话的 isLoading），以及被派出去还在干的 Bot
-   * （workingBots 记的是「谁在哪个发起方会话里干活」）。统一画布上几只 Bot
-   * 并行是常态，只认 isLoading 会让别的段的转圈凭空消失。
+   * Stage 只画当前这条会话。即使全局 messages 还留着其他会话的历史，
+   * 也不能把它们带进舞台 —— 单 Bot 模式里没有「别的会话那一段」这个概念。
    */
-  const streamingSessionIds = useMemo(() => {
-    const set = new Set<string>(Object.values(workingBots))
-    if (isLoading && currentSessionId) set.add(currentSessionId)
-    return set
-  }, [workingBots, isLoading, currentSessionId])
+  const currentMessages = useMemo(
+    () => (currentSessionId ? messages.filter((message) => message.sessionId === currentSessionId) : []),
+    [messages, currentSessionId],
+  )
+  const streamingSessionIds = useMemo(
+    () => (currentSessionId && isLoading ? new Set([currentSessionId]) : new Set<string>()),
+    [currentSessionId, isLoading],
+  )
+  const currentSessions = useMemo(
+    () => sessions.filter((session) => session.id === currentSessionId),
+    [sessions, currentSessionId],
+  )
 
   const sections = useMemo(
     () =>
-      buildStageCanvas(messages, sessions, { streamingSessionIds }).map((s) =>
+      buildStageCanvas(currentMessages, currentSessions, { streamingSessionIds }).map((s) =>
         // X 关掉的图片不进画布（它在 CoverFlow 里），其余卡片照常
         Object.values(hiddenCardIds).length === 0
           ? s
           : { ...s, cards: s.cards.filter((c) => !hiddenCardIds[c.id]) },
       ),
-    [messages, sessions, streamingSessionIds, hiddenCardIds],
+    [currentMessages, currentSessions, streamingSessionIds, hiddenCardIds],
   )
 
-  /*
-   * 看谁：先算全量，再决定渲染哪些。
-   *
-   * 数据一律不删（`sections` 永远是全量）—— 过滤只发生在渲染选择这一步。
-   * 这样切回「全部」时其他 Bot 的段落立刻回来，不需要重新读盘。
-   */
-  const visibleSections = useMemo(
-    () => filterVisible(sections, { anchorSessionId: currentSessionId, scope: canvasScope, revealedBots }),
-    [sections, currentSessionId, canvasScope, revealedBots],
-  )
-  const hiddenCount = hiddenSectionCount(sections, visibleSections)
-
-  /*
-   * 派工中的 Bot 自动放出。
-   *
-   * 判据是「它为当前会话干活」（workingBots 的 value 就是发起方会话 id），
-   * 别的会话发起的派工不该在这里冒出来。放出后一直留着，直到本会话下一条
-   * 用户消息（见 send / loadSessionMessages 里的 clearRevealedBots）——
-   * 跑完立刻撤会让刚回来的答复闪一下就消失，而那句答复正是要看的。
-   */
-  useEffect(() => {
-    const ids = botsToReveal(workingBots, currentSessionId)
-    if (ids.length > 0) revealBots(ids)
-  }, [workingBots, currentSessionId, revealBots])
+  const visibleSections = sections
 
   // CoverFlow 数据源：全部会话已出图的图片卡（不随隐藏/画布变化——常驻收容所）
   const coverFlowImages = useMemo(
     () =>
-      listSessionImageCards(messages).map((card) => ({
+      listSessionImageCards(currentMessages).map((card) => ({
         id: card.id,
         src: card.block!.src!,
         title: card.prompt ?? card.block!.src!.split(/[/\\]/).pop() ?? 'image',
       })),
-    [messages],
+    [currentMessages],
   )
 
   // 图片卡被 X 关闭 → 从画布撤下并收进 CoverFlow，聚焦到该图
   const [coverFlowFocus, setCoverFlowFocus] = useState<{ index: number } | null>(null)
-  const closeCard = (card: StageCardData) => {
-    if (card.kind === 'image') {
-      const idx = coverFlowImages.findIndex((img) => img.id === card.id)
-      if (idx >= 0) setCoverFlowFocus({ index: idx })
+  // memo 化的段落不能吃到内联闭包：实现放 ref，回调引用保持恒定
+  const closeCardRef = useRef<(card: StageCardData) => void>(() => {})
+  useEffect(() => {
+    closeCardRef.current = (card: StageCardData) => {
+      if (card.kind === 'image') {
+        const idx = coverFlowImages.findIndex((img) => img.id === card.id)
+        if (idx >= 0) setCoverFlowFocus({ index: idx })
+      }
+      hideCard(card.id)
     }
-    hideCard(card.id)
-  }
+  })
+  const closeCard = useCallback((card: StageCardData) => closeCardRef.current(card), [])
 
   // 出生动画只播给「新增」卡片：首帧已存在的全部标记 seen
   const seenSections = useRef<Set<string>>(new Set())
@@ -438,38 +449,76 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
     if (root) root.scrollTop = 0
   }, [])
 
-  // 新段出现时滚到底：几只 Bot 并行时最新交付永远在视线里
+  // 画布容器引用留给下面的跟随滚动
   const canvasRef = useRef<HTMLDivElement>(null)
-  const prevCountRef = useRef(visibleSections.length)
-  useEffect(() => {
-    if (visibleSections.length > prevCountRef.current) {
-      const canvas = canvasRef.current
-      canvas?.scrollTo({ top: canvas.scrollHeight, behavior: 'smooth' })
-    }
-    prevCountRef.current = visibleSections.length
-  }, [visibleSections.length])
 
   // 空态：真没内容，或者刚点了「新建会话」。
-  // 新建那条不看 isLoading —— 上一轮还在后台跑时点新建，用户要的也是干净的一屏
-  // （旧内容留在别的 Bot 名下，回复回来自然会出现在画布上）。
-  //
-  // 判据必须用**全量** sections，不能用过滤后的：当前 Bot 还没说话、别的 Bot 有内容时，
-  // 过滤后是 0 段 —— 那时弹中央空态并让顶栏 Bot 隐身，看起来就像这段对话被删了。
   const showEmptyState = draftSession || (sections.length === 0 && !isLoading)
-  // 过滤后没东西可画：就地给一块「这条对话还没有内容」，不要抢中央空态的语义
-  const showScopePlaceholder = !showEmptyState && visibleSections.length === 0
 
   /*
    * 每段折叠与否。
    *
    * 旧段收起、最新两段展开、正在干活的那段永远展开；用户点过的段以用户为准。
-   * 基准是**可见段**：藏起来的不该占用「最新两段」的名额。
+   * 基准是当前会话的段落。
    * 规则本体在 stage-collapse.ts（纯函数，单测钉住），这里只负责接状态。
    */
   const collapsedFlags = useMemo(
     () => resolveCollapsed(visibleSections, collapsedSections),
     [visibleSections, collapsedSections],
   )
+
+  /*
+   * 跟随滚动，带刹车。
+   *
+   * 只在用户还贴着底部时自动跟随：内容变长时无条件滚到底会把正在回读
+   * 上面的用户硬拽下去。用户手动上滚即松手，滚回底部（gap < 96）再重新接管。
+   * 流式每帧变长用瞬时滚动，只有新增段落才播平滑动画，避免动画反复重启。
+   */
+  const prevCountRef = useRef(visibleSections.length)
+  const stickToBottomRef = useRef(true)
+  const lastFollowAtRef = useRef(0)
+  const contentSig = useMemo(
+    () =>
+      visibleSections
+        .map(
+          (s) =>
+            s.id +
+            ':' +
+            s.text.length +
+            ':' +
+            (s.thinking?.length ?? 0) +
+            ':' +
+            (collapsedFlags.get(s.id) ? 1 : 0),
+        )
+        .join('|'),
+    [visibleSections, collapsedFlags],
+  )
+  const prevSigRef = useRef(contentSig)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const onScroll = () => {
+      const gap = canvas.scrollHeight - canvas.scrollTop - canvas.clientHeight
+      stickToBottomRef.current = gap < 96
+    }
+    onScroll()
+    canvas.addEventListener('scroll', onScroll, { passive: true })
+    return () => canvas.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (contentSig === prevSigRef.current) return
+    prevSigRef.current = contentSig
+    const canvas = canvasRef.current
+    const grew = visibleSections.length > prevCountRef.current
+    prevCountRef.current = visibleSections.length
+    if (!canvas || !stickToBottomRef.current) return
+    const now = Date.now()
+    if (!grew && now - lastFollowAtRef.current < 200) return
+    lastFollowAtRef.current = now
+    canvas.scrollTo({ top: canvas.scrollHeight, behavior: grew ? 'smooth' : 'auto' })
+  }, [contentSig, visibleSections.length])
   // 把空态上报给 StageShell：空会话时顶栏中央那只 Bot 要隐身，否则和中央这只叠成两个
   useEffect(() => { onEmptyChange?.(showEmptyState) }, [showEmptyState, onEmptyChange])
 
@@ -489,12 +538,9 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
          * 新建会话的界面：当前 Bot 站在中央等你（data-empty-avatar 是头像飞行的起点，
          * 发出第一条消息后它会飞到顶栏那只的位置）。
          *
-         * 只有「真的什么都没有」时才让头像可点回 chat；点了新建会话那一刻它是主角，
-         * 点它不该突然把界面换走。
+         * 空会话头像只做展示，不再承担模式切换。
          */
-        <EmptyState
-          {...(draftSession ? {} : { onActivate: () => useStageStore.getState().setViewMode('chat'), activateTitle: '返回聊天模式' })}
-        />
+        <EmptyState />
       ) : (
         <div ref={canvasRef} className="stage-canvas flex-1 overflow-y-auto w-full" data-chat-scroll>
           <div
@@ -505,74 +551,33 @@ export function Stage({ messages, onEmptyChange }: { messages: ChatMessage[]; on
                 : undefined
             }
           >
-            {/*
-              工具栏：两个开关，语义不同，别混。
-                - 「全部收起/展开」= 进来看的段怎么读（折叠）；
-                - 「只看这条对话/全部 N 段」= 哪些段进来（可见性）。
-              可见性开关**只要藏了东西就显示**，哪怕只藏了一段 —— 把入口藏起来，
-              用户就永远不知道还有别的 Bot 在说话。
-            */}
-            {(visibleSections.length > 2 || hiddenCount > 0) && (
+            {visibleSections.length > 2 && (
               <div className="stage-canvas-tools">
-                {hiddenCount > 0 && (
-                  <button
-                    type="button"
-                    className="stage-canvas-tool"
-                    title={
-                      canvasScope === 'all'
-                        ? `回到只看这条对话（藏起 ${hiddenCount} 段）`
-                        : `另有 ${hiddenCount} 段别的 Bot 的内容`
-                    }
-                    onClick={() => setCanvasScope(canvasScope === 'all' ? 'current' : 'all')}
-                  >
-                    {canvasScope === 'all' ? '只看这条对话' : `全部 ${sections.length} 段`}
-                  </button>
-                )}
-                {visibleSections.length > 2 && (
-                  <button
-                    type="button"
-                    className="stage-canvas-tool"
-                    onClick={() => {
-                      const target = bulkTarget(collapsedFlags)
-                      for (const s of visibleSections) toggleSection(s.id, target)
-                    }}
-                  >
-                    {bulkTarget(collapsedFlags) ? '全部收起' : '全部展开'}
-                  </button>
-                )}
-              </div>
-            )}
-            {showScopePlaceholder ? (
-              /* 当前对话还没内容、但别的 Bot 有：不抢中央空态，就地说明白并给出口 */
-              <div className="stage-scope-empty">
-                <p className="stage-scope-empty-title">这条对话还没有内容</p>
-                <p className="stage-scope-empty-hint">
-                  别的 Bot 有 {hiddenCount} 段记录，切过去能看到它们。
-                </p>
                 <button
                   type="button"
                   className="stage-canvas-tool"
-                  onClick={() => setCanvasScope('all')}
+                  onClick={() => {
+                    const target = bulkTarget(collapsedFlags)
+                    for (const s of visibleSections) toggleSection(s.id, target)
+                  }}
                 >
-                  看看它们
+                  {bulkTarget(collapsedFlags) ? '全部收起' : '全部展开'}
                 </button>
               </div>
-            ) : (
-              visibleSections.map((section) => {
-                const collapsed = collapsedFlags.get(section.id) ?? false
-                return (
-                  <SectionView
-                    key={section.id}
-                    section={section}
-                    isNew={ready && !seenSections.current.has(section.id)}
-                    collapsed={collapsed}
-                    summary={collapsed ? sectionSummary(section) : ''}
-                    onToggle={() => toggleSection(section.id, !collapsed)}
-                    onCloseCard={closeCard}
-                  />
-                )
-              })
             )}
+            {visibleSections.map((section) => {
+              const collapsed = collapsedFlags.get(section.id) ?? false
+              return (
+                <SectionView
+                  key={section.id}
+                  section={section}
+                  isNew={ready && !seenSections.current.has(section.id)}
+                  collapsed={collapsed}
+                  summary={collapsed ? sectionSummary(section) : ''}
+                  onCloseCard={closeCard}
+                />
+              )
+            })}
           </div>
         </div>
       )}

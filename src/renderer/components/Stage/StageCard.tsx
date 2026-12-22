@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { ContentBlock } from '../../../shared/types'
-import { ContentBlockView } from '../MessageBubble'
+import { ContentBlockView } from '../ContentBlockView'
 import { StageCodeCard } from './StageCodeCard'
 import { ImageGeneration } from './ImageGeneration'
 import { WebScreen } from './WebScreen'

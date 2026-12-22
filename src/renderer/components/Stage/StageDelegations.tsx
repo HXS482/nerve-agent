@@ -4,6 +4,7 @@ import { useChatStore } from '../../stores/chatStore'
 import { useRoutineStore } from '../../stores/routineStore'
 import { useHandoffStore } from '../../stores/handoffStore'
 import { BotAvatar } from '../BotList'
+import { DONE_HOLD } from '../../lib/botStatus'
 
 /**
  * Stage 右缘的派工栏：我在这个会话里派出去干活的 Bot。
@@ -75,7 +76,7 @@ export function StageDelegations({ onOpen }: Props) {
           delete next[botId]
           return next
         })
-      }, 3000),
+      }, DONE_HOLD),
     )
     return () => timers.forEach((t) => window.clearTimeout(t))
   }, [workingBots, currentSessionId])

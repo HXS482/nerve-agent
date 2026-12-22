@@ -6,7 +6,7 @@ import { useHandoffStore } from '../stores/handoffStore'
 import { useTodoStore } from '../stores/todoStore'
 import { useRoutineStore } from '../stores/routineStore'
 import { resolveConfigSessionId } from '../utils/sessionConfigId'
-import { latestSessionByBot, resolveCurrentBot } from '../lib/botSessions'
+import { resolveStageBot } from '../lib/botSessions'
 import { ContentBlock, ClaudeConfig, ChatMessage, FileAttachment, TodoItem } from '../../shared/types'
 import type { SubagentTask } from '../stores/subagentTracker'
 
@@ -19,9 +19,8 @@ const STALL_MS = 60000
 /**
  * 盘上的一条 entry → ChatMessage。
  *
- * 抽成模块级纯函数是因为它有第二个调用方：Stage 的统一画布要一次读多只 Bot
- * 的最近会话（loadStageWorld）。两份解析器各自演化一天就会开始撒谎 ——
- * 一份认 answeredBy、另一份漏了，刷新页面之后「谁说的」就变了。
+ * 抽成模块级纯函数：会话恢复与交接答复重读共用同一套解析，
+ * 避免刷新页面之后 answeredBy / handoffReceipt 的解释出现分叉。
  */
 function deserializeSessionMessage(m: any, sessionId: string): ChatMessage {
   const raw = m.message?.content
@@ -115,7 +114,6 @@ export function useClaude() {
     }
   }, [])
 
-  // 会话只有一条：chat / stage 是同一份数据的两个视图
   const getCurrentSessionId = useCallback(() => useChatStore.getState().currentSessionId, [])
 
   // 运行中断（cancel / 错误 / 超时）→ 把当前会话还在 in_progress 的任务归一为 pending
@@ -180,11 +178,9 @@ export function useClaude() {
         console.warn('[Nerve] gatewaySessions failed, sessions will have no platform info:', err)
       }
 
-      // 同步请求期间，临时 session 可能已被替换为真实 ID；写回前读取最新状态，
-      // 不能让旧快照中的 undefined mode 覆盖刚写入的 stage 标记。
+      // 同步请求期间，临时 session 可能已被替换为真实 ID；写回前读取最新状态。
       const currentSessions = useChatStore.getState().sessions
       const tempSessions = currentSessions.filter((s) => s.id.startsWith('session-'))
-      // sessionModes 是权威源（独立持久化），sessions 列表上的 mode 只是镜像
       const sessionModes = useChatStore.getState().sessionModes
       const modeMap: Record<string, 'chat' | 'stage'> = {}
       // 后端 listSessions 不认识 cwd（会话元数据里没有这个字段），cwd 只活在渲染层；
@@ -193,7 +189,8 @@ export function useClaude() {
       const cwdMap: Record<string, string> = {}
       for (const s of currentSessions) {
         if (s.cwd) cwdMap[s.id] = s.cwd
-        if (s.mode) modeMap[s.id] = s.mode
+        const mode = sessionModes[s.id] ?? s.mode
+        if (mode) modeMap[s.id] = mode
       }
 
       const remoteMapped: Session[] = remoteSessions.map((rs) => ({
@@ -206,7 +203,7 @@ export function useClaude() {
         mode: sessionModes[rs.sessionId] ?? modeMap[rs.sessionId],
         // 保留渲染层已有的 cwd；旧会话/首次见到没有 → undefined，发送时回落全局
         cwd: cwdMap[rs.sessionId],
-        // 后端从 <id>.meta.json 读出的归属 Bot；侧栏按它分组
+        // 后端从 <id>.meta.json 读出的归属 Bot；会话列表按它筛选
         botId: (rs as any).botId,
       }))
 
@@ -232,10 +229,6 @@ export function useClaude() {
     useStageStore.getState().setSelectedRoundId(null)
     // 打开一条已有会话 = 离开「新建会话」空态，回到正常画布
     useStageStore.getState().clearDraftSession()
-    // 换了一条对话，「刚刚放出过谁」这件事不跨会话继承
-    useStageStore.getState().clearRevealedBots()
-    // 「全部 N 段」是临时窥视，不是长期偏好：换对话就回到只看这条
-    useStageStore.getState().setCanvasScope('current')
     useChatStore.getState().setSessionUsage(null)
 
     const store = useChatStore.getState()
@@ -278,35 +271,6 @@ export function useClaude() {
 
   const loadStageSession = useCallback((sessionId: string) => loadSessionMessages(sessionId), [loadSessionMessages])
 
-  /**
-   * 统一画布要把「每只 Bot 最近那一轮」一起画出来，所以必须把它们的会话内容都读进来。
-   *
-   * 只读每只 Bot 的最近一条会话（latestSessionByBot 同一口径），不按会话无限展开 ——
-   * 舞台上每个 Bot 只有一格，读多了纯属浪费。已经在内存里的跳过，只有新出现的才拉盘。
-   */
-  const loadStageWorld = useCallback(async () => {
-    const store = useChatStore.getState()
-    const latest = latestSessionByBot(store.sessions)
-    const loaded = new Set(store.messages.map((m) => m.sessionId))
-    const targets = [...latest.values()].filter((s) => !loaded.has(s.id)).slice(0, 12)
-    await Promise.all(
-      targets.map(async (s) => {
-        try {
-          const raw = await window.claude.getSessionMessages(s.id)
-          if (!Array.isArray(raw)) return
-          const parsed = raw
-            .filter((m: any) => m.type === 'user' || m.type === 'assistant')
-            .map((m: any) => deserializeSessionMessage(m, s.id))
-          const cur = useChatStore.getState()
-          const ids = new Set(cur.messages.map((m) => m.id))
-          cur.setMessages([...cur.messages, ...parsed.filter((m) => !ids.has(m.id))])
-        } catch (err) {
-          console.warn('[Nerve] loadStageWorld failed for', s.id, err)
-        }
-      }),
-    )
-  }, [])
-
   const newConversation = useCallback(() => {
     /*
      * 只断开「当前会话」，不再清空 messages。
@@ -321,9 +285,6 @@ export function useClaude() {
     useChatStore.getState().setSessionId(null)
     useStageStore.getState().setSelectedRoundId(null)
     useStageStore.getState().startDraftSession()
-    // 新会话从「只有这条对话」开始，不继承上一条里放出过的 Bot
-    useStageStore.getState().clearRevealedBots()
-    useStageStore.getState().setCanvasScope('current')
   }, [])
 
   useEffect(() => {
@@ -562,7 +523,7 @@ export function useClaude() {
         content: [{ type: 'text', text: data.message }],
         timestamp: Date.now(),
       })
-      setLoading(false)
+      setLoading(false, getCurrentSessionId() ?? undefined)
       // 运行中断 → 当前会话的 in_progress 归一为 pending（completed 保留）
       demoteInProgressTodos()
     })
@@ -595,7 +556,7 @@ export function useClaude() {
           : ''
 
         // Remove old temp session from list, add with real ID
-        // 保留 temp session 的 mode 标记（stage 开始的会话继续归 stage，不泄漏到 chat）
+        // 保留 temp session 的历史 mode 标记，兼容旧会话数据。
         const tempSession = store.sessions.find((s) => s.id === tempSessionId)
         const sessions = store.sessions.filter((s) => s.id !== tempSessionId)
         sessions.push({
@@ -610,7 +571,7 @@ export function useClaude() {
           botId: tempSession?.botId,
         })
 
-        // 权威 mode 映射随 id 一起迁移
+        // 历史 mode 映射随 id 一起迁移，避免旧会话归属信息丢失。
         const sessionModes = { ...store.sessionModes }
         if (sessionModes[tempSessionId]) {
           sessionModes[backendSessionId] = sessionModes[tempSessionId]
@@ -619,12 +580,20 @@ export function useClaude() {
           sessionModes[backendSessionId] = tempSession.mode
         }
 
-        useChatStore.setState({
+        useChatStore.setState((state) => ({
           messages: msgs,
           sessions,
           sessionModes,
-          currentSessionId: backendSessionId,
-        })
+          currentSessionId:
+            state.currentSessionId === tempSessionId ? backendSessionId : state.currentSessionId,
+          loadingSessionIds: (() => {
+            if (!state.loadingSessionIds[tempSessionId]) return state.loadingSessionIds
+            const next = { ...state.loadingSessionIds }
+            delete next[tempSessionId]
+            next[backendSessionId] = true
+            return next
+          })(),
+        }))
 
         // 临时 id 已由 onDone 迁移为后端 id → 清理 todo 别名映射
         useTodoStore.getState().releaseAlias(tempSessionId, backendSessionId)
@@ -648,7 +617,11 @@ export function useClaude() {
       // 审批卡片是"这一轮在等你回答"的提示，轮次结束了就不该继续挂着
       // （主进程侧超时按拒绝处理时，卡片会被留在这里）
       if (store.pendingApprovals.length > 0) useChatStore.setState({ pendingApprovals: [] })
-      setLoading(false)
+      // 用事件自带的会话 id 收掉加载态：收尾的可能是后台那条，不是当前正看着的
+      setLoading(
+        false,
+        data.sessionId ?? getCurrentSessionId() ?? undefined,
+      )
     })
 
     // Handle stream clear on retry — reset current assistant message
@@ -667,15 +640,8 @@ export function useClaude() {
       pendingThinking.current = ''
     })
 
-    // Flow items from main process (tools pushing directly)
+    // Flow items from main process (todo / generated image events for Stage)
     const unsubFlowItem = window.claude.onFlowItem((data) => {
-      useChatStore.getState().pushFlowItem({
-        type: data.type as any,
-        content: data.content,
-        meta: data.meta,
-        // 标记产物来源工作区，stage 产物不进 chat 的 flow 面板
-        workspace: useStageStore.getState().viewMode,
-      })
       // TodoWrite 清单 → todoStore（Stage TaskRows 卡片数据源，按会话隔离存储）
       if (data.type === 'todo') {
         try {
@@ -700,7 +666,7 @@ export function useClaude() {
           }
         } catch { /* 畸形 JSON 忽略 */ }
       }
-      // 产物图片实时注入消息流：chat/stage 两种模式共用同一数据源
+      // 产物图片实时注入消息流。
       if (data.type === 'image') {
         const store = useChatStore.getState()
         const src = data.meta?.localPath || data.content
@@ -752,15 +718,30 @@ export function useClaude() {
 
   const send = useCallback(
     async (prompt: string, files?: FileAttachment[]) => {
-      if (!prompt.trim() || isLoading) return
-
+      if (!prompt.trim()) return
+      const live = useChatStore.getState()
+      // 当前这条会话已经在跑：重复发送直接忽略（发送按钮本身也是禁用态）
+      if (live.currentSessionId && live.loadingSessionIds[live.currentSessionId]) return
+      /*
+       * 别的会话还在跑：主进程的流式事件不带会话标识，渲染层按「当前会话」落消息，
+       * 这时再发会把两条流写进同一个气泡。与其静默丢弃（用户以为回车没生效），
+       * 不如明确说一句。
+       */
+      if (Object.keys(live.loadingSessionIds).length > 0) {
+        addMessage({
+          id: `busy-${Date.now()}`,
+          role: 'system',
+          content: [{ type: 'text', text: '另一条会话还在运行，等它结束或先点停止再发送。' }],
+          timestamp: Date.now(),
+          sessionId: live.currentSessionId ?? undefined,
+        })
+        return
+      }
       const store = useChatStore.getState()
       const sessionBotId = store.sessions.find((s) => s.id === store.currentSessionId)?.botId
-      const botId = resolveCurrentBot(
-        useRoutineStore.getState().bots,
-        store.activeBotId,
-        sessionBotId,
-      )?.id
+      const bots = useRoutineStore.getState().bots
+      // Stage 是单 Bot 模式：钉在当前 Stage Bot 上，绝不能被残留的 activeBotId 切走
+      const botId = resolveStageBot(bots, store.stageBotId, store.activeBotId, sessionBotId)?.id
       // 会话只有一条：视图只决定消息怎么画，不再决定消息发往哪个 session
       let sid = store.currentSessionId
       // 临时 id（session-<ts>）只存在于渲染层，后端不认识：传过去会让它当真实会话 id
@@ -774,11 +755,10 @@ export function useClaude() {
         sid = `session-${Date.now()}`
         addSession({
           id: sid,
-          title: prompt.slice(0, 50) || 'New chat',
+          title: prompt.slice(0, 50) || 'New session',
           preview: '',
           createdAt: Date.now(),
           updatedAt: Date.now(),
-          mode: useStageStore.getState().viewMode,
           cwd: store.config.cwd,
           botId,
         })
@@ -820,10 +800,8 @@ export function useClaude() {
 
       // 发新消息 → Stage 回看选中立即回最新轮（空轮还没进 rounds，等回复流入自动跳正）
       // 同时撤销「新建会话」空态：第一句话已经发出去了，舞台该回到正常画布
-      // 并收掉上一轮派出过的 Bot：新一轮开始了，画面从「只有这条对话」重新算
       useStageStore.getState().setSelectedRoundId(null)
       useStageStore.getState().clearDraftSession()
-      useStageStore.getState().clearRevealedBots()
 
       addMessage({
         id: `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -833,7 +811,7 @@ export function useClaude() {
         sessionId: sid,
       })
 
-      setLoading(true)
+      setLoading(true, sid)
       // 看门狗：主进程每 5s 一次心跳，只有连续 STALL_MS 收不到才判定卡死并真取消。
       // 不再拿固定时长猜——之前那个 180s 定时器会在任何超过 3 分钟的任务中途
       // 把 UI 翻成空闲（invoke 要等整轮跑完才 resolve，定时器必然悬满全程）。
@@ -871,6 +849,8 @@ export function useClaude() {
           sessionCwd,
           // 解析结果也写入临时会话，避免默认 Bot 仅显示在 Stage 头部、会话却没有归属。
           botId,
+          // Stage 的整个会话由这一个 Bot 执行：不让它把任务再派给其他 Bot。
+          true,
         )
         clearWatchdog()
       } catch (err: unknown) {
@@ -883,7 +863,7 @@ export function useClaude() {
           content: [{ type: 'text', text: msg }],
           timestamp: Date.now(),
         })
-        setLoading(false)
+        setLoading(false, sid)
       }
     },
     [isLoading, addMessage, setLoading, addSession, setSessionId, demoteInProgressTodos, clearWatchdog, getCurrentSessionId]
@@ -894,7 +874,7 @@ export function useClaude() {
     // 带上会话 id：只停这一个会话，别把别的会话的长任务一起 abort 掉
     // （首轮的临时 id 后端不认识，会退回全量取消，停止按钮照常有效）
     await window.claude.cancel(getCurrentSessionId() ?? undefined)
-    setLoading(false)
+    setLoading(false, getCurrentSessionId() ?? undefined)
     // 中断运行 → 当前会话的 in_progress 归一为 pending（completed 保留）
     demoteInProgressTodos()
   }, [setLoading, demoteInProgressTodos, clearWatchdog, getCurrentSessionId])
@@ -935,18 +915,6 @@ export function useClaude() {
     await syncSessions()
   }, [updateConfig, syncSessions])
 
-  const listBranches = useCallback(async (sessionId: string) => {
-    return window.claude.listBranches(sessionId)
-  }, [])
-
-  const switchBranch = useCallback(async (sessionId: string, branchName: string) => {
-    await window.claude.switchBranch(sessionId, branchName)
-  }, [])
-
-  const branchSession = useCallback(async (sessionId: string, fromEntryId: string, branchName?: string) => {
-    return window.claude.branchSession(sessionId, fromEntryId, branchName)
-  }, [])
-
   const respondApproval = useCallback((approvalId: string, approved: boolean) => {
     useChatStore.getState().removeApproval(approvalId)
     window.claude.respondToolApproval({ approvalId, approved })
@@ -964,11 +932,7 @@ export function useClaude() {
     syncSessions,
     loadSessionMessages,
     loadStageSession,
-    loadStageWorld,
     newConversation,
-    listBranches,
-    switchBranch,
-    branchSession,
     respondApproval,
   }
 }

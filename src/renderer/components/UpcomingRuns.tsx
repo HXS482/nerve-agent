@@ -28,15 +28,26 @@ interface Row {
 interface Props {
   routines: Routine[]
   botId: string
+  isolateStore?: boolean
+  onRoutines?: (routines: Routine[]) => void
 }
 
-export function UpcomingRuns({ routines, botId }: Props) {
+export function UpcomingRuns({ routines, botId, isolateStore = false, onRoutines }: Props) {
   const bots = useRoutineStore((s) => s.bots)
   const theme = useChatStore((s) => s.theme)
   const setEnabled = useRoutineStore((s) => s.setEnabled)
   const remove = useRoutineStore((s) => s.remove)
+  const options = isolateStore ? { select: false } : undefined
   const [hovered, setHovered] = useState<string | null>(null)
   const [range, setRange] = useState<'day' | 'week' | 'month'>('day')
+  const updateEnabled = async (id: string, enabled: boolean) => {
+    await setEnabled(id, enabled, botId, options)
+    if (isolateStore) onRoutines?.(await readRoutines(botId))
+  }
+  const removeRoutine = async (id: string) => {
+    await remove(id, botId, options)
+    if (isolateStore) onRoutines?.(await readRoutines(botId))
+  }
 
   const bot = useMemo(() => bots.find((b) => b.id === botId) ?? null, [bots, botId])
 
@@ -178,7 +189,7 @@ export function UpcomingRuns({ routines, botId }: Props) {
             {hovered === `${r.id}-${at}` && (
               <div className="absolute inset-0 flex items-center gap-1 justify-end">
                 <button
-                  onClick={() => void setEnabled(r.id, false)}
+                  onClick={() => void updateEnabled(r.id, false)}
                   title="停用"
                   className="text-[9px] rounded"
                   style={{ color: 'var(--text-on-surface-variant)', padding: '0 2px' }}
@@ -186,7 +197,7 @@ export function UpcomingRuns({ routines, botId }: Props) {
                   停
                 </button>
                 <button
-                  onClick={() => void remove(r.id)}
+                  onClick={() => void removeRoutine(r.id)}
                   title="删除"
                   className="text-[9px] rounded"
                   style={{ color: 'var(--error)', padding: '0 2px' }}
@@ -209,14 +220,14 @@ export function UpcomingRuns({ routines, botId }: Props) {
                 {r.instruction}
               </span>
               <button
-                onClick={() => void setEnabled(r.id, true)}
+                onClick={() => void updateEnabled(r.id, true)}
                 className="text-[9px] shrink-0"
                 style={{ color: 'var(--text-on-surface-variant)' }}
               >
                 启用
               </button>
               <button
-                onClick={() => void remove(r.id)}
+                onClick={() => void removeRoutine(r.id)}
                 className="text-[9px] shrink-0"
                 style={{ color: 'var(--error)' }}
               >
@@ -228,4 +239,9 @@ export function UpcomingRuns({ routines, botId }: Props) {
       )}
     </div>
   )
+}
+
+async function readRoutines(botId: string): Promise<Routine[]> {
+  const api = (window as any).claude
+  return (await api.routineList(botId)) as Routine[]
 }

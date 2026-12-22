@@ -3,7 +3,7 @@ import type { useClaude } from '../../hooks/useClaude'
 import { useStageStore } from '../../stores/stageStore'
 import { useChatStore } from '../../stores/chatStore'
 import { useRoutineStore } from '../../stores/routineStore'
-import { Stage, scrollToBotSection } from './Stage'
+import { Stage } from './Stage'
 import { StageSessions } from './StageSessions'
 import { SidebarToggleIcon } from '../SidebarToggleIcon'
 import { StageAvatar } from './StageAvatar'
@@ -11,16 +11,15 @@ import { StageAvatarActions } from './StageAvatarActions'
 import { useBotStatus } from '../../hooks/useBotStatus'
 import { AccountPanel } from './AccountPanel'
 import { BgVideo, isVideoBg, isHtmlBg, BgHtml } from './StageBgMedia'
-import { ThinkSpot } from './ThinkSpot'
 import { StageActBar } from './StageActBar'
-import { StageDelegations } from './StageDelegations'
-import { StageWhisper } from './StageWhisper'
 import { UserLogTerminal } from './UserLogTerminal'
 import { StageWorkingBar } from './StageWorkingBar'
-import { latestSessionByBot, resolveCurrentBot } from '../../lib/botSessions'
+import { StageRightSidebar, type StagePanelView } from './StageRightSidebar'
+import { resolveStageBot } from '../../lib/botSessions'
 import { ApprovalBar } from '../ApprovalBar'
 import { TrafficLights } from '../TrafficLights'
 import { SelectionActions } from '../SelectionActions'
+import { InputBar } from '../InputBar'
 
 interface Props {
   claude: ReturnType<typeof useClaude>
@@ -28,36 +27,49 @@ interface Props {
 }
 
 // StageShell —— Stage 模式的独立界面骨架
-// 顶栏（交通灯 + 会话抽屉 + 小球返回 + 模型 + 设置）+ 产物空间 + 固定状态点
+// 顶栏（交通灯 + 会话抽屉 + 面板入口 + 模型 + 设置）+ 产物空间 + 固定状态点
 export function StageShell({ claude, onOpenSettings }: Props) {
-  const setViewMode = useStageStore((s) => s.setViewMode)
   const [sessionsOpen, setSessionsOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [panelView, setPanelView] = useState<StagePanelView>('git')
+  const [panelWidth, setPanelWidth] = useState(320)
   // 空会话：Stage 中间有 EmptyState 的 Bot，顶栏这只就隐身 —— 否则两个头像叠在一起
   const [stageEmpty, setStageEmpty] = useState(false)
   const stageBg = useChatStore((s) => s.stageBg)
   const stageBgBlur = useChatStore((s) => s.stageBgBlur)
   // 小球跟着本轮任务状态走：转环=真在干活，脉动=等模型，眨眼=刚收尾，红点=挂了
-  // 会话只有一条（chatStore 是权威源），Stage 只是它的另一种画法
+  // 会话只有一条，chatStore 是权威源
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   const botStatus = useBotStatus(currentSessionId)
 
-  // stage 里那只头像跟随「当前 Bot」：侧栏显式选中的 > stage 会话所属 > 默认
+  // Stage 是单 Bot 模式：整个运行期间固定一只 Bot，不随会话切换换人。
+  // 首次进入时用会话归属 / activeBot / 默认 Bot 定下负责人，之后保留。
   const bots = useRoutineStore((s) => s.bots)
   const activeBotId = useChatStore((s) => s.activeBotId)
-  const sessionsCount = useChatStore((s) => s.sessions.length)
-  /*
-   * 统一画布要一次性把每只 Bot 最近那一轮都画出来 —— 进 Stage 时把它们读进来。
-   * 依赖 sessions.length 而不是 sessions 数组：会话列表每次同步都换新引用，
-   * 按数组依赖会每个心跳重读一遍盘。
-   */
-  useEffect(() => {
-    void claude.loadStageWorld()
-  }, [claude.loadStageWorld, sessionsCount])
+  const stageBotId = useChatStore((s) => s.stageBotId)
   const stageBot = useMemo(() => {
-    const botId = useChatStore.getState().sessions.find((s) => s.id === currentSessionId)?.botId
-    return resolveCurrentBot(bots, activeBotId, botId)
-  }, [bots, currentSessionId, activeBotId])
+    const store = useChatStore.getState()
+    const botId = store.sessions.find((s) => s.id === currentSessionId)?.botId
+    return resolveStageBot(bots, store.stageBotId, activeBotId, botId)
+  }, [bots, currentSessionId, activeBotId, stageBotId])
+  useEffect(() => {
+    if (stageBot && useChatStore.getState().stageBotId !== stageBot.id) {
+      useChatStore.getState().setStageBotId(stageBot.id)
+    }
+  }, [stageBot])
+  useEffect(() => {
+    void useRoutineStore.getState().loadBots()
+  }, [])
+
+  const togglePanel = (view: StagePanelView) => {
+    if (panelOpen && panelView === view) {
+      setPanelOpen(false)
+      return
+    }
+    setPanelView(view)
+    setPanelOpen(true)
+  }
 
   return (
     <div className="stage-shell">
@@ -82,7 +94,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
       {/* 顶栏 */}
       <div className="stage-topbar" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
         <div className="stage-topbar-left" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          {/* 交通灯（chat 模式它们在侧边栏，Stage 需要自己的）。模型岛已移到底部输入胶囊内 */}
+          {/* 交通灯。模型岛已移到底部输入胶囊内 */}
           <TrafficLights style={{ marginRight: '8px' }} />
           {/* 会话入口：紧贴交通灯右侧（与参考分支 .stage-window-controls 的排布一致） */}
           <button
@@ -95,33 +107,21 @@ export function StageShell({ claude, onOpenSettings }: Props) {
         </div>
 
         <div className="stage-topbar-right" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <StageAvatarActions />
+          <StageAvatarActions
+            activeView={panelView}
+            open={panelOpen}
+            onOpenPanel={togglePanel}
+            onBack={() => setPanelOpen(false)}
+          />
           <StageAvatar onOpenSettings={onOpenSettings} onOpenAccount={() => setAccountOpen(true)} />
         </div>
       </div>
 
-        {/* 居中 Bot 头带：统一画布里谁在干活全部露在这里，点别的那只就是切过去 */}
+        {/* 居中 Bot 头带：只显示唯一的 Stage Bot */}
         <StageWorkingBar
           activeBot={stageBot}
           activeStatus={botStatus}
           hidden={stageEmpty}
-          onPickBot={(botId) => {
-            /*
-             * 切 Bot = 切「下一句话归谁」。
-             *
-             * 统一画布不再按窗口分家，所以这里必须同时把当前会话切过去，
-             * 否则画面上看着是 B、发出去的消息仍然落进 A 的会话。它还没有会话时
-             * 就开一条空的（send() 会用 activeBotId 建临时会话），不借别人的壳。
-             */
-            useChatStore.getState().setActiveBotId(botId)
-            const latest = latestSessionByBot(useChatStore.getState().sessions).get(botId)
-            if (latest) {
-              if (latest.id !== useChatStore.getState().currentSessionId) claude.loadStageSession(latest.id)
-            } else {
-              claude.newConversation()
-            }
-          }}
-          onBackToChat={() => setViewMode('chat')}
         />
 
       {/* 会话抽屉 */}
@@ -130,12 +130,12 @@ export function StageShell({ claude, onOpenSettings }: Props) {
           <div className="stage-drawer-mask" onClick={() => setSessionsOpen(false)} />
           <div className="stage-drawer">
             <StageSessions
-              onBotCreated={() => claude.newConversation()}
               onSelectSession={(id) => {
                 claude.loadStageSession(id)
                 setSessionsOpen(false)
               }}
               onNewSession={() => {
+                if (stageBot) useChatStore.getState().setActiveBotId(stageBot.id)
                 claude.newConversation()
                 setSessionsOpen(false)
               }}
@@ -149,6 +149,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
                 useStageStore.getState().setProjectPickerOpen(true)
               }}
               status={botStatus}
+              studioBot={stageBot}
             />
           </div>
         </>
@@ -156,27 +157,31 @@ export function StageShell({ claude, onOpenSettings }: Props) {
 
       {/* 主体：产物空间 + 固定状态点 */}
       <div className="stage-main">
-        <Stage messages={claude.messages} onEmptyChange={setStageEmpty} />
-        <ThinkSpot messages={claude.messages} />
-        <StageActBar messages={claude.messages} />
-        <StageDelegations
-          onOpen={({ botId }) => {
-            /*
-             * 统一画布：结果就在同一张布上，不需要再「跳到另一个会话」。
-             * 点派工卡只把那段滚进视线 —— 切会话会改掉「下一句话归谁」，
-             * 用户点一张状态卡时并不一定想换人说话。
-             */
-            scrollToBotSection(botId)
-          }}
+        <div className="stage-content">
+          <Stage messages={claude.messages} onEmptyChange={setStageEmpty} />
+          <StageActBar messages={claude.messages} />
+          <UserLogTerminal messages={claude.messages} />
+          <ApprovalBar />
+        </div>
+        <StageRightSidebar
+          open={panelOpen}
+          view={panelView}
+          width={panelWidth}
+          stageBotId={stageBot?.id ?? null}
+          onWidth={(width) => setPanelWidth(width)}
         />
-        <UserLogTerminal messages={claude.messages} />
-        <ApprovalBar />
       </div>
 
-      <StageWhisper
-        onOpen={({ botId }) => {
-          scrollToBotSection(botId)
-        }}
+      <InputBar
+        onSend={claude.send}
+        onCancel={claude.cancel}
+        isLoading={claude.isLoading}
+        currentModel={claude.config.model || 'sonnet'}
+        onSelectModel={(model, providerId) =>
+          claude.updateConfig({ model, ...(providerId ? { provider: providerId } : {}) })
+        }
+        workingDirectory={claude.config.cwd}
+        rightInset={panelOpen ? panelWidth + 22 : 4}
       />
 
       {/* 选中文字的上下文 AI 操作条（stage：旁白/卡片文字划选） */}
