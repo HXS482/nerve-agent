@@ -4,12 +4,14 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { RoutineStore } from '../../store/routine-store'
 import { BotRegistry } from '../../core/bot-registry'
-import { Scheduler, type RoutineDispatch } from '../../core/scheduler'
+import { Scheduler, type RoutineDispatch, type RoutineDispatchResult } from '../../core/scheduler'
+import type { RoutineRunEvent } from '../../../shared/types'
 
 describe('Scheduler', () => {
   let dir: string, store: RoutineStore, bots: BotRegistry
   let dispatched: RoutineDispatch[]
-  let accept: boolean
+  let accept: RoutineDispatchResult
+  let events: RoutineRunEvent[]
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'sched-'))
@@ -17,12 +19,14 @@ describe('Scheduler', () => {
     bots = await BotRegistry.create(join(dir, 'bots'))
     dispatched = []
     accept = true
+    events = []
   })
   afterEach(() => { store.close(); rmSync(dir, { recursive: true, force: true }) })
 
   const mkSched = () => new Scheduler({
     store, bots,
     dispatch: async (d) => { dispatched.push(d); return accept },
+    notify: (event) => events.push(event),
   })
 
   it('到期 routine 被触发，stamp 先快进', async () => {
@@ -51,6 +55,41 @@ describe('Scheduler', () => {
     expect(after.enabled).toBe(true)
   })
 
+  it('成功运行会发出开始和完成事件', async () => {
+    const bot = await bots.getDefault()
+    const r = store.create({ botId: bot.id, sessionId: 's1', instruction: '汇报天气', schedule: 'interval:15m', createdBy: 'model' })
+    store.advanceStamp(r.id, Date.now() - 17 * 60_000)
+
+    await mkSched().sweep()
+
+    expect(events.map((event) => event.phase)).toEqual(['started', 'completed'])
+    expect(events[0]).toMatchObject({
+      runId: events[1].runId,
+      routineId: r.id,
+      botId: bot.id,
+      sessionId: 's1',
+      instruction: '汇报天气',
+      schedule: 'interval:15m',
+    })
+  })
+
+  it('失败运行更新同一个通知并带上错误信息', async () => {
+    const bot = await bots.getDefault()
+    const r = store.create({ botId: bot.id, sessionId: 's1', instruction: '汇报天气', schedule: 'interval:15m', createdBy: 'model' })
+    store.advanceStamp(r.id, Date.now() - 17 * 60_000)
+    accept = { ok: false, error: 'provider unavailable', sessionId: 'fallback-session' }
+
+    await mkSched().sweep()
+
+    expect(events).toHaveLength(2)
+    expect(events[1]).toMatchObject({
+      runId: events[0].runId,
+      phase: 'failed',
+      error: 'provider unavailable',
+      sessionId: 'fallback-session',
+    })
+  })
+
   it('dispatch 抛错同样计入失败', async () => {
     const bot = await bots.getDefault()
     store.create({ botId: bot.id, sessionId: 's1', instruction: 'x', schedule: 'interval:15m', createdBy: 'model' })
@@ -69,6 +108,13 @@ describe('Scheduler', () => {
     expect(n).toBe(1)
     expect(store.get(r.id)!.consecutiveFailures).toBe(1)
     expect(dispatched).toHaveLength(0)
+    expect(events).toEqual([
+      expect.objectContaining({
+        phase: 'failed',
+        routineId: r.id,
+        error: expect.stringContaining('不存在'),
+      }),
+    ])
   })
 
   it('成功清零失败计数', async () => {

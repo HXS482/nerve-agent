@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Session } from '../../stores/chatStore'
 import {
+  isRoutineSession,
   latestSessionByBot,
   resolveCurrentBot,
   resolveStageBot,
@@ -81,6 +82,19 @@ describe('resolveStageBot — Stage 单 Bot 归属', () => {
 })
 
 describe('sessionsForStageBot / sortSessionsByRecent', () => {
+  it('隐藏 routine 自动新建的会话，保留普通用户会话', () => {
+    expect(isRoutineSession(session({
+      id: 'routine-new',
+      title: '[Routine 触发] 中执行一次桌面txt文本创建',
+      preview: '[Routine 触发] 中执行一次桌面txt文本创建',
+    }))).toBe(true)
+    expect(isRoutineSession(session({
+      id: 'normal',
+      title: '你好',
+      preview: '[Routine 触发] 中执行一次桌面txt文本创建',
+    }))).toBe(false)
+  })
+
   it('只列出当前 Stage Bot 的会话，兼容历史 mode 字段', () => {
     const list = sessionsForStageBot(
       [
@@ -88,6 +102,12 @@ describe('sessionsForStageBot / sortSessionsByRecent', () => {
         session({ id: 'chat-a', botId: 'a', mode: 'chat' }),
         session({ id: 'stage-b', botId: 'b', mode: 'stage' }),
         session({ id: 'legacy-a', botId: 'a' }),
+        session({
+          id: 'routine-a',
+          botId: 'a',
+          title: '[Routine 触发] 中执行一次桌面txt文本创建',
+          preview: '[Routine 触发] 中执行一次桌面txt文本创建',
+        }),
       ],
       'a',
     )

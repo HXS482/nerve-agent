@@ -114,6 +114,7 @@ export const IPC_CHANNELS = {
   ROUTINE_UPDATE: 'routine:update',
   ROUTINE_DELETE: 'routine:delete',
   ROUTINE_SWEEP_STATUS: 'routine:sweepStatus',
+  ROUTINE_EVENT: 'routine:event',
   BOT_LIST: 'bot:list',
   BOT_UPDATE: 'bot:update',
   /** 会话内容被后台写入（routine 结果落地）：渲染层据此重新拉一次消息 */
@@ -146,6 +147,21 @@ export interface SendMessagePayload {
    * routine 触发时传 false：它以创建者的身份跑，但不代表会话换了主人。
    */
   bindSession?: boolean
+}
+
+export type RoutineRunPhase = 'started' | 'completed' | 'failed'
+
+/** 定时任务运行生命周期事件（main → renderer）。 */
+export interface RoutineRunEvent {
+  runId: string
+  routineId: string
+  botId: string
+  sessionId: string
+  instruction: string
+  schedule: string
+  phase: RoutineRunPhase
+  timestamp: number
+  error?: string
 }
 
 /** 一轮 run 的结束原因：abort 收尾不能报成 complete，否则中断和跑完在 UI 上同形 */

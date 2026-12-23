@@ -1,18 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Glass } from 'glisse'
 import { useChatStore } from '../../stores/chatStore'
 
 interface Props {
+  inResultSpace: boolean
+  onToggleSpace: () => void
   onOpenSettings: () => void
   onOpenAccount: () => void
 }
 
-// Stage 顶栏账号头像：点击弹二级菜单（账号 / 主题切换 / 设置）
+// Stage 顶栏账号头像：点击弹二级菜单（切换空间 / 账号 / 主题切换 / 设置）
 // 关闭走 document mousedown 而不是全屏遮罩：顶栏是 z-30 层，遮罩被压在里面，
 // 点会话 FAB（z-55）、时间轴（z-35）这些更上面的层就关不掉菜单
-export function StageAvatar({ onOpenSettings, onOpenAccount }: Props) {
+export function StageAvatar({ inResultSpace, onToggleSpace, onOpenSettings, onOpenAccount }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null)
   const theme = useChatStore((s) => s.theme)
   const setTheme = useChatStore((s) => s.setTheme)
   const profileName = useChatStore((s) => s.profileName)
@@ -30,14 +34,67 @@ export function StageAvatar({ onOpenSettings, onOpenAccount }: Props) {
     return () => document.removeEventListener('mousedown', handler)
   }, [open])
 
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuPos(null)
+      return
+    }
+    const anchor = ref.current
+    if (!anchor) return
+    const rect = anchor.getBoundingClientRect()
+    setMenuPos({ top: rect.bottom + 8, right: Math.max(8, window.innerWidth - rect.right) })
+  }, [open])
+
+  // 通知弹层和头像菜单都走浏览器 popover 顶层；菜单打开得晚，因此会压在通知之上。
+  useEffect(() => {
+    if (!open) return
+    const menu = menuRef.current
+    if (!menu || typeof menu.showPopover !== 'function') return
+    try {
+      if (!menu.matches(':popover-open')) menu.showPopover()
+    } catch {
+      // 非 Chromium 环境没有顶层 popover 时退回普通绝对定位。
+    }
+    return () => {
+      try {
+        if (menu.matches(':popover-open')) menu.hidePopover()
+      } catch {
+        // 元素卸载时浏览器会自动把 popover 移出顶层。
+      }
+    }
+  }, [open])
+
   return (
     <div className="stage-avatar-root" ref={ref}>
       {open && (
         <Glass
+          ref={menuRef}
+          popover="manual"
           variant="clear"
           className="stage-avatar-menu"
-          style={{ ['--lg-blur' as string]: '2px' }}
+          style={{
+            ['--lg-blur' as string]: '2px',
+            ...(menuPos ? { position: 'fixed', top: menuPos.top, right: menuPos.right } : null),
+          }}
         >
+          <button
+            className="fab-menu-item"
+            onClick={() => { setOpen(false); onToggleSpace() }}
+          >
+            {inResultSpace ? (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M19 12H5M11 18l-6-6 6-6" />
+              </svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 12h18" />
+                <circle cx="7.5" cy="12" r="2" />
+                <circle cx="15.5" cy="12" r="2" />
+              </svg>
+            )}
+            {inResultSpace ? '返回画布' : '结果空间'}
+          </button>
+          <div className="stage-avatar-menu-divider" />
           {/* 账号面板：独立毛玻璃浮层（AccountPanel，挂 StageShell 根层级） */}
           <button className="fab-menu-item" onClick={() => { setOpen(false); onOpenAccount() }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

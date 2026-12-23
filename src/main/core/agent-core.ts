@@ -54,6 +54,12 @@ const APPROVAL_TIMEOUT_MS = 300_000
 
 export const ROUTINE_TIMEOUT_MS = 10 * 60_000
 
+export interface RoutineRunOutcome {
+  ok: boolean
+  sessionId: string
+  error?: string
+}
+
 export type RoutineRunWaitResult<T> =
   | { timedOut: false; value: T }
   | { timedOut: true }
@@ -167,6 +173,14 @@ export class AgentCore {
    * routine 最低 15 分钟一次，并发压力可以忽略，直连是正确的取舍。
    */
   async dispatchRoutine(d: { text: string; sessionId: string; botId?: string }): Promise<boolean> {
+    return (await this.runRoutine(d)).ok
+  }
+
+  /**
+   * 静默执行一轮 routine，并把可展示的失败原因返回给调度器。
+   * 结果仍照常写入原会话；通知只负责提醒，不替代会话历史。
+   */
+  async runRoutine(d: { text: string; sessionId: string; botId?: string }): Promise<RoutineRunOutcome> {
     const { NullOutputChannel } = await import('./output-channel')
     const store = await this.ensureSessionStore()
 
@@ -237,25 +251,29 @@ export class AgentCore {
         () => ctx.abort.abort(),
       )
       if (outcome.timedOut) {
-        await appendRoutineMessage('Routine 执行超时（10 分钟），本轮已取消。')
-        return false
+        const error = 'Routine 执行超时（10 分钟），本轮已取消。'
+        await appendRoutineMessage(error)
+        return { ok: false, error, sessionId }
       }
       if (channel.errored) {
         const detail = channel.errorMessage.trim().slice(0, 1000)
-        await appendRoutineMessage(`Routine 执行失败：${detail || '未知错误'}`)
-        return false
+        const error = `Routine 执行失败：${detail || '未知错误'}`
+        await appendRoutineMessage(error)
+        return { ok: false, error, sessionId }
       }
       if (channel.doneReason === 'cancelled') {
-        await appendRoutineMessage('Routine 已取消，未完成。')
-        return false
+        const error = 'Routine 已取消，未完成。'
+        await appendRoutineMessage(error)
+        return { ok: false, error, sessionId }
       }
       this.notifySessionUpdated(sessionId)
-      return true
+      return { ok: true, sessionId }
     } catch (err) {
       console.error('[AgentCore] dispatchRoutine failed:', err)
       const detail = err instanceof Error ? err.message : String(err)
-      await appendRoutineMessage(`Routine 执行失败：${detail.slice(0, 1000) || '未知错误'}`)
-      return false
+      const error = `Routine 执行失败：${detail.slice(0, 1000) || '未知错误'}`
+      await appendRoutineMessage(error)
+      return { ok: false, error, sessionId }
     }
   }
 

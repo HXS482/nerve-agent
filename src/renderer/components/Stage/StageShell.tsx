@@ -13,8 +13,8 @@ import { AccountPanel } from './AccountPanel'
 import { BgVideo, isVideoBg, isHtmlBg, BgHtml } from './StageBgMedia'
 import { StageActBar } from './StageActBar'
 import { UserLogTerminal } from './UserLogTerminal'
-import { StageWorkingBar } from './StageWorkingBar'
 import { StageRightSidebar, type StagePanelView } from './StageRightSidebar'
+import { ResultSpace, type ResultSpaceFocus } from './ResultSpace'
 import { resolveStageBot } from '../../lib/botSessions'
 import { ApprovalBar } from '../ApprovalBar'
 import { TrafficLights } from '../TrafficLights'
@@ -34,9 +34,9 @@ export function StageShell({ claude, onOpenSettings }: Props) {
   const [accountOpen, setAccountOpen] = useState(false)
   const [panelOpen, setPanelOpen] = useState(false)
   const [panelView, setPanelView] = useState<StagePanelView>('git')
+  const [space, setSpace] = useState<'stage' | 'results'>('stage')
+  const [resultFocus, setResultFocus] = useState<ResultSpaceFocus | null>(null)
   const panelWidthRef = useRef(320)
-  // 空会话：Stage 中间有 EmptyState 的 Bot，顶栏这只就隐身 —— 否则两个头像叠在一起
-  const [stageEmpty, setStageEmpty] = useState(false)
   const stageBg = useChatStore((s) => s.stageBg)
   const stageBgBlur = useChatStore((s) => s.stageBgBlur)
   // 小球跟着本轮任务状态走：转环=真在干活，脉动=等模型，眨眼=刚收尾，红点=挂了
@@ -96,6 +96,12 @@ export function StageShell({ claude, onOpenSettings }: Props) {
     setPanelOpen(true)
   }
 
+  const openResultSpace = (focus?: { runId?: string; at?: number | null }) => {
+    setSessionsOpen(false)
+    if (focus) setResultFocus({ ...focus, nonce: Date.now() })
+    setSpace('results')
+  }
+
   return (
     <div ref={shellRef} className="stage-shell">
       {/* 背景：仅自定义壁纸（图片/视频/HTML）；无壁纸时露出纯纸面。
@@ -135,19 +141,32 @@ export function StageShell({ claude, onOpenSettings }: Props) {
           <StageAvatarActions
             activeView={panelView}
             open={panelOpen}
+            backLabel={space === 'results' ? '返回主空间' : '隐藏侧边栏'}
             onOpenPanel={togglePanel}
-            onBack={() => setPanelOpen(false)}
+            onBack={() => {
+              if (space === 'results') {
+                setSpace('stage')
+                return
+              }
+              setPanelOpen(false)
+            }}
+            onOpenResultSpace={openResultSpace}
           />
-          <StageAvatar onOpenSettings={onOpenSettings} onOpenAccount={() => setAccountOpen(true)} />
+          <StageAvatar
+            inResultSpace={space === 'results'}
+            onToggleSpace={() => {
+              if (space === 'results') {
+                setSpace('stage')
+              } else {
+                setResultFocus(null)
+                setSpace('results')
+              }
+            }}
+            onOpenSettings={onOpenSettings}
+            onOpenAccount={() => setAccountOpen(true)}
+          />
         </div>
       </div>
-
-        {/* 居中 Bot 头带：只显示唯一的 Stage Bot */}
-        <StageWorkingBar
-          activeBot={stageBot}
-          activeStatus={botStatus}
-          hidden={stageEmpty}
-        />
 
       {/* 会话抽屉 */}
       {sessionsOpen && (
@@ -157,15 +176,18 @@ export function StageShell({ claude, onOpenSettings }: Props) {
             <StageSessions
               onSelectSession={(id) => {
                 claude.loadStageSession(id)
+                setSpace('stage')
                 setSessionsOpen(false)
               }}
               onNewSession={() => {
                 if (stageBot) useChatStore.getState().setActiveBotId(stageBot.id)
                 claude.newConversation()
+                setSpace('stage')
                 setSessionsOpen(false)
               }}
               onSelectProject={(path) => {
                 claude.selectProject(path)
+                setSpace('stage')
                 setSessionsOpen(false)
               }}
               onNewProject={() => {
@@ -181,12 +203,22 @@ export function StageShell({ claude, onOpenSettings }: Props) {
       )}
 
       {/* 主体：产物空间 + 固定状态点 */}
-      <div className="stage-main" data-panel-open={panelOpen ? 'true' : 'false'}>
+      <div
+        className="stage-main"
+        data-panel-open={panelOpen ? 'true' : 'false'}
+        data-space={space}
+      >
         <div className="stage-content">
-          <Stage messages={claude.messages} onEmptyChange={setStageEmpty} />
-          <StageActBar messages={claude.messages} />
-          <UserLogTerminal messages={claude.messages} />
-          <ApprovalBar />
+          {space === 'results' ? (
+            <ResultSpace bot={stageBot} focus={resultFocus} />
+          ) : (
+            <>
+              <Stage messages={claude.messages} />
+              <StageActBar messages={claude.messages} />
+              <UserLogTerminal messages={claude.messages} />
+              <ApprovalBar />
+            </>
+          )}
         </div>
         <StageRightSidebar
           open={panelOpen}
@@ -199,18 +231,22 @@ export function StageShell({ claude, onOpenSettings }: Props) {
         />
       </div>
 
-      <InputBar
-        onSend={claude.send}
-        onCancel={claude.cancel}
-        isLoading={claude.isLoading}
-        currentModel={claude.config.model || 'sonnet'}
-        onSelectModel={(model, providerId) =>
-          claude.updateConfig({ model, ...(providerId ? { provider: providerId } : {}) })
-        }
-      />
+      {space === 'stage' && (
+        <>
+          <InputBar
+            onSend={claude.send}
+            onCancel={claude.cancel}
+            isLoading={claude.isLoading}
+            currentModel={claude.config.model || 'sonnet'}
+            onSelectModel={(model, providerId) =>
+              claude.updateConfig({ model, ...(providerId ? { provider: providerId } : {}) })
+            }
+          />
 
-      {/* 选中文字的上下文 AI 操作条（stage：旁白/卡片文字划选） */}
-      <SelectionActions onAction={claude.send} />
+          {/* 选中文字的上下文 AI 操作条（stage：旁白/卡片文字划选） */}
+          <SelectionActions onAction={claude.send} />
+        </>
+      )}
 
       {/* 账号面板：头像菜单「账号」入口的独立毛玻璃浮层 */}
       {accountOpen && <AccountPanel onClose={() => setAccountOpen(false)} />}

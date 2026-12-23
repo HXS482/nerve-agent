@@ -39,7 +39,7 @@ describe('AgentCore routine execution', () => {
     const updatedSessions: string[] = []
     core.onSessionUpdated((sessionId) => updatedSessions.push(sessionId))
 
-    const ok = await core.dispatchRoutine({
+    const outcome = await core.runRoutine({
       text: '[Routine 触发] 测试任务',
       sessionId: SESSION_ID,
       botId: BOT_ID,
@@ -47,11 +47,25 @@ describe('AgentCore routine execution', () => {
     const entries = (await sessionStore.load({ sessionId: SESSION_ID })) as any[]
     const assistant = entries?.find((entry) => entry.type === 'assistant')
 
-    expect(ok).toBe(false)
+    expect(outcome).toEqual({
+      ok: false,
+      sessionId: SESSION_ID,
+      error: 'Routine 执行失败：provider unavailable',
+    })
     expect(assistant?.message?.content).toEqual([
       { type: 'text', text: 'Routine 执行失败：provider unavailable' },
     ])
     expect(updatedSessions).toEqual([SESSION_ID])
+  })
+
+  it('正常结束会返回实际会话 id', async () => {
+    ;(core as any).sendMessage = async () => {}
+
+    await expect(core.runRoutine({
+      text: '[Routine 触发] 测试任务',
+      sessionId: SESSION_ID,
+      botId: BOT_ID,
+    })).resolves.toEqual({ ok: true, sessionId: SESSION_ID })
   })
 
   it('完成前未返回的 Routine 会在截止时间取消并报告超时', async () => {

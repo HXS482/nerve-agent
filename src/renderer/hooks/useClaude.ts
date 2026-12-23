@@ -4,6 +4,7 @@ import { useStageStore } from '../stores/stageStore'
 import { useSubagentTracker } from '../stores/subagentTracker'
 import { useTodoStore } from '../stores/todoStore'
 import { useRoutineStore } from '../stores/routineStore'
+import { useRoutineNotificationStore } from '../stores/routineNotificationStore'
 import { resolveConfigSessionId } from '../utils/sessionConfigId'
 import { resolveStageBot } from '../lib/botSessions'
 import { ContentBlock, ClaudeConfig, ChatMessage, FileAttachment, TodoItem } from '../../shared/types'
@@ -21,7 +22,7 @@ const STALL_MS = 60000
  * 抽成模块级纯函数：会话恢复与交接答复重读共用同一套解析，
  * 避免刷新页面之后 answeredBy / handoffReceipt 的解释出现分叉。
  */
-function deserializeSessionMessage(m: any, sessionId: string): ChatMessage {
+export function deserializeSessionMessage(m: any, sessionId: string): ChatMessage {
   const raw = m.message?.content
   const content: ContentBlock[] = typeof raw === 'string'
     ? [{ type: 'text', text: raw }]
@@ -478,6 +479,10 @@ export function useClaude() {
       void syncSessions()
     })
 
+    const unsubRoutineEvent = window.nerve.onRoutineEvent?.((event) => {
+      useRoutineNotificationStore.getState().receiveRoutineEvent(event)
+    })
+
     const unsubHeartbeat = window.nerve.onHeartbeat(() => {
       lastHeartbeat.current = Date.now()
     })
@@ -683,6 +688,7 @@ export function useClaude() {
       unsubAskUser()
       unsubHeartbeat()
       unsubSessionUpdated?.()
+      unsubRoutineEvent?.()
       clearWatchdog()
     }
   }, [addMessage, setLoading, setSessionId, setConfig, updateLastMessage, flushPendingText, addSession, deleteSession, setMessages, syncSessions, getCurrentSessionId, demoteInProgressTodos, clearWatchdog])

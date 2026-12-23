@@ -1,5 +1,7 @@
 import type { Session } from '../stores/chatStore'
 
+export const ROUTINE_TRIGGER_PREFIX = '[Routine 触发]'
+
 export interface BotSelection {
   id: string
   isDefault?: boolean
@@ -44,15 +46,31 @@ export function resolveStageBot<T extends BotSelection>(
 /**
  * Stage 会话筛选：只把同一个固定 Bot 的会话放进左栏。
  *
+ * routine 没有独立会话空间，触发时仍会写进某个会话；如果它自己新建了会话，
+ * 这种只有 routine 痕迹的会话不能混进用户会话列表，但磁盘和结果空间历史要保留。
+ *
  * 旧数据里可能有历史多 Bot 会话，Stage 不能因为它们存在就重新变成多 Bot
  * 选择器；边界兼容交给调用方：没有负责人信息时全部保留，避免首次启动空白。
  */
-export function sessionsForStageBot<T extends Pick<Session, 'botId' | 'mode'>>(
+export function isRoutineSession<T extends Pick<Session, 'title' | 'preview'>>(
+  session: T,
+): boolean {
+  const title = session.title.trim()
+  if (title.startsWith(ROUTINE_TRIGGER_PREFIX)) return true
+  // 缺标题的旧会话才用预览兜底；普通会话即使预览是 routine 内容也不能误藏。
+  const untitled = !title || title === 'Untitled' || title === '未命名会话'
+  return untitled && session.preview.trimStart().startsWith(ROUTINE_TRIGGER_PREFIX)
+}
+
+export function sessionsForStageBot<
+  T extends Pick<Session, 'botId' | 'mode' | 'title' | 'preview'>,
+>(
   sessions: readonly T[],
   botId?: string | null,
 ): T[] {
-  if (!botId) return [...sessions]
-  return sessions.filter((session) => session.botId === botId)
+  const visible = sessions.filter((session) => !isRoutineSession(session))
+  if (!botId) return visible
+  return visible.filter((session) => session.botId === botId)
 }
 
 /** 会话列表排序：最近有动静的排前面，旧会话不会沉到列表底部。 */

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { IPC_CHANNELS, FileAttachment, ToolApprovalRequest, ToolApprovalResponse, ModelInfo } from '../shared/types'
+import { IPC_CHANNELS, FileAttachment, ToolApprovalRequest, ToolApprovalResponse, ModelInfo, RoutineRunEvent } from '../shared/types'
 
 /** Result of saving nerve settings. */
 export interface SaveNerveSettingsResult {
@@ -219,6 +219,11 @@ const api = {
     ipcRenderer.invoke(IPC_CHANNELS.ROUTINE_UPDATE, id, patch),
   routineDelete: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.ROUTINE_DELETE, id),
   routineSweepStatus: () => ipcRenderer.invoke(IPC_CHANNELS.ROUTINE_SWEEP_STATUS),
+  onRoutineEvent: (callback: (event: RoutineRunEvent) => void) => {
+    const handler = (_event: any, event: RoutineRunEvent) => callback(event)
+    ipcRenderer.on(IPC_CHANNELS.ROUTINE_EVENT, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.ROUTINE_EVENT, handler)
+  },
   botList: () => ipcRenderer.invoke(IPC_CHANNELS.BOT_LIST),
   botUpdate: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; boundSkills?: string[]; boundMcp?: string[] }) =>
     ipcRenderer.invoke(IPC_CHANNELS.BOT_UPDATE, id, patch),

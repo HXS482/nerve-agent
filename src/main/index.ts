@@ -390,7 +390,12 @@ app.whenReady().then(async () => {
     ? new Scheduler({
         store: routineStore,
         bots: schedulerBots,
-        dispatch: (d) => agentCore.dispatchRoutine(d),
+        dispatch: (d) => agentCore.runRoutine(d),
+        notify: (event) => {
+          if (currentMainWindow && !currentMainWindow.isDestroyed()) {
+            currentMainWindow.webContents.send(IPC_CHANNELS.ROUTINE_EVENT, event)
+          }
+        },
       })
     : null
   scheduler?.start()

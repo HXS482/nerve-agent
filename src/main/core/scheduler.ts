@@ -8,6 +8,8 @@
  */
 import type { RoutineStore } from '../store/routine-store'
 import type { BotRegistry } from './bot-registry'
+import type { RoutineRunEvent } from '../../shared/types'
+import { randomUUID } from 'crypto'
 
 export interface RoutineDispatch {
   kind: 'system'
@@ -16,7 +18,14 @@ export interface RoutineDispatch {
   /** 审计标记：routine:<id> */
   source: string
   botId: string
+  routineId?: string
+  instruction?: string
+  schedule?: string
 }
+
+export type RoutineDispatchResult =
+  | boolean
+  | { ok: boolean; error?: string; sessionId?: string }
 
 const SWEEP_INTERVAL_MS = 30_000
 
@@ -30,7 +39,9 @@ export class Scheduler {
     private deps: {
       store: RoutineStore
       bots: BotRegistry
-      dispatch: (d: RoutineDispatch) => Promise<boolean>
+      dispatch: (d: RoutineDispatch) => Promise<RoutineDispatchResult>
+      /** 可选的静默生命周期事件出口（main 进程接到 IPC）。 */
+      notify?: (event: RoutineRunEvent) => void
       /** 测试注入用；生产固定 30s */
       intervalMs?: number
     },
@@ -75,6 +86,25 @@ export class Scheduler {
         if (this.stopped) break
         // 先快进 stamp：执行慢/失败都不至于重复触发（错过窗口跳过不补）
         this.deps.store.advanceStamp(r.id, now)
+        const runId = randomUUID()
+        const lifecycle = {
+          runId,
+          routineId: r.id,
+          botId: r.botId,
+          sessionId: r.sessionId,
+          instruction: r.instruction,
+          schedule: r.schedule,
+        }
+        const notify = (
+          patch: Pick<RoutineRunEvent, 'phase'> &
+            Partial<Pick<RoutineRunEvent, 'error' | 'sessionId'>>,
+        ) => {
+          try {
+            this.deps.notify?.({ ...lifecycle, ...patch, timestamp: Date.now() })
+          } catch (err) {
+            console.error('[Scheduler] routine notification failed:', err)
+          }
+        }
         const bot = await this.deps.bots.get(r.botId)
         if (!bot) {
           /*
@@ -88,17 +118,26 @@ export class Scheduler {
           } catch (err) {
             console.error(`[Scheduler] 记录 routine ${r.id} 的执行结果失败:`, err)
           }
+          notify({
+            phase: 'failed',
+            error: `Bot ${r.botId} 不存在，任务未执行`,
+          })
           fired++
           continue
         }
+        notify({ phase: 'started' })
         try {
-          const ok = await this.deps.dispatch({
+          const outcome = await this.deps.dispatch({
             kind: 'system',
             text: `[Routine 触发] ${r.instruction}`,
             sessionId: r.sessionId,
             source: `routine:${r.id}`,
             botId: r.botId,
+            routineId: r.id,
+            instruction: r.instruction,
+            schedule: r.schedule,
           })
+          const ok = typeof outcome === 'boolean' ? outcome : outcome.ok
           // record* 自身如果抛错，不能让它冒泡打断整轮：后面的 routine 还要跑，
           // 而且原始 dispatch 错误会被它盖住。状态记不上比整轮停摆可控。
           try {
@@ -107,12 +146,28 @@ export class Scheduler {
           } catch (err) {
             console.error(`[Scheduler] 记录 routine ${r.id} 的执行结果失败:`, err)
           }
-        } catch {
+          if (ok) {
+            notify({
+              phase: 'completed',
+              ...(typeof outcome === 'boolean' ? {} : outcome.sessionId ? { sessionId: outcome.sessionId } : {}),
+            })
+          } else {
+            notify({
+              phase: 'failed',
+              error: (typeof outcome === 'boolean' ? undefined : outcome.error) || '任务执行失败，请打开原会话查看详情',
+              ...(typeof outcome === 'boolean' ? {} : outcome.sessionId ? { sessionId: outcome.sessionId } : {}),
+            })
+          }
+        } catch (err) {
           try {
             this.deps.store.recordFailure(r.id)
           } catch (err) {
             console.error(`[Scheduler] 记录 routine ${r.id} 的执行结果失败:`, err)
           }
+          notify({
+            phase: 'failed',
+            error: err instanceof Error ? err.message : String(err),
+          })
         }
         fired++
       }

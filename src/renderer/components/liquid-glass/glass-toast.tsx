@@ -431,7 +431,7 @@ export function GlassToaster({ children, gather = true, offset = 16, title, labe
                 <GlassToastDescription />
               </div>
               {item.cancel && <GlassToastClose action={item.cancel.onCancel}>{item.cancel.label}</GlassToastClose>}
-              <GlassToastAction />
+              <GlassToastAction dismiss={item.action?.dismiss === false ? false : undefined} />
             </GlassToast>
           ))}
       </ToastRegion>

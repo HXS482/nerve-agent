@@ -22,19 +22,23 @@ import type { StagePanelView } from './StageRightSidebar'
  *      图标按钮用 aria-label + title，悬停仍然有整块玻璃的鼓起。
  * size="sm"（32px）与右侧头像同高，画布面积也比 md 小一档。
  *
- * 返回按钮保持独立的深色玻璃体，唯一功能是收起 Stage 侧栏；Git / Gateway /
- * Routines 共用一条图标胶囊，右侧通知按钮独立成圆形。
+ * 返回按钮保持独立的深色玻璃体：结果空间里返回主空间，主空间里收起 Stage
+ * 侧栏；Git / Gateway / Routines 共用一条图标胶囊，右侧通知按钮独立成圆形。
  */
 export function StageAvatarActions({
   activeView,
   open,
+  backLabel,
   onOpenPanel,
   onBack,
+  onOpenResultSpace,
 }: {
   activeView: StagePanelView
   open: boolean
+  backLabel: string
   onOpenPanel: (view: StagePanelView) => void
   onBack: () => void
+  onOpenResultSpace: (focus?: { runId?: string; at?: number | null }) => void
 }) {
   const panelItems: Array<{ id: StagePanelView; label: string; icon: typeof GitBranchIcon }> = [
     { id: 'git', label: 'Git', icon: GitBranchIcon },
@@ -69,8 +73,8 @@ export function StageAvatarActions({
       >
         <GlassButtonGroup size="sm" className="bg-neutral-900 text-white">
           <GlassButtonGroupItem
-            aria-label="隐藏侧边栏"
-            title="隐藏侧边栏"
+            aria-label={backLabel}
+            title={backLabel}
             className="px-0"
             onClick={onBack}
           >
@@ -81,7 +85,7 @@ export function StageAvatarActions({
           {panelItems.map(renderPanelItem)}
         </GlassButtonGroup>
       </GlassButtonGroup>
-      <StageNotifications />
+      <StageNotifications onOpenResultSpace={onOpenResultSpace} />
     </div>
   )
 }
