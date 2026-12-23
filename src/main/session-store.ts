@@ -19,6 +19,8 @@ interface SessionSummary {
   tag?: string
   /** 会话所属 Bot（来自 <id>.meta.json）；旧会话没有 → undefined */
   botId?: string
+  /** 会话种类（meta.kind）；'routine-run' 是定时任务隔离执行会话，旧会话没有 → undefined */
+  kind?: string
   [key: string]: unknown
 }
 
@@ -280,6 +282,7 @@ export class FileSessionStore {
       try {
         const meta = JSON.parse(await readFile(join(this.baseDir, `${sessionId}.meta.json`), 'utf-8'))
         if (typeof meta?.botId === 'string' && meta.botId) summary.botId = meta.botId
+        if (typeof meta?.kind === 'string' && meta.kind) summary.kind = meta.kind
         // 自定义标题也住 meta：交接落地的会话没有用户提问，靠 firstPrompt 只能得到 Untitled
         if (typeof meta?.customTitle === 'string' && meta.customTitle) {
           summary.customTitle = meta.customTitle

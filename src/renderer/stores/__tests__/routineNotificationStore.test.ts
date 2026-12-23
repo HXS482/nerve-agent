@@ -24,7 +24,8 @@ describe('routineNotificationStore', () => {
     store.receiveRoutineEvent({
       ...baseEvent,
       phase: 'completed',
-      sessionId: 'session-fallback',
+      sessionId: 'routine-run-1',
+      summaryText: '汇总完成',
       timestamp: 200,
     })
 
@@ -32,7 +33,8 @@ describe('routineNotificationStore', () => {
     expect(notifications).toHaveLength(1)
     expect(notifications[0]).toMatchObject({
       phase: 'completed',
-      sessionId: 'session-fallback',
+      sessionId: 'routine-run-1',
+      summaryText: '汇总完成',
       startedAt: 100,
       finishedAt: 200,
     })

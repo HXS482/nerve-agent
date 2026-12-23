@@ -37,7 +37,7 @@ function toastContent(notification: RoutineNotification) {
   }
   return {
     title: '定时任务执行失败',
-    description: `${schedule} · ${brief(notification.error || '打开原会话查看详情')}`,
+    description: `${schedule} · ${brief(notification.error || '打开结果空间查看详情')}`,
   }
 }
 

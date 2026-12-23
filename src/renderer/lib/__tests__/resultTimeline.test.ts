@@ -212,6 +212,67 @@ describe('buildResultTimeline', () => {
     expect(events[1]).toMatchObject({ runId: 'run-b', instruction: '只回复收到', summaryText: '收到。' })
   })
 
+  it('事件式：通知带回的正文就是节点内容，不依赖历史反推', () => {
+    const started = new Date(2026, 11, 23, 9, 0, 0, 0).getTime()
+    const events = buildResultTimeline(
+      {},
+      [],
+      [{
+        runId: 'run-iso',
+        routineId: 'rt-1',
+        botId: 'bot-1',
+        sessionId: 'routine-run-iso',
+        instruction: '汇总进展',
+        schedule: 'daily:09:00',
+        phase: 'completed',
+        startedAt: started,
+        finishedAt: started + 5000,
+        summaryText: '今天完成了三件事。',
+      }],
+      dayStart,
+      dayEnd,
+    )
+
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({
+      id: 'routine:run-iso',
+      sessionId: 'routine-run-iso',
+      status: 'completed',
+      summaryText: '今天完成了三件事。',
+    })
+  })
+
+  it('隔离会话按 sessionId 精确对齐补产物，不产生重复节点', () => {
+    const started = new Date(2026, 11, 23, 9, 0, 0, 0).getTime()
+    // 隔离会话落盘时间与通知开始时间差超过旧的时间窗容差，仍应精确对齐
+    const messages: ChatMessage[] = [
+      msg('u1', 'user', started + 120_000, [{ type: 'text', text: '[Routine 触发] 建文件' }]),
+      msg('a1', 'assistant', started + 180_000, [{ type: 'text', text: '新文件：`C:\\tmp\\a.txt`' }]),
+    ]
+    const events = buildResultTimeline(
+      { 'routine-run-iso': messages },
+      [{ sessionId: 'routine-run-iso', botId: 'bot-1' }],
+      [{
+        runId: 'run-iso',
+        routineId: 'rt-1',
+        botId: 'bot-1',
+        sessionId: 'routine-run-iso',
+        instruction: '建文件',
+        schedule: 'daily:09:00',
+        phase: 'completed',
+        startedAt: started,
+        finishedAt: started + 180_000,
+        summaryText: '事件带回的正文',
+      }],
+      dayStart,
+      dayEnd,
+    )
+
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ runId: 'run-iso', summaryText: '事件带回的正文' })
+    expect(events[0].artifacts.map((a) => a.name)).toEqual(['a.txt'])
+  })
+
   it('finds the nearest node within the snap threshold', () => {
     const at = (h: number) => dayStart + h * 3_600_000
     const events = buildResultTimeline(

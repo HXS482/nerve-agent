@@ -151,17 +151,29 @@ export interface SendMessagePayload {
 
 export type RoutineRunPhase = 'started' | 'completed' | 'failed'
 
-/** 定时任务运行生命周期事件（main → renderer）。 */
+/**
+ * 定时任务运行生命周期事件（main → renderer）。
+ *
+ * routine 在隔离的独立会话里执行（子代理式隔离）：sessionId 是本次执行的
+ * 隔离会话，不再是用户主会话；结果以事件形式供给通知与结果时间线，
+ * 主会话不留痕迹、不需要摘要。originSessionId 仅作审计，记录 routine
+ * 创建时所在的会话。
+ */
 export interface RoutineRunEvent {
   runId: string
   routineId: string
   botId: string
+  /** 本次执行的隔离会话 id（routine-<runId>） */
   sessionId: string
+  /** routine 创建时所在的会话，仅审计用，不参与执行 */
+  originSessionId?: string
   instruction: string
   schedule: string
   phase: RoutineRunPhase
   timestamp: number
   error?: string
+  /** 执行结果正文（完成/失败时带回），结果时间线的数据源 */
+  summaryText?: string
 }
 
 /** 一轮 run 的结束原因：abort 收尾不能报成 complete，否则中断和跑完在 UI 上同形 */

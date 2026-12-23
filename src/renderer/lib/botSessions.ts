@@ -46,8 +46,10 @@ export function resolveStageBot<T extends BotSelection>(
 /**
  * Stage 会话筛选：只把同一个固定 Bot 的会话放进左栏。
  *
- * routine 没有独立会话空间，触发时仍会写进某个会话；如果它自己新建了会话，
- * 这种只有 routine 痕迹的会话不能混进用户会话列表，但磁盘和结果空间历史要保留。
+ * routine 每次触发都在隔离的独立会话里执行，主力过滤在数据层：
+ * 隔离会话 meta 带 kind='routine-run'，listSessions 默认不返回，
+ * session 列表里只有用户自己的会话。这里的标题前缀判断只是兼容层，
+ * 兜住隔离执行上线前、无 kind 标记的历史 routine 会话。
  *
  * 旧数据里可能有历史多 Bot 会话，Stage 不能因为它们存在就重新变成多 Bot
  * 选择器；边界兼容交给调用方：没有负责人信息时全部保留，避免首次启动空白。

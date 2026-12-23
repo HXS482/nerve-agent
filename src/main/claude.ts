@@ -138,8 +138,8 @@ export class ClaudeService {
     this.core.reloadProvider()
   }
 
-  async listSessions() {
-    return this.core.listSessions()
+  async listSessions(opts?: { includeRoutineRuns?: boolean }) {
+    return this.core.listSessions(opts)
   }
 
   async getSessionMessages(sessionId: string) {

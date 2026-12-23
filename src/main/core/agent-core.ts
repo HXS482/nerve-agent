@@ -54,10 +54,23 @@ const APPROVAL_TIMEOUT_MS = 300_000
 
 export const ROUTINE_TIMEOUT_MS = 10 * 60_000
 
+export interface RoutineRunInput {
+  text: string
+  /** routine 创建时所在的会话，仅审计用，不参与执行 */
+  sessionId: string
+  /** 本次执行的隔离会话 id（调度器生成）；缺省时内部新开 */
+  runSessionId?: string
+  botId?: string
+  routineId?: string
+}
+
 export interface RoutineRunOutcome {
   ok: boolean
+  /** 本次执行的隔离会话 id */
   sessionId: string
   error?: string
+  /** 执行结果正文，随完成/失败事件供给结果时间线 */
+  summaryText?: string
 }
 
 export type RoutineRunWaitResult<T> =
@@ -167,26 +180,47 @@ export class AgentCore {
   /**
    * Scheduler 的投递通道。
    *
-   * 刻意**不**走 Gateway 的 Ticket 队列：那条路会给 routine 新开一个 session id，
-   * Bot 身份和"回复落在原会话"的语义全部丢失（routine 会以默认 Bot 在侧栏新会话里跑），
-   * 而且 dispatch 只表示"已入队"，疲劳规则永远收不到失败信号。
-   * routine 最低 15 分钟一次，并发压力可以忽略，直连是正确的取舍。
+   * 刻意**不**走 Gateway 的 Ticket 队列：dispatch 只表示"已入队"，
+   * 疲劳规则永远收不到失败信号。routine 最低 15 分钟一次，
+   * 并发压力可以忽略，直连是正确的取舍。
    */
-  async dispatchRoutine(d: { text: string; sessionId: string; botId?: string }): Promise<boolean> {
+  async dispatchRoutine(d: RoutineRunInput): Promise<boolean> {
     return (await this.runRoutine(d)).ok
   }
 
   /**
-   * 静默执行一轮 routine，并把可展示的失败原因返回给调度器。
-   * 结果仍照常写入原会话；通知只负责提醒，不替代会话历史。
+   * 静默执行一轮 routine，并把结果/失败原因返回给调度器。
+   *
+   * 隔离执行（子代理式）：每次运行新开一个独立会话，绝不写入或占用
+   * 用户主会话上下文——主会话该聊聊，定时任务在旁边并行跑。结果正文
+   * 随返回值以事件形式供给通知与结果时间线；隔离会话落盘保留完整过程，
+   * 侧栏按 routine 会话规则隐藏，不混进用户会话列表。
+   * d.sessionId 是 routine 创建时所在的会话，仅作审计记录。
    */
-  async runRoutine(d: { text: string; sessionId: string; botId?: string }): Promise<RoutineRunOutcome> {
+  async runRoutine(d: RoutineRunInput): Promise<RoutineRunOutcome> {
     const { NullOutputChannel } = await import('./output-channel')
     const store = await this.ensureSessionStore()
 
-    // 会话可能已被删除：回落到 Bot 的 home 会话；仍没有就留在原 id（sendMessage 会重建它）。
-    let sessionId = d.sessionId
+    const sessionId = d.runSessionId || `routine-${randomUUID()}`
     let botId = d.botId ?? ''
+    if (!botId) {
+      try {
+        botId = (await (await this.getBotRegistry()).getDefault()).id
+      } catch (err) {
+        console.warn('[AgentCore] routine 默认 Bot 解析失败，按无身份投递:', err)
+      }
+    }
+    // 隔离会话的归属与来源写进 meta：结果空间靠 botId 认领，
+    // originSessionId/routineId 留作审计。写失败不阻断本轮。
+    try {
+      await store.setMeta(sessionId, {
+        ...(botId ? { botId } : {}),
+        kind: 'routine-run',
+        ...(d.routineId ? { routineId: d.routineId } : {}),
+        ...(d.sessionId ? { originSessionId: d.sessionId } : {}),
+      })
+    } catch { /* 元数据失败不阻断本轮 */ }
+
     const appendRoutineMessage = async (text: string) => {
       try {
         await store.append({ sessionId }, [{
@@ -200,25 +234,30 @@ export class AgentCore {
       this.notifySessionUpdated(sessionId)
     }
 
-    try {
-      if (!(await store.exists(sessionId))) {
-        const reg = await this.getBotRegistry()
-        const bot = (botId ? await reg.get(botId) : null) ?? (await reg.getDefault())
-        if (bot.homeSessionId) sessionId = bot.homeSessionId
-        botId = bot.id
-      }
-    } catch (err) {
-      console.warn('[AgentCore] routine 会话解析失败，按原样投递:', err)
-    }
-    /*
-     * 只在会话**还没有归属**时补写 botId。
-     * 无条件写会把用户刚切到 B 的会话静默改回 routine 所属的 A；
-     * 完全不写又会让新会话在侧栏里落不回它的 Bot。所以只补空。
-     */
-    if (botId) {
+    // 结果正文从隔离会话落盘记录里读回：sendMessage 的流式输出走的是
+    // Null 通道，只有落盘记录是完整且与结果空间看到的一致的那份。
+    const readSummaryText = async (): Promise<string> => {
       try {
-        if (!(await this.getSessionBotId(sessionId))) await store.setMeta(sessionId, { botId })
-      } catch { /* 元数据失败不阻断本轮 */ }
+        const entries = (await store.load({ sessionId })) as any[] | null
+        if (!entries) return ''
+        const parts: string[] = []
+        for (const entry of entries) {
+          if (entry?.type !== 'assistant') continue
+          const content = entry.message?.content
+          if (typeof content === 'string') {
+            if (content.trim()) parts.push(content.trim())
+          } else if (Array.isArray(content)) {
+            for (const block of content) {
+              if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
+                parts.push(block.text.trim())
+              }
+            }
+          }
+        }
+        return parts.join('\n\n').slice(0, 4000)
+      } catch {
+        return ''
+      }
     }
 
     // sendMessage 内部把错误交给 channel 而不是抛出，所以用会记下 sendError 的通道
@@ -239,8 +278,8 @@ export class AgentCore {
     const channel = new ErrorCapturingChannel()
     try {
       const ctx = this.getSessionContextManager().getOrCreate(sessionId)
-      // 显式带 botId：会话 meta 可能属于另一个 Bot（上面刻意没抢），
-      // 而这一轮必须按 routine 创建时的 Bot 身份跑。
+      // 显式带 botId：这一轮必须按 routine 创建时的 Bot 身份跑；
+      // bindSession:false 是因为归属已由上面 setMeta 写好，不重复绑。
       const outcome = await awaitRoutineRun(
         this.sendMessage(
           { prompt: d.text, sessionId, botId: botId || undefined, bindSession: false, cwd: this.config.cwd },
@@ -253,27 +292,27 @@ export class AgentCore {
       if (outcome.timedOut) {
         const error = 'Routine 执行超时（10 分钟），本轮已取消。'
         await appendRoutineMessage(error)
-        return { ok: false, error, sessionId }
+        return { ok: false, error, sessionId, summaryText: await readSummaryText() }
       }
       if (channel.errored) {
         const detail = channel.errorMessage.trim().slice(0, 1000)
         const error = `Routine 执行失败：${detail || '未知错误'}`
         await appendRoutineMessage(error)
-        return { ok: false, error, sessionId }
+        return { ok: false, error, sessionId, summaryText: await readSummaryText() }
       }
       if (channel.doneReason === 'cancelled') {
         const error = 'Routine 已取消，未完成。'
         await appendRoutineMessage(error)
-        return { ok: false, error, sessionId }
+        return { ok: false, error, sessionId, summaryText: await readSummaryText() }
       }
       this.notifySessionUpdated(sessionId)
-      return { ok: true, sessionId }
+      return { ok: true, sessionId, summaryText: await readSummaryText() }
     } catch (err) {
       console.error('[AgentCore] dispatchRoutine failed:', err)
       const detail = err instanceof Error ? err.message : String(err)
       const error = `Routine 执行失败：${detail.slice(0, 1000) || '未知错误'}`
       await appendRoutineMessage(error)
-      return { ok: false, error, sessionId }
+      return { ok: false, error, sessionId, summaryText: await readSummaryText() }
     }
   }
 
@@ -1586,19 +1625,28 @@ export class AgentCore {
     this.registry.reload(this.settings)
   }
 
-  async listSessions() {
+  /**
+   * 会话列表。数据层过滤：routine 隔离执行会话（meta.kind='routine-run'）
+   * 默认不出现在列表里——session 列表只有用户自己的会话，没有定时任务
+   * 执行痕迹。结果空间需要它们补产物/重启后还原，显式 opt-in。
+   * （旧的标题前缀 UI 隐藏只作无 kind 标记的历史会话兼容，不再是主力。）
+   */
+  async listSessions(opts?: { includeRoutineRuns?: boolean }) {
     const store = await this.ensureSessionStore()
     const summaries = await store.listSessionSummaries()
-    return summaries.map((s) => ({
-      sessionId: s.sessionId,
-      summary: s.summary || s.firstPrompt?.slice(0, 80) || '',
-      firstPrompt: s.firstPrompt,
-      customTitle: s.customTitle,
-      lastModified: s.lastModified,
-      createdAt: s.createdAt,
-      tag: s.tag,
-      botId: s.botId,
-    }))
+    return summaries
+      .filter((s) => opts?.includeRoutineRuns || s.kind !== 'routine-run')
+      .map((s) => ({
+        sessionId: s.sessionId,
+        summary: s.summary || s.firstPrompt?.slice(0, 80) || '',
+        firstPrompt: s.firstPrompt,
+        customTitle: s.customTitle,
+        lastModified: s.lastModified,
+        createdAt: s.createdAt,
+        tag: s.tag,
+        botId: s.botId,
+        kind: s.kind,
+      }))
   }
 
   async getSessionMessages(sessionId: string) {

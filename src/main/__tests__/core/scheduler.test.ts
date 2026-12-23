@@ -39,6 +39,9 @@ describe('Scheduler', () => {
     expect(dispatched[0].text).toBe('[Routine 触发] 汇报天气')
     expect(dispatched[0].source).toBe(`routine:${r.id}`)
     expect(dispatched[0].sessionId).toBe('s1')
+    // 隔离执行：dispatch 拿到独立的运行会话，不是主会话 s1
+    expect(dispatched[0].runSessionId).toMatch(/^routine-/)
+    expect(dispatched[0].runSessionId).not.toBe('s1')
     expect(dispatched[0].kind).toBe('system')
     expect(store.get(r.id)!.nextRunAt).toBeGreaterThan(Date.now())
   })
@@ -63,21 +66,25 @@ describe('Scheduler', () => {
     await mkSched().sweep()
 
     expect(events.map((event) => event.phase)).toEqual(['started', 'completed'])
+    // 通知从 started 起就指向隔离会话，主会话只作审计字段
     expect(events[0]).toMatchObject({
       runId: events[1].runId,
       routineId: r.id,
       botId: bot.id,
-      sessionId: 's1',
+      sessionId: `routine-${events[0].runId}`,
+      originSessionId: 's1',
       instruction: '汇报天气',
       schedule: 'interval:15m',
     })
+    expect(events[1].sessionId).toBe(events[0].sessionId)
+    expect(dispatched[0].runSessionId).toBe(events[0].sessionId)
   })
 
   it('失败运行更新同一个通知并带上错误信息', async () => {
     const bot = await bots.getDefault()
     const r = store.create({ botId: bot.id, sessionId: 's1', instruction: '汇报天气', schedule: 'interval:15m', createdBy: 'model' })
     store.advanceStamp(r.id, Date.now() - 17 * 60_000)
-    accept = { ok: false, error: 'provider unavailable', sessionId: 'fallback-session' }
+    accept = { ok: false, error: 'provider unavailable', sessionId: 'routine-run-x', summaryText: 'Routine 执行失败：provider unavailable' }
 
     await mkSched().sweep()
 
@@ -86,7 +93,8 @@ describe('Scheduler', () => {
       runId: events[0].runId,
       phase: 'failed',
       error: 'provider unavailable',
-      sessionId: 'fallback-session',
+      sessionId: 'routine-run-x',
+      summaryText: 'Routine 执行失败：provider unavailable',
     })
   })
 

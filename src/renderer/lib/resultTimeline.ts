@@ -285,10 +285,16 @@ function buildHistoryEvents(
 }
 
 /**
- * 合并会话历史里的定时任务轮次与实时通知。
+ * 合并实时通知事件与会话历史里的定时任务轮次。
  *
- * 历史负责在重启后仍能显示今天跑过什么以及产物；实时通知负责补上运行中/失败
- * 状态和最新 runId，两者按会话 + 时间窗对齐，避免同一轮出现两个节点。
+ * 数据源是事件式的：routine 在隔离会话里执行，结果正文随完成/失败事件
+ * 直接带回（notification.summaryText），通知就是时间线节点的事实来源，
+ * 状态与正文以事件为准。隔离会话的落盘记录只用来补产物卡片——按
+ * sessionId 精确对齐（一个隔离会话恰好一轮），不再靠时间窗猜。
+ *
+ * 历史反推保留为兼容层：改隔离执行之前跑在主会话里的旧轮次、以及重启后
+ * 通知已不在内存时落盘的隔离会话，都靠 [Routine 触发] 前缀从历史里
+ * 还原；旧主会话轮次与通知仍按会话 + 时间窗对齐，避免同一轮两个节点。
  */
 export function buildResultTimeline(
   messagesBySession: Record<string, ChatMessage[]>,
@@ -299,6 +305,12 @@ export function buildResultTimeline(
 ): ResultEvent[] {
   const events = buildHistoryEvents(messagesBySession, sessions, dayStart, dayEnd)
   const matched = new Set<number>()
+  // 每个会话里有几轮历史事件：隔离会话恰好一轮，可与通知精确对齐；
+  // 旧主会话可能有多轮，只能走时间窗兼容匹配。
+  const historyCountBySession = new Map<string, number>()
+  for (const event of events) {
+    historyCountBySession.set(event.sessionId, (historyCountBySession.get(event.sessionId) ?? 0) + 1)
+  }
 
   for (const notification of notifications) {
     const refTime = notification.startedAt ?? notification.finishedAt
@@ -318,10 +330,13 @@ export function buildResultTimeline(
         && event.finishedAt != null
         ? Math.abs(event.finishedAt - notification.finishedAt)
         : Infinity
-      // 开始时间是主键：通知在 dispatch 前发出，历史用户消息紧随其后。
-      // 只有开始时间对不上时才退回结束时间，避免相邻两轮被松窗口交叉匹配。
+      // 隔离会话精确对齐优先：一个会话一轮，sessionId 相同即同一轮，
+      // 不看时间。旧主会话多轮才退回时间窗：开始时间是主键（通知在
+      // dispatch 前发出，历史用户消息紧随其后），对不上再看结束时间，
+      // 避免相邻两轮被松窗口交叉匹配。
       let score = Infinity
-      if (startDiff <= ROUTINE_MATCH_TOLERANCE_MS) score = startDiff
+      if (historyCountBySession.get(event.sessionId) === 1) score = -1
+      else if (startDiff <= ROUTINE_MATCH_TOLERANCE_MS) score = startDiff
       else if (finishDiff <= ROUTINE_MATCH_TOLERANCE_MS) score = finishDiff
       if (score < bestScore) {
         bestScore = score
@@ -341,6 +356,8 @@ export function buildResultTimeline(
         instruction: notification.instruction || event.instruction,
         botId: notification.botId || event.botId,
         status: statusFromNotification(notification.phase),
+        // 正文以事件为准，历史只补产物与事件没带回时的兜底。
+        summaryText: notification.summaryText || event.summaryText,
         ...(notification.error
           ? { error: notification.error }
           : notification.phase === 'failed' && !event.error
@@ -368,7 +385,7 @@ export function buildResultTimeline(
       status: statusFromNotification(notification.phase),
       ...(notification.error ? { error: notification.error } : {}),
       artifacts: [],
-      summaryText: '',
+      summaryText: notification.summaryText ?? '',
     })
   }
 

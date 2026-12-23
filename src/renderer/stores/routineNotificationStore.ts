@@ -5,6 +5,7 @@ export interface RoutineNotification {
   runId: string
   routineId: string
   botId: string
+  /** 本次执行的隔离会话 id（不是用户主会话） */
   sessionId: string
   instruction: string
   schedule: string
@@ -12,6 +13,8 @@ export interface RoutineNotification {
   startedAt: number | null
   finishedAt: number | null
   error?: string
+  /** 执行结果正文，结果时间线的数据源 */
+  summaryText?: string
 }
 
 interface RoutineNotificationState {
@@ -45,6 +48,11 @@ export const useRoutineNotificationStore = create<RoutineNotificationState>((set
           ? current?.finishedAt ?? null
           : event.timestamp,
         ...(event.error !== undefined ? { error: event.error } : {}),
+        ...(event.summaryText !== undefined
+          ? { summaryText: event.summaryText }
+          : current?.summaryText !== undefined
+            ? { summaryText: current.summaryText }
+            : {}),
       }
 
       if (current) {

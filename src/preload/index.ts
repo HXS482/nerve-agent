@@ -47,7 +47,7 @@ const api = {
   pickAndReadFiles: (): Promise<FileAttachment[]> => ipcRenderer.invoke(IPC_CHANNELS.PICK_AND_READ_FILES),
   getConfig: () => ipcRenderer.invoke(IPC_CHANNELS.GET_CONFIG),
   getModels: () => ipcRenderer.invoke(IPC_CHANNELS.GET_MODELS),
-  listSessions: () => ipcRenderer.invoke(IPC_CHANNELS.LIST_SESSIONS),
+  listSessions: (opts?: { includeRoutineRuns?: boolean }) => ipcRenderer.invoke(IPC_CHANNELS.LIST_SESSIONS, opts),
   getSessionMessages: (sessionId: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.GET_SESSION_MESSAGES, sessionId),
   deleteSessionRemote: (sessionId: string) =>

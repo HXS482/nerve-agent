@@ -14,7 +14,10 @@ import { randomUUID } from 'crypto'
 export interface RoutineDispatch {
   kind: 'system'
   text: string
+  /** routine 创建时所在的会话，仅审计用；执行不在这个会话里跑 */
   sessionId: string
+  /** 本次执行的隔离会话 id，由调度器生成，通知与执行共用同一个 */
+  runSessionId: string
   /** 审计标记：routine:<id> */
   source: string
   botId: string
@@ -25,7 +28,7 @@ export interface RoutineDispatch {
 
 export type RoutineDispatchResult =
   | boolean
-  | { ok: boolean; error?: string; sessionId?: string }
+  | { ok: boolean; error?: string; sessionId?: string; summaryText?: string }
 
 const SWEEP_INTERVAL_MS = 30_000
 
@@ -87,17 +90,21 @@ export class Scheduler {
         // 先快进 stamp：执行慢/失败都不至于重复触发（错过窗口跳过不补）
         this.deps.store.advanceStamp(r.id, now)
         const runId = randomUUID()
+        // 隔离执行：每次运行一个独立会话，主会话上下文不受影响；
+        // 通知从 started 起就指向这个会话，点进去看的正是本次执行。
+        const runSessionId = `routine-${runId}`
         const lifecycle = {
           runId,
           routineId: r.id,
           botId: r.botId,
-          sessionId: r.sessionId,
+          sessionId: runSessionId,
+          originSessionId: r.sessionId,
           instruction: r.instruction,
           schedule: r.schedule,
         }
         const notify = (
           patch: Pick<RoutineRunEvent, 'phase'> &
-            Partial<Pick<RoutineRunEvent, 'error' | 'sessionId'>>,
+            Partial<Pick<RoutineRunEvent, 'error' | 'sessionId' | 'summaryText'>>,
         ) => {
           try {
             this.deps.notify?.({ ...lifecycle, ...patch, timestamp: Date.now() })
@@ -131,6 +138,7 @@ export class Scheduler {
             kind: 'system',
             text: `[Routine 触发] ${r.instruction}`,
             sessionId: r.sessionId,
+            runSessionId,
             source: `routine:${r.id}`,
             botId: r.botId,
             routineId: r.id,
@@ -146,16 +154,20 @@ export class Scheduler {
           } catch (err) {
             console.error(`[Scheduler] 记录 routine ${r.id} 的执行结果失败:`, err)
           }
+          // 结果以事件形式带回：通知弹出来点进结果空间即可，主会话不留摘要。
+          const resultPatch = typeof outcome === 'boolean'
+            ? {}
+            : {
+                ...(outcome.sessionId ? { sessionId: outcome.sessionId } : {}),
+                ...(outcome.summaryText ? { summaryText: outcome.summaryText } : {}),
+              }
           if (ok) {
-            notify({
-              phase: 'completed',
-              ...(typeof outcome === 'boolean' ? {} : outcome.sessionId ? { sessionId: outcome.sessionId } : {}),
-            })
+            notify({ phase: 'completed', ...resultPatch })
           } else {
             notify({
               phase: 'failed',
-              error: (typeof outcome === 'boolean' ? undefined : outcome.error) || '任务执行失败，请打开原会话查看详情',
-              ...(typeof outcome === 'boolean' ? {} : outcome.sessionId ? { sessionId: outcome.sessionId } : {}),
+              error: (typeof outcome === 'boolean' ? undefined : outcome.error) || '任务执行失败，请打开结果空间查看详情',
+              ...resultPatch,
             })
           }
         } catch (err) {

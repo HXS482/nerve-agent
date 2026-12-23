@@ -142,8 +142,8 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
     return getAvailableModels()
   })
 
-  ipcMain.handle(IPC_CHANNELS.LIST_SESSIONS, async () => {
-    return claude.listSessions()
+  ipcMain.handle(IPC_CHANNELS.LIST_SESSIONS, async (_event, opts?: { includeRoutineRuns?: boolean }) => {
+    return claude.listSessions(opts)
   })
 
   ipcMain.handle(IPC_CHANNELS.GET_SESSION_MESSAGES, async (_event, sessionId: string) => {

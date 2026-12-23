@@ -173,8 +173,9 @@ function ResultEventContent({ event }: { event: ResultEvent }) {
  * 结果空间：上方 24 个离散小时时段，Bot 头像作为滑块；下方汇总展示选中小时内
  * 所有执行的产物，同一小时跑多次也不会把时间轴节点挤在一起。
  *
- * 历史来源是会话里的定时任务轮次，实时通知只负责补上运行状态和最新 runId。
- * 这样重启后仍能看到今天已经跑过的结果，且后续接入其他事件类型时可以直接扩展节点。
+ * 数据源是事件式的：routine 在隔离会话执行，结果随通知事件带回；
+ * 隔离会话落盘记录补产物卡片，旧主会话历史反推只作兼容与重启后还原。
+ * 后续接入其他事件类型时可以直接扩展节点。
  */
 export function ResultSpace({ bot, focus }: Props) {
   const notifications = useRoutineNotificationStore((state) => state.notifications)
@@ -205,7 +206,9 @@ export function ResultSpace({ bot, focus }: Props) {
     }
     setLoading(true)
     try {
-      const rawSessions = await api.listSessions()
+      // 结果空间是唯一需要 routine 隔离会话的列表消费者，显式 opt-in；
+      // 侧栏/session 列表走默认过滤，看不到任何执行痕迹。
+      const rawSessions = await api.listSessions({ includeRoutineRuns: true })
       const allSessions: Array<ResultSessionMeta & { lastModified?: number }> = Array.isArray(rawSessions)
         ? rawSessions.map((session: any) => ({
             sessionId: String(session.sessionId ?? ''),
