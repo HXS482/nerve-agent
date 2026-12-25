@@ -53,7 +53,8 @@ export function ModelIsland({
         ? availableModels.map((m) => ({ alias: m.alias, name: m.name }))
         : DEFAULT_MODELS
 
-  const popup = useGlassPopup({ tempo: 'quick' })
+  // bare：触发器本身就在输入胶囊的液态玻璃里，不再叠一层玻璃（不再画玻璃药丸、不缩放）。
+  const popup = useGlassPopup({ tempo: 'quick', bare: true })
   const providerLabel =
     PROVIDER_LABELS[activeProvider] ?? activeProvider.charAt(0).toUpperCase() + activeProvider.slice(1)
   const hasCurrent = models.some((m) => m.alias === currentModel)
@@ -78,17 +79,17 @@ export function ModelIsland({
         align={dropdownAlign === 'right' ? 'end' : 'start'}
         sideOffset={12}
         collisionPadding={12}
-        className="model-select-content rounded-3xl p-1.5 text-[15px] text-neutral-900 outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
+        className="model-select-content rounded-[20px] p-1 text-[13px] text-neutral-900 outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
       >
         <GlassPopupSurface popup={popup} />
-        <SelectList className="model-select-list max-h-72 overflow-y-auto rounded-[18px] outline-none">
+        <SelectList className="model-select-list max-h-[245px] overflow-y-auto rounded-[15px] outline-none">
           {models.map((m, i) => (
             <SelectItem
               key={m.alias}
               value={m.alias}
               label={m.alias}
               style={{ '--glass-i': i } as CSSProperties}
-              className="model-select-item relative flex h-10 cursor-pointer items-center rounded-2xl px-3.5 font-medium outline-none select-none"
+              className="model-select-item relative flex h-[34px] cursor-pointer items-center rounded-[14px] px-3 font-medium outline-none select-none"
             >
               {m.alias}
             </SelectItem>

@@ -542,6 +542,14 @@ html[data-theme="dark"] {
   height: 28px;
 }
 
+/* 模型触发器就在胶囊玻璃里，聚焦（点开菜单 / 键盘 Tab）时全局那条 2px 蓝框会
+   在胶囊里画出一个方框，和胶囊的圆角对不上 —— 去掉，聚焦只用玻璃自己的光答话。 */
+.stage-composer .inputbar-model-plain:focus,
+.stage-composer .inputbar-model-plain:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 .inputbar-stage-access {
   display: inline-flex;
   align-items: center;
@@ -580,26 +588,27 @@ html[data-theme="dark"] {
   font-size: 9px;
 }
 
-/* 顶层 * reset 会清掉 Tailwind 的内边距/外边距，这里补回模型菜单 demo 的几何尺寸。 */
+/* 顶层 * reset 会清掉 Tailwind 的内边距/外边距，这里补回模型菜单 demo 的几何尺寸。
+   整体比 demo 缩一档（×0.85）：菜单挂在输入胶囊里，原尺寸显得偏大。 */
 .model-select-content {
-  width: 256px;
-  padding: 6px;
-  border-radius: 24px;
+  width: 220px;
+  padding: 5px;
+  border-radius: 20px;
   outline: none;
 }
 .model-select-list {
-  max-height: 288px;
+  max-height: 245px;
   overflow-y: auto;
-  border-radius: 18px;
+  border-radius: 15px;
   outline: none;
 }
 .model-select-item {
   display: flex;
   align-items: center;
-  height: 40px;
-  padding-inline: 14px;
-  border-radius: 16px;
-  font-size: 15px;
+  height: 34px;
+  padding-inline: 12px;
+  border-radius: 14px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
@@ -2579,7 +2588,9 @@ html[data-window-maximized='true'] .stage-shell {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 3px 12px 8px;
+  /* 左内边距跟窗口圆角的「内缩」走：红绿灯的第一颗圆点离窗口左缘的距离（3+10 的
+     tl 内边距 + 这 3）要和离上缘的距离相等（都是 14），圆点才正好落在圆角弧的斜对角上 */
+  padding: 3px 12px 8px 3px;
   position: absolute;
   top: 0;
   left: 0;
@@ -2614,10 +2625,11 @@ html[data-window-maximized='true'] .stage-shell {
 .stage-avatar-actions .stage-panel-action {
   padding: 0;
 }
+/* 选中态只换图标颜色：胶囊的玻璃已经是选中底板，再叠一层灰色药丸就重了 */
 .stage-avatar-actions .stage-panel-action.is-active,
 .stage-avatar-actions .stage-panel-action[data-active='true'] {
-  background: color-mix(in srgb, var(--text-on-surface) 9%, transparent);
-  color: var(--text-on-surface);
+  background: transparent;
+  color: var(--accent-primary);
 }
 .stage-notification-btn {
   width: 28px;

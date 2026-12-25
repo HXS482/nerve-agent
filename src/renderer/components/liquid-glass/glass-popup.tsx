@@ -171,7 +171,7 @@ type Page = {
 const newPage = (): Page => ({ canvas: document.createElement('canvas'), ctx: null, key: '', at: 0, stale: true, fill: '', size: '', left: 0, top: 0, sx: 0, sy: 0, pinned: [], rigid: false, scrolled: false, timer: 0 })
 
 /** The shared physics and shape of one popup: the anchor's canvas and the surface's both draw it. */
-function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: GlassPopupFrom) {
+function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: GlassPopupFrom, bare: boolean) {
   /** Its own tempo (the `tempo` prop), if it has one; else the page's (see GlassTempo in engine.ts). */
   let tempo: GlassTempo | undefined
   const quick = () => tempoOf(tempo) === 'quick'
@@ -1004,8 +1004,12 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     if (!canvas || !el || !ctx || !engine) return () => {}
     const e = engine
     host = el
-    el.dataset.glassAnchor = ''
-    if (tempo) el.dataset.glassTempo = tempo
+    // `bare`: the control sits on glass of its own (a composer's capsule) — no trigger glass is
+    // drawn, no swell, no pull, no label CSS: the surface alone opens out of the control's box.
+    if (!bare) {
+      el.dataset.glassAnchor = ''
+      if (tempo) el.dataset.glassTempo = tempo
+    }
     const page = newPage()
     const pages = [page]
     const advance = (dt: number, still: boolean): boolean => {
@@ -1227,7 +1231,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       // The light around a choice is the engine's on a growing surface; the others bring their own (see `light`).
       choices: grows,
       // Shut, the control is a button, pulled after the pointer that holds it (see stepSwell).
-      pull: true,
+      pull: !bare,
       grow: 1,
       // The one place the springs advance; the popup's view reports the same answer.
       step: (dt, still) => {
@@ -1237,9 +1241,13 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         wasOpen = now
         // The popup first: the control's swell reads where it has got to.
         const morphing = advance(dt, snap)
-        return stepSwell(dt, snap) || morphing
+        // A bare control has no glass of its own to swell: only the surface moves.
+        return (bare ? false : stepSwell(dt, snap)) || morphing
       },
       lens: (refresh) => {
+        // `bare`: the control is already on glass (the composer's capsule) — no canvas is drawn
+        // here, the surface alone carries the glass.
+        if (bare) return null
         if (refresh) readColours()
         const s = shape()
         if (!s) return null
@@ -1478,7 +1486,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         const x0 = s.seam.left - L
         const y0 = s.seam.top - T
         // (A morphing surface lies over the control and draws it too: nothing is cut out.)
-        write(canvas, 'clip-path', s.parted || s.morph ? '' : `path(evenodd,"M0 0H${box.W}V${box.H}H0Z M${x0} ${y0}H${s.seam.right - L}V${s.seam.bottom - T}H${x0}Z")`)
+        write(canvas, 'clip-path', bare || s.parted || s.morph ? '' : `path(evenodd,"M0 0H${box.W}V${box.H}H0Z M${x0} ${y0}H${s.seam.right - L}V${s.seam.bottom - T}H${x0}Z")`)
         // The surface's drop shadow is CSS, the card's own from the start: it follows the surface
         // as it swells out of the control.
         if (cardShadow && s.blob) {
@@ -1696,9 +1704,9 @@ export function GlassPopupText({ children, delay = 0, className }: { children: s
 /** A control's children, each plain text among them in GlassPopupText: its label comes back letter by letter. */
 export const spellLabel = (children: ReactNode) => Children.map(children, (child) => (typeof child === 'string' && child.trim() ? <GlassPopupText>{child}</GlassPopupText> : child))
 
-/** One gooey popup: hand the result to its GlassPopupAnchor and GlassPopupSurface. `matchWidth` keeps the surface as wide as the anchor; `opening` picks the motion (see GlassPopupOpening) and `from` the way a morphing surface comes in (see GlassPopupFrom). */
-export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo } = {}): GlassPopup {
-  const popup = useMemo(() => createMorph(matchWidth, opening, from), [matchWidth, opening, from])
+/** One gooey popup: hand the result to its GlassPopupAnchor and GlassPopupSurface. `matchWidth` keeps the surface as wide as the anchor; `opening` picks the motion (see GlassPopupOpening) and `from` the way a morphing surface comes in (see GlassPopupFrom). `bare` (with a `GlassPopupAnchor` that only positions, see there): the control sits on glass of its own (a composer's capsule), so no trigger glass is drawn and the surface alone carries it. */
+export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo, bare = false }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo; bare?: boolean } = {}): GlassPopup {
+  const popup = useMemo(() => createMorph(matchWidth, opening, from, bare), [matchWidth, opening, from, bare])
   // (Read on every frame: a change takes effect at once, with nothing made again.)
   popup.setTempo(tempo)
   return popup
