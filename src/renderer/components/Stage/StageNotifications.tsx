@@ -37,7 +37,7 @@ function toastContent(notification: RoutineNotification) {
   }
   return {
     title: '定时任务执行失败',
-    description: `${schedule} · ${brief(notification.error || '打开结果空间查看详情')}`,
+    description: `${schedule} · ${brief(notification.error || '打开事件世界查看详情')}`,
   }
 }
 
@@ -47,6 +47,7 @@ export function StageNotifications({
   onOpenResultSpace: (focus?: { runId?: string; at?: number | null }) => void
 }) {
   const [toast] = useState(() => createToaster())
+  const [toastHidden, setToastHidden] = useState(false)
   const onOpenResultSpaceRef = useRef(onOpenResultSpace)
   const shownRef = useRef(new Map<string, string>())
   onOpenResultSpaceRef.current = onOpenResultSpace
@@ -103,38 +104,24 @@ export function StageNotifications({
     }
   }, [toast])
 
-  const openStack = () => {
-    const region = document.querySelector<HTMLElement>('.stage-notification-toaster')
-    if (!region) return
-    const front = region.querySelector<HTMLElement>('[data-glass-toast][data-front]')
-    if (!front || region.querySelectorAll('[data-glass-toast]').length < 2) return
-    const box = front.getBoundingClientRect()
-    const init = {
-      bubbles: true,
-      clientX: box.left + box.width / 2,
-      clientY: box.top + box.height / 2,
-    }
-    region.dispatchEvent(new PointerEvent('pointerdown', init))
-    region.dispatchEvent(new MouseEvent('click', init))
-  }
-
   return (
     <>
       <GlassButton
         size="sm"
         icon={<HugeiconsIcon icon={Notification01Icon} />}
         iconPosition="start"
-        aria-label="通知"
-        title="通知"
+        aria-label={toastHidden ? '显示通知' : '隐藏通知'}
+        title={toastHidden ? '显示通知' : '隐藏通知'}
+        aria-pressed={!toastHidden}
         className="stage-notification-btn"
-        onClick={openStack}
+        onClick={() => setToastHidden((hidden) => !hidden)}
       />
       <GlassToaster
         toaster={toast}
         title="通知"
         labels={{ less: '收起', clear: '清空' }}
         gather={false}
-        className="stage-notification-toaster"
+        className={`stage-notification-toaster${toastHidden ? ' is-hidden' : ''}`}
       />
     </>
   )

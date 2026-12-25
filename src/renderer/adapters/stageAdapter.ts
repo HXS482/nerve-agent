@@ -137,9 +137,8 @@ export interface StageCanvasOptions {
 /**
  * 全部会话的消息 → 统一画布的分段。
  *
- * 每个 Bot 只留最近一轮（和原来「画布只展示焦点轮」同一套口径，只是从
- * 「一个会话一轮」放宽到「一只 Bot 一轮」），这样几只 Bot 并行干活时
- * 谁交了什么一眼排开，又不会被历史轮次淹掉。
+ * 保留全部历史轮次（交接答复按回答者拆段），按时间顺序排布；旧轮次由
+ * 渲染层按折叠策略收成目录，导航轨因此能定位到更早的提问。
  */
 export function buildStageCanvas(
   messages: ChatMessage[],
@@ -159,18 +158,23 @@ export function buildStageCanvas(
 
   const streaming = opts.streamingSessionIds
   /*
-   * 每只 Bot 的最近一段内容。
-   *
    * 一段 = 同一只 Bot 在同一轮里连续说的那几句（交接答复苏自成一段：
    * 「我去问一下」是本会话 Bot 说的，回来的原话是另一只 Bot 说的，
    * 统一画布上必须分成两段才看得出谁干的）。
-   *
-   * key 用 botId；没有归属的会话退回用自己的 sessionId，不互相覆盖。
    */
-  const latest = new Map<string, { sessionId: string; round: StageRound; botId?: string; parts?: StageRound['textParts']; cards: StageCardData[] }>()
+  const segments: Array<{
+    sessionId: string
+    round: StageRound
+    botId?: string
+    parts?: StageRound['textParts']
+    cards: StageCardData[]
+    streaming: boolean
+  }> = []
   for (const [sessionId, msgs] of bySession) {
     const owner = sessionBot.get(sessionId)
-    for (const round of groupRounds(msgs)) {
+    const rounds = groupRounds(msgs)
+    const lastRound = rounds[rounds.length - 1]
+    for (const round of rounds) {
       const parts: Array<{ text: string; speaker?: StageSpeaker }> =
         round.textParts ?? round.textSegments.map((t) => ({ text: t }))
       // 按落款把这一段拆开：同一位说话人的连续文字归一段
@@ -188,45 +192,44 @@ export function buildStageCanvas(
         }
       }
       for (const bucket of buckets) {
-        const key = bucket.botId ?? sessionId
-        const prev = latest.get(key)
-        if (!prev || round.startTs >= prev.round.startTs) {
-          latest.set(key, {
-            sessionId,
-            round,
-            ...(bucket.botId ? { botId: bucket.botId } : {}),
-            ...(bucket.speaker ? { parts: [{ text: bucket.text.join('\n\n'), speaker: bucket.speaker }] } : { parts: [{ text: bucket.text.join('\n\n') }] }),
-            // 产物只挂在「这一轮的主人」那段上，避免同一张卡在两段里各画一遍
-            cards: bucket.botId === (round.textSpeaker?.botId ?? owner) ? round.artifactCards : [],
-          })
-        }
+        segments.push({
+          sessionId,
+          round,
+          ...(bucket.botId ? { botId: bucket.botId } : {}),
+          ...(bucket.speaker ? { parts: [{ text: bucket.text.join('\n\n'), speaker: bucket.speaker }] } : { parts: [{ text: bucket.text.join('\n\n') }] }),
+          // 产物只挂在「这一轮的主人」那段上，避免同一张卡在两段里各画一遍
+          cards: bucket.botId === (round.textSpeaker?.botId ?? owner) ? round.artifactCards : [],
+          streaming: (streaming?.has(sessionId) ?? false) && round === lastRound,
+        })
       }
       // 整轮没有任何正文（只有产物/回执）：仍按轮主归一段
       if (buckets.length === 0) {
-        const key = round.textSpeaker?.botId ?? owner ?? sessionId
-        const prev = latest.get(key)
-        if (!prev || round.startTs >= prev.round.startTs) {
-          latest.set(key, {
-            sessionId,
-            round,
-            ...(round.textSpeaker?.botId ?? owner ? { botId: round.textSpeaker?.botId ?? owner } : {}),
-            cards: round.artifactCards,
-          })
-        }
+        segments.push({
+          sessionId,
+          round,
+          ...(round.textSpeaker?.botId ?? owner ? { botId: round.textSpeaker?.botId ?? owner } : {}),
+          cards: round.artifactCards,
+          streaming: (streaming?.has(sessionId) ?? false) && round === lastRound,
+        })
       }
     }
   }
 
   const sections: StageCanvasSection[] = []
-  for (const { sessionId, round, botId, parts, cards } of latest.values()) {
+  const usedIds = new Set<string>()
+  for (const { sessionId, round, botId, parts, cards, streaming: isStreaming } of segments) {
     const text = (parts ?? []).map((p) => p.text).join('\n\n').trim()
     const speaker = parts?.find((p) => p.speaker)?.speaker
     const empty = cards.length === 0 && !text
     const hasReceipt = (round.receipts?.length ?? 0) > 0
     // 彻底空、又没有用户那句话、也没有回执的孤儿轮不占画布
     if (empty && !round.fromUser && !hasReceipt) continue
+    const baseId = `${round.id}:${botId ?? sessionId}`
+    let id = baseId
+    for (let n = 2; usedIds.has(id); n++) id = `${baseId}:${n}`
+    usedIds.add(id)
     sections.push({
-      id: `${round.id}:${botId ?? sessionId}`,
+      id,
       sessionId,
       ...(botId ? { botId } : {}),
       ...(speaker ? { speaker } : {}),
@@ -237,7 +240,7 @@ export function buildStageCanvas(
       text,
       cards,
       awaiting: empty && round.fromUser,
-      streaming: streaming?.has(sessionId) ?? false,
+      streaming: isStreaming,
       ...(round.thinking ? { thinking: round.thinking } : {}),
       ...(round.receipts?.length ? { receipts: round.receipts } : {}),
       ts: round.startTs,

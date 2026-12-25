@@ -679,7 +679,6 @@ export function GitView({ onShowDiff }: { onShowDiff?: (file: string, staged: bo
     )
   }
 
-  const branch = status.current || 'detached HEAD'
   const tabOptions = TABS.map((tab) => ({ value: tab.id, label: tab.label }))
 
   return (
@@ -700,28 +699,6 @@ export function GitView({ onShowDiff }: { onShowDiff?: (file: string, staged: bo
           </motion.div>
         ) : null}
       </AnimatePresence>
-
-      <header className="git-hero">
-        <span className="git-hero-icon"><I.Branch s={16} /></span>
-        <div className="git-hero-body">
-          <span className="git-hero-eyebrow" title={status.tracking || undefined}>
-            当前分支{status.tracking ? ` · ${status.tracking}` : ''}
-          </span>
-          <div className="git-hero-branch-line">
-            <span className="git-hero-branch" title={branch}>{branch}</span>
-            {status.ahead > 0 ? (
-              <span className="git-distance-pill" data-kind="ahead" title={`领先远端 ${status.ahead} 个提交`}>
-                <I.Up s={8} />{status.ahead}
-              </span>
-            ) : null}
-            {status.behind > 0 ? (
-              <span className="git-distance-pill" data-kind="behind" title={`落后远端 ${status.behind} 个提交`}>
-                <I.Down s={8} />{status.behind}
-              </span>
-            ) : null}
-          </div>
-        </div>
-      </header>
 
       <div className="git-tabs-wrap">
         <GlassTabs

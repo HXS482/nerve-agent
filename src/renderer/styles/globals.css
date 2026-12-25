@@ -571,12 +571,6 @@ html[data-theme="dark"] {
   cursor: pointer;
 }
 
-.inputbar-model-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.inputbar-model-divider,
 .inputbar-model-meta {
   color: var(--text-outline);
 }
@@ -584,6 +578,46 @@ html[data-theme="dark"] {
 .inputbar-model-chevron {
   color: var(--text-outline);
   font-size: 9px;
+}
+
+/* 顶层 * reset 会清掉 Tailwind 的内边距/外边距，这里补回模型菜单 demo 的几何尺寸。 */
+.model-select-content {
+  width: 256px;
+  padding: 6px;
+  border-radius: 24px;
+  outline: none;
+}
+.model-select-list {
+  max-height: 288px;
+  overflow-y: auto;
+  border-radius: 18px;
+  outline: none;
+}
+.model-select-item {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding-inline: 14px;
+  border-radius: 16px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+.model-select-item[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.model-select-item[data-highlighted] {
+  background: rgb(0 0 0 / 0.08);
+}
+.model-select-content[data-glass-tone='dark'] .model-select-item[data-highlighted] {
+  background: rgb(255 255 255 / 0.12);
+}
+.model-select-item[data-selected] {
+  font-weight: 600;
 }
 
 /* ===== Glass panel ===== */
@@ -2620,9 +2654,16 @@ html[data-window-maximized='true'] .stage-shell {
   padding-right: 6px;
   padding-left: 16px;
 }
-/* 通知弹层：下移到顶栏控件之下，保持 GlassToast 组件原有尺寸和排版。 */
+/* 通知弹层：下移到顶栏控件之下，基于组件原始尺寸整体等比缩小。 */
 .stage-notification-toaster[data-slot='toast-region'] {
   top: 56px !important;
+  transform: scale(0.85);
+  transform-origin: top right;
+}
+.stage-notification-toaster[data-slot='toast-region'].is-hidden {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 .stage-icon-btn {
   display: inline-flex;
@@ -2758,17 +2799,18 @@ html[data-window-maximized='true'] .stage-shell {
   width: 32px;
   height: 32px;
   /* 内缩出环缝：照片与玻璃边之间留一圈，缝里露的就是玻璃底。
-     Glass 的发丝边是 inset box-shadow 画的，不占盒子 —— 所以这一圈全是 padding，
-     不用再额外减 1px 描边。素材（底色/描边/受光）一律归组件，这里只管几何。 */
-  padding: 2px;
+     GlassMenuTrigger 自带 1px border（玻璃绘制后只是变透明，仍占位），
+     再加 1px padding：32 - 2×(1+1) = 28，正好是图片尺寸。 */
+  padding: 1px;
   border-radius: 999px;
   cursor: pointer;
 }
 /* rounded-full 必须给图片本身：只靠父级 overflow:hidden 的话，图片被裁到的是
    内边距圆的边界而不是它自己的轮廓，会露出方角 */
 .stage-avatar-img {
-  width: 100%;
-  height: 100%;
+  width: 28px;
+  height: 28px;
+  flex: none;
   border-radius: 999px;
   object-fit: cover;
   display: block;
@@ -2796,34 +2838,26 @@ html[data-window-maximized='true'] .stage-shell {
   opacity: 1;
   transform: translateY(0) scale(1);
 }
-/* 头像菜单：容器本身就是 glisse 的 <Glass>，材质全归组件。
-   这里只留几何与动效 —— 别再写 background / border / box-shadow。 */
-.stage-avatar-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  min-width: 132px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px;
-  border-radius: 12px;
-  animation: expand-in 0.2s ease-out;
-  z-index: 60;
+.stage-avatar-btn:focus-visible {
+  border-radius: 999px;
 }
-.stage-avatar-menu[popover] {
-  inset: auto;
-  margin: 0;
-  border: 0;
-  overflow: visible;
-  background: transparent;
-  color: var(--text-on-surface);
+/* 顶层 * reset 会清掉 Tailwind 的内边距/外边距，这里只对头像菜单补回 demo 的几何尺寸。 */
+.stage-avatar-menu-content {
+  padding: 5.4px;
 }
-.stage-avatar-menu-divider {
-  height: 1px;
-  margin: 2px 4px;
-  flex: none;
-  background: var(--stage-border-faint);
+.stage-avatar-menu-content [role='menuitem'] {
+  padding-inline: 12.6px;
+}
+.stage-avatar-menu-separator {
+  margin: 3.6px 12.6px;
+}
+.stage-avatar-menu-content:focus-visible {
+  outline: none;
+  border-radius: var(--radius-3xl);
+}
+.stage-avatar-menu-content [role='menuitem']:focus-visible {
+  outline: none;
+  border-radius: var(--radius-2xl);
 }
 .stage-main {
   flex: 1;
@@ -2866,22 +2900,24 @@ html[data-window-maximized='true'] .stage-shell {
    底部普通 Stage 输入组件由 StageShell 不渲染。 */
 .stage-main[data-space='results'][data-panel-open='true'] > .stage-content {
   border: none;
-  border-radius: 0;
+  border-right: 1px solid var(--stage-border-faint);
+  border-radius: 0 16px 16px 0;
 }
 .stage-result-space {
+  --result-space-gap: 10px;
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 58px 22px 22px;
+  padding: 58px var(--result-space-gap) var(--result-space-gap);
   overflow: hidden;
 }
 .result-timeline-panel,
 .result-output-panel {
   border: 1px solid var(--stage-border-faint);
-  border-radius: 20px;
+  border-radius: var(--app-window-radius);
   background: linear-gradient(180deg, var(--stage-glass-strong), var(--stage-glass));
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
@@ -2889,8 +2925,13 @@ html[data-window-maximized='true'] .stage-shell {
 }
 .result-timeline-panel {
   flex: none;
-  padding: 18px 22px 14px;
-  overflow: hidden;
+  padding: 0 20px 6px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .result-timeline-head {
   display: flex;
@@ -2928,43 +2969,67 @@ html[data-window-maximized='true'] .stage-shell {
   color: var(--text-on-surface-variant);
   font-variant-numeric: tabular-nums;
 }
-.result-timeline-rail {
-  position: relative;
-  height: 108px;
-  margin: 6px 12px 0;
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
+.result-timeline-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
 }
-.result-timeline-track,
-.result-timeline-fill {
+.result-timeline-title-row .result-timeline-title {
+  margin-top: 0;
+}
+/* 时间轴滑轨用 Liquid Glass 的 RangeSlider；小时刻度、结果节点和标签叠在它上面。 */
+.result-timeline-slider {
+  position: relative;
+  margin: 0 12px 0;
+}
+.result-timeline-range {
+  position: relative;
+}
+.result-timeline-range .max-w-md {
+  max-width: none;
+  gap: 4px;
+}
+.result-timeline-range .max-w-md > div:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.result-timeline-range label {
+  color: var(--text-on-surface-variant);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+.result-timeline-overlay {
   position: absolute;
   left: 0;
-  top: 52px;
-  height: 2px;
-  border-radius: 999px;
-  pointer-events: none;
-}
-.result-timeline-track {
   right: 0;
-  background: var(--stage-border);
-}
-.result-timeline-fill {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--text-on-surface) 22%, transparent), var(--text-on-surface));
-  opacity: 0.72;
+  bottom: 0;
+  height: 25px;
+  pointer-events: none;
+  z-index: 2;
 }
 .result-timeline-tick {
   position: absolute;
-  top: 58px;
+  top: calc(50% + 7px);
   width: 1px;
   height: 4px;
   transform: translateX(-50%);
   background: var(--stage-border-faint);
   pointer-events: none;
 }
+.result-timeline-axis {
+  position: relative;
+  height: 16px;
+  margin-top: 2px;
+}
 .result-timeline-label {
   position: absolute;
-  top: 74px;
+  top: 0;
   transform: translateX(-50%);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
@@ -2980,7 +3045,7 @@ html[data-window-maximized='true'] .stage-shell {
 }
 .result-timeline-node {
   position: absolute;
-  top: 52px;
+  top: 50%;
   width: 26px;
   height: 26px;
   margin: 0;
@@ -2992,7 +3057,12 @@ html[data-window-maximized='true'] .stage-shell {
   border: 0;
   background: transparent;
   cursor: pointer;
-  z-index: 2;
+  z-index: 3;
+  pointer-events: auto;
+}
+.result-timeline-node[data-active='true'] {
+  opacity: 0;
+  pointer-events: none;
 }
 .result-timeline-node-dot {
   width: 8px;
@@ -3007,20 +3077,8 @@ html[data-window-maximized='true'] .stage-shell {
   transform: scale(1.25);
   border-color: var(--text-on-surface);
 }
-.result-timeline-node[data-active='true'] .result-timeline-node-dot {
-  width: 9px;
-  height: 9px;
-  background: var(--text-on-surface);
-  border-color: var(--text-on-surface);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--text-on-surface) 14%, transparent);
-}
 .result-timeline-node[data-status='failed'] .result-timeline-node-dot {
   border-color: var(--error);
-}
-.result-timeline-node[data-status='failed'][data-active='true'] .result-timeline-node-dot {
-  background: var(--error);
-  border-color: var(--error);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--error) 16%, transparent);
 }
 .result-timeline-node[data-status='running'] .result-timeline-node-dot {
   border-color: var(--accent-primary);
@@ -3046,62 +3104,21 @@ html[data-window-maximized='true'] .stage-shell {
   box-shadow: 0 0 0 2px var(--stage-glass-strong);
   pointer-events: none;
 }
-.result-timeline-thumb {
-  position: absolute;
-  top: 52px;
-  width: 52px;
-  height: 52px;
-  margin: 0;
-  padding: 3px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transform: translate(-50%, -50%);
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: grab;
-  z-index: 4;
-  touch-action: none;
-}
-.result-timeline-thumb:active {
-  cursor: grabbing;
-}
-.result-timeline-thumb:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-.result-timeline-thumb-halo {
-  position: absolute;
-  inset: -7px;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--text-on-surface) 16%, transparent), transparent 68%);
-  filter: blur(2px);
-  pointer-events: none;
-}
-.result-timeline-thumb > :not(.result-timeline-thumb-halo) {
-  position: relative;
-  z-index: 1;
-  filter: drop-shadow(0 5px 10px rgb(0 0 0 / 0.22));
-}
-.result-timeline-thumb-fallback {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--bg-background);
-  background: var(--text-on-surface);
-}
 .result-output-panel {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* 底部与外框同心：内圆角 = 应用外圆角 − 面板到窗口的间距。 */
+  border-radius:
+    var(--app-window-radius)
+    var(--app-window-radius)
+    calc(var(--app-window-radius) - var(--result-space-gap))
+    calc(var(--app-window-radius) - var(--result-space-gap));
+}
+html[data-window-maximized='true'] .result-output-panel {
+  border-radius: 0;
 }
 .result-output-panel[data-empty='true'] {
   justify-content: center;
@@ -3109,95 +3126,45 @@ html[data-window-maximized='true'] .stage-shell {
 .result-output-head {
   flex: none;
   display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 18px 22px 14px;
+  align-items: center;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--stage-border-faint);
 }
-.result-output-time {
-  flex: none;
-  min-width: 78px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.result-output-time-glass {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--stage-border-faint);
+  background: var(--stage-glass);
+  color: var(--text-on-surface);
 }
 .result-output-clock {
-  font-size: 27px;
+  font-size: 14px;
   font-weight: 650;
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
   color: var(--text-on-surface);
 }
 .result-output-clock-range {
-  font-size: 22px;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-}
-.result-output-type {
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--text-outline);
-}
-.result-output-title-wrap {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 1px;
-}
-.result-output-title {
   font-size: 14px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--text-on-surface);
-  overflow-wrap: anywhere;
-}
-.result-output-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 10.5px;
-  color: var(--text-outline);
-}
-.result-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--stage-border-faint);
-  background: var(--stage-glass);
-  font-size: 9.5px;
-  font-weight: 600;
-  color: var(--text-on-surface-variant);
-}
-.result-status::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.result-status[data-status='failed'] {
-  color: var(--error);
-}
-.result-status[data-status='running'] {
-  color: var(--accent-primary);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 .result-output-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 22px 22px;
+  padding: 20px;
 }
 .result-artifact-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px;
-  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 8px;
+  align-items: flex-start;
 }
 .result-artifact-card {
   margin: 0;
@@ -3214,79 +3181,91 @@ html[data-window-maximized='true'] .stage-shell {
   transform: translateY(-1px);
 }
 .result-image-card {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: min(100%, 360px);
   display: flex;
   flex-direction: column;
-}
-.result-image-frame {
-  aspect-ratio: 4 / 3;
-  min-height: 156px;
-  display: flex;
   align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--stage-paper) 62%, transparent);
+  gap: 6px;
+  border-color: transparent;
+  background: transparent;
+  overflow: visible;
+}
+.result-image-card:hover {
+  border-color: transparent;
+  background: transparent;
+  transform: translateY(-1px);
 }
 .result-image {
-  width: 100%;
-  height: 100%;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
   max-height: 280px;
   object-fit: contain;
-  display: block;
+  border-radius: 6px;
 }
 .result-image-placeholder {
-  width: 100%;
-  height: 100%;
+  width: 120px;
+  height: 96px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--text-outline-variant);
 }
 .result-artifact-caption {
-  padding: 10px 12px;
-  border-top: 1px solid var(--stage-border-faint);
-  font-size: 10.5px;
-  color: var(--text-on-surface-variant);
-  text-align: left;
+  max-width: 100%;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-on-surface);
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .result-file-card {
+  flex: 0 0 76px;
+  width: 76px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 16px;
-  min-height: 112px;
+  gap: 4px;
+  padding: 6px 2px 8px;
+  min-height: 0;
+  border-color: transparent;
+  background: transparent;
+  border-radius: 14px;
+  overflow: visible;
+}
+.result-file-card:hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--stage-glass-strong) 72%, transparent);
+  transform: translateY(-1px);
 }
 .result-file-icon {
   flex: none;
-  width: 56px;
-  height: 64px;
+  width: 48px;
+  height: 56px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--text-on-surface-variant);
 }
-.result-file-meta {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-align: left;
-}
 .result-file-name {
-  font-size: 12.5px;
-  font-weight: 600;
+  max-width: 72px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.25;
   color: var(--text-on-surface);
-  white-space: nowrap;
+  text-align: center;
+  white-space: normal;
   overflow: hidden;
-  text-overflow: ellipsis;
-}
-.result-file-sub {
-  font-size: 10px;
-  letter-spacing: 0.02em;
-  color: var(--text-outline);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
 }
 .result-empty {
   flex: 1;
@@ -3310,49 +3289,6 @@ html[data-window-maximized='true'] .stage-shell {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-.result-hour-event {
-  border: 1px solid var(--stage-border-faint);
-  border-radius: 16px;
-  padding: 13px 14px 14px;
-  background: color-mix(in srgb, var(--stage-glass) 62%, transparent);
-}
-.result-hour-event-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-.result-hour-event-time {
-  flex: none;
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-on-surface);
-}
-.result-hour-event-title {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.result-hour-event-count {
-  flex: none;
-  font-size: 9.5px;
-  color: var(--text-outline);
-  white-space: nowrap;
-}
-.result-hour-event-body {
-  margin-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
 }
 .result-empty-icon {
   color: var(--text-outline-variant);
@@ -3380,12 +3316,51 @@ html[data-window-maximized='true'] .stage-shell {
   line-height: 1.5;
   white-space: pre-wrap;
 }
-.result-text-fallback {
+.result-markdown {
   max-width: 760px;
-  font-size: 12px;
-  line-height: 1.7;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--text-on-surface);
+}
+.result-markdown p {
+  margin: 0 0 0.75em;
+}
+.result-markdown p:last-child {
+  margin-bottom: 0;
+}
+.result-markdown ul,
+.result-markdown ol {
+  margin: 0.5em 0 0.75em;
+}
+.result-markdown li + li {
+  margin-top: 0.35em;
+}
+.result-markdown code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+.result-markdown :not(pre) > code {
+  padding: 0.12em 0.35em;
+  border-radius: 5px;
+  background: var(--stage-glass-strong);
+}
+.result-markdown pre {
+  margin: 0.75em 0;
+  border: 1px solid var(--stage-border-faint);
+  border-radius: 10px;
+}
+.result-markdown strong {
+  font-weight: 650;
+  color: var(--text-on-surface);
+}
+.result-markdown em {
   color: var(--text-on-surface-variant);
-  white-space: pre-wrap;
+}
+.result-markdown blockquote {
+  margin: 0.75em 0;
+}
+.result-markdown table {
+  margin: 0.75em 0;
 }
 /* Stage 右侧抽屉栏：展开时作为贴右的独立列，把主画布自然推窄。
    圆角只属于左侧 Stage 容器，右栏本身不套卡片，和参考布局保持同一层级。 */
@@ -3592,96 +3567,12 @@ html[data-window-maximized='true'] .stage-shell {
 .git-error-banner > button:hover {
   background: color-mix(in srgb, var(--error) 12%, transparent);
 }
-.git-hero {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  margin: 10px 12px 10px;
-  padding: 11px 12px;
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  background:
-    linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--accent-primary) 7%, var(--bg-surface-container-lowest)),
-      var(--bg-surface-container-lowest) 68%
-    );
-  box-shadow: var(--shadow-card);
-}
-.git-hero-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--accent-primary);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-}
-.git-hero-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  gap: 3px;
-}
-.git-hero-eyebrow {
-  overflow: hidden;
-  color: var(--text-outline);
-  font-size: 9px;
-  font-weight: 550;
-  line-height: 1.2;
-  letter-spacing: 0.045em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.git-hero-branch-line {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.git-hero-branch {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-on-surface);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.git-distance-pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  height: 17px;
-  padding: 0 5px;
-  border-radius: 999px;
-  font-size: 8.5px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.git-distance-pill[data-kind='ahead'] {
-  background: var(--accent-soft);
-  color: var(--accent-primary);
-}
-.git-distance-pill[data-kind='behind'] {
-  background: color-mix(in srgb, var(--text-danger) 11%, transparent);
-  color: var(--text-danger);
-}
 .git-tabs-wrap {
   display: flex;
   flex: none;
   justify-content: center;
   min-width: 0;
-  margin: 0 12px 11px;
+  margin: 10px 12px 11px;
 }
 /* GlassTabs 本体负责玻璃、镜头与键盘交互；这里只把它接进应用的 data-theme 配色。 */
 .git-glass-tabs[data-glass-host] {

@@ -166,7 +166,7 @@ export class Scheduler {
           } else {
             notify({
               phase: 'failed',
-              error: (typeof outcome === 'boolean' ? undefined : outcome.error) || '任务执行失败，请打开结果空间查看详情',
+              error: (typeof outcome === 'boolean' ? undefined : outcome.error) || '任务执行失败，请打开事件世界查看详情',
               ...resultPatch,
             })
           }

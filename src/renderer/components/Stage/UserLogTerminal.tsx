@@ -3,6 +3,7 @@ import type { ChatMessage } from '../../../shared/types'
 import { buildStageCanvas, type StageCanvasSection } from '../../adapters/stageAdapter'
 import { PreviewRail, type PreviewRailItem } from '../motion/preview-rail'
 import { useChatStore } from '../../stores/chatStore'
+import { useStageStore } from '../../stores/stageStore'
 
 /**
  * Stage 画布的导航轨 —— 直接复用 chat 模式右边那一排刻度（PreviewRail）。
@@ -25,27 +26,12 @@ function excerpt(text: string, limit = PREVIEW_EXCERPT) {
   return `${flat.slice(0, limit).trim()}…`
 }
 
-/**
- * 把画布滚到某一段。
- *
- * 不通过 store 传「选中的段」—— 统一画布永远渲染全量，选中态没有意义；
- * 这里只需要一次滚动。DOM 查询比再加一条状态链便宜，也不会和渲染打架。
- */
-export function scrollToSection(sectionId: string) {
-  const el = document.querySelector<HTMLElement>(`[data-section-id="${CSS.escape(sectionId)}"]`)
-  if (!el) return
-  const canvas = el.closest('.stage-canvas')
-  if (canvas instanceof HTMLElement) {
-    canvas.scrollTo({ top: el.offsetTop - 24, behavior: 'smooth' })
-    return
-  }
-  el.scrollIntoView({ block: 'start', behavior: 'smooth' })
-}
-
 export function UserLogTerminal({ messages }: { messages: ChatMessage[] }) {
   const sessions = useChatStore((s) => s.sessions)
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   const loadingSessionIds = useChatStore((s) => s.loadingSessionIds)
+  const selectedRoundId = useStageStore((s) => s.selectedRoundId)
+  const setSelectedRoundId = useStageStore((s) => s.setSelectedRoundId)
 
   const sections: StageCanvasSection[] = useMemo(() => {
     const currentMessages = currentSessionId
@@ -75,16 +61,26 @@ export function UserLogTerminal({ messages }: { messages: ChatMessage[] }) {
 
   if (sections.length === 0) return null
 
-  // 最新一段就是焦点（画布没有「回看」概念，最新永远是视线所在）
-  const activeId = sections[sections.length - 1].id
+  const latestId = sections[sections.length - 1].id
+  // 选中的历史轮次；未选或该轮已不在当前会话时回落最新一轮
+  const active =
+    selectedRoundId && sections.some((section) => section.id === selectedRoundId)
+      ? selectedRoundId
+      : latestId
 
   return (
     <div className="stage-log-rail">
       <PreviewRail
         items={items}
         label="消息导航"
-        activeId={activeId}
-        onItemSelect={(item) => scrollToSection(item.id)}
+        activeId={active}
+        onItemSelect={(item) => {
+          // 画布只渲染焦点轮：点刻度就切换焦点；目标段始终展开
+          if (useStageStore.getState().collapsedSections[item.id] !== false) {
+            useStageStore.getState().toggleSection(item.id, false)
+          }
+          setSelectedRoundId(item.id === latestId ? null : item.id)
+        }}
         previewSide="before"
         highlightActive
         /* 和 chat 用同一个槽高：9px 才有「刻度尺」的手感，14 像一把拉开的尺子 */

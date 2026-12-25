@@ -537,7 +537,6 @@ export function InputBar({ onSend, onCancel, isLoading, currentModel, onSelectMo
                     onSelectModel={onSelectModel}
                     dropdownAlign="right"
                     dropDirection="up"
-                    appearance="plain"
                     meta={EFFORT_LABELS[effort] ?? effort}
                   />
                 )}

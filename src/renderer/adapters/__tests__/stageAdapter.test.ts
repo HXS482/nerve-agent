@@ -523,7 +523,7 @@ describe('buildStageCanvas — 统一画布（所有 Bot 一块布）', () => {
     expect(sections.map((s) => s.text)).toEqual(['甲的交付', '乙的交付'])
   })
 
-  it('同一只 Bot 只留最近一轮（历史轮次不铺满画布）', () => {
+  it('同一只 Bot 保留全部历史轮次，按时间顺序排（导航轨能看到更早的提问）', () => {
     const messages = [
       withSession(msg('u1', 'user', 1000, text('第一轮')), 's_a'),
       withSession(msg('a1', 'assistant', 1100, text('第一轮答复')), 's_a'),
@@ -531,8 +531,24 @@ describe('buildStageCanvas — 统一画布（所有 Bot 一块布）', () => {
       withSession(msg('a2', 'assistant', 2100, text('第二轮答复')), 's_a'),
     ]
     const sections = buildStageCanvas(messages, [{ id: 's_a', botId: 'bot_a' }])
-    expect(sections).toHaveLength(1)
-    expect(sections[0].text).toBe('第二轮答复')
+    expect(sections).toHaveLength(2)
+    expect(sections.map((s) => s.userText)).toEqual(['第一轮', '第二轮'])
+    expect(sections.map((s) => s.text)).toEqual(['第一轮答复', '第二轮答复'])
+    expect(sections.map((s) => s.id)).toEqual(['u1:bot_a', 'u2:bot_a'])
+  })
+
+  it('running 状态只挂在最新一轮上（旧轮不会被当成正在产出）', () => {
+    const messages = [
+      withSession(msg('u1', 'user', 1000, text('第一轮')), 's_a'),
+      withSession(msg('a1', 'assistant', 1100, text('第一轮答复')), 's_a'),
+      withSession(msg('u2', 'user', 2000, text('第二轮')), 's_a'),
+    ]
+    const sections = buildStageCanvas(messages, [{ id: 's_a', botId: 'bot_a' }], {
+      streamingSessionIds: new Set(['s_a']),
+    })
+    expect(sections).toHaveLength(2)
+    expect(sections[0].streaming).toBe(false)
+    expect(sections[1].streaming).toBe(true)
   })
 
   it('交接答复按回答者归属，并标成 relayed（谁干的不靠窗口区分）', () => {

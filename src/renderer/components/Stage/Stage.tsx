@@ -369,6 +369,7 @@ export function Stage({
    * 露出设计好的新建界面；发出第一条消息时由 send() 清掉。
    */
   const draftSession = useStageStore((s) => s.draftSession)
+  const selectedRoundId = useStageStore((s) => s.selectedRoundId)
   // 折叠：用户手动改过的段 + 自动策略（旧段收起、最新两段展开）
   const collapsedSections = useStageStore((s) => s.collapsedSections)
   const toggleSection = useStageStore((s) => s.toggleSection)
@@ -404,7 +405,11 @@ export function Stage({
     [currentMessages, currentSessions, streamingSessionIds, hiddenCardIds],
   )
 
-  const visibleSections = sections
+  // 导航轨保留全部历史轮次；画布只展示当前焦点轮，默认跟随最新一轮
+  const focusedSection =
+    (selectedRoundId && sections.find((section) => section.id === selectedRoundId)) ||
+    sections[sections.length - 1]
+  const visibleSections = focusedSection ? [focusedSection] : []
 
   // CoverFlow 数据源：全部会话已出图的图片卡（不随隐藏/画布变化——常驻收容所）
   const coverFlowImages = useMemo(
@@ -519,6 +524,13 @@ export function Stage({
     lastFollowAtRef.current = now
     canvas.scrollTo({ top: canvas.scrollHeight, behavior: grew ? 'smooth' : 'auto' })
   }, [contentSig, visibleSections.length])
+
+  // 切换焦点轮时回到该轮开头
+  const focusedSectionId = focusedSection?.id ?? ''
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current
+    if (canvas) canvas.scrollTop = 0
+  }, [focusedSectionId])
   // 把空态上报给 StageShell：空会话时顶栏中央那只 Bot 要隐身，否则和中央这只叠成两个
   useEffect(() => { onEmptyChange?.(showEmptyState) }, [showEmptyState, onEmptyChange])
 

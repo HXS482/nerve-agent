@@ -15,6 +15,7 @@ import { StageActBar } from './StageActBar'
 import { UserLogTerminal } from './UserLogTerminal'
 import { StageRightSidebar, type StagePanelView } from './StageRightSidebar'
 import { ResultSpace, type ResultSpaceFocus } from './ResultSpace'
+import { StageWorkingBar } from './StageWorkingBar'
 import { resolveStageBot } from '../../lib/botSessions'
 import { ApprovalBar } from '../ApprovalBar'
 import { TrafficLights } from '../TrafficLights'
@@ -35,6 +36,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
   const [panelOpen, setPanelOpen] = useState(false)
   const [panelView, setPanelView] = useState<StagePanelView>('git')
   const [space, setSpace] = useState<'stage' | 'results'>('stage')
+  const [stageEmpty, setStageEmpty] = useState(false)
   const [resultFocus, setResultFocus] = useState<ResultSpaceFocus | null>(null)
   const panelWidthRef = useRef(320)
   const stageBg = useChatStore((s) => s.stageBg)
@@ -168,6 +170,13 @@ export function StageShell({ claude, onOpenSettings }: Props) {
         </div>
       </div>
 
+      {/* 居中 Bot 头带：只显示唯一的 Stage Bot */}
+      <StageWorkingBar
+        activeBot={stageBot}
+        activeStatus={botStatus}
+        hidden={stageEmpty}
+      />
+
       {/* 会话抽屉 */}
       {sessionsOpen && (
         <>
@@ -213,7 +222,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
             <ResultSpace bot={stageBot} focus={resultFocus} />
           ) : (
             <>
-              <Stage messages={claude.messages} />
+              <Stage messages={claude.messages} onEmptyChange={setStageEmpty} />
               <StageActBar messages={claude.messages} />
               <UserLogTerminal messages={claude.messages} />
               <ApprovalBar />
