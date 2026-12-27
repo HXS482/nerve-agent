@@ -2924,8 +2924,8 @@ html[data-window-maximized='true'] .stage-shell {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 58px var(--result-space-gap) var(--result-space-gap);
+  gap: 8px;
+  padding: 54px var(--result-space-gap) var(--result-space-gap);
   overflow: hidden;
   color: var(--text-on-surface);
 }
@@ -2984,98 +2984,54 @@ html[data-window-maximized='true'] .stage-shell {
   background: var(--stage-glass);
   color: var(--text-on-surface);
 }
-/* 细线时间轴：整条可点选小时，节点只标有结果的时段。 */
-.result-timeline {
+/* 时间轴滑轨用 Liquid Glass 的 RangeSlider；小时刻度、结果节点和标签叠在它上面。 */
+.result-timeline-slider {
   position: relative;
-  height: 28px;
-  margin: 6px 12px 0;
-  cursor: pointer;
-  outline: none;
+  margin: 2px 12px 0;
 }
-.result-timeline-track {
+.result-timeline-range {
+  position: relative;
+}
+.result-timeline-range .max-w-md {
+  max-width: none;
+  gap: 4px;
+}
+.result-timeline-range .max-w-md > div:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.result-timeline-range label {
+  color: var(--text-on-surface-variant);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+.result-timeline-overlay {
   position: absolute;
   left: 0;
   right: 0;
-  top: 50%;
-  height: 1px;
-  background: var(--stage-border-faint);
-}
-.result-timeline-cursor {
-  position: absolute;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 1.5px solid var(--text-on-surface);
-  background: transparent;
-  transform: translate(-50%, -50%);
+  bottom: 0;
+  height: 25px;
   pointer-events: none;
+  z-index: 2;
 }
-.result-timeline:focus-visible .result-timeline-cursor {
-  box-shadow: 0 0 0 3px var(--stage-glass-strong);
-}
-.result-timeline-node {
+.result-timeline-tick {
   position: absolute;
-  top: 50%;
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transform: translate(-50%, -50%);
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  z-index: 1;
-}
-.result-timeline-node-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--stage-paper);
-  border: 1.5px solid var(--text-on-surface-variant);
-  transition: transform 0.15s ease, border-color 0.15s ease;
-}
-.result-timeline-node:hover .result-timeline-node-dot {
-  transform: scale(1.3);
-  border-color: var(--text-on-surface);
-}
-.result-timeline-node[data-active='true'] .result-timeline-node-dot {
-  background: var(--text-on-surface);
-  border-color: var(--text-on-surface);
-}
-.result-timeline-node[data-status='failed'] .result-timeline-node-dot {
-  border-color: var(--error);
-}
-.result-timeline-node[data-status='running'] .result-timeline-node-dot {
-  border-color: var(--accent-primary);
-  animation: section-live 1.5s ease-in-out infinite;
-}
-.result-timeline-node-count {
-  position: absolute;
-  top: -2px;
-  right: -4px;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
-  border-radius: 999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--text-on-surface);
-  color: var(--bg-background);
-  font-size: 8.5px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
+  top: calc(50% + 7px);
+  width: 1px;
+  height: 4px;
+  transform: translateX(-50%);
+  background: var(--stage-border-faint);
   pointer-events: none;
 }
 .result-timeline-axis {
   position: relative;
   height: 14px;
-  margin: 0 12px;
+  margin-top: 2px;
 }
 .result-timeline-label {
   position: absolute;
@@ -3092,6 +3048,67 @@ html[data-window-maximized='true'] .stage-shell {
 }
 .result-timeline-label[data-edge='end'] {
   transform: translateX(-100%);
+}
+.result-timeline-node {
+  position: absolute;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 3;
+  pointer-events: auto;
+}
+.result-timeline-node[data-active='true'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.result-timeline-node-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--stage-paper);
+  border: 1.5px solid var(--text-on-surface-variant);
+  box-shadow: 0 0 0 3px var(--stage-glass-strong);
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.result-timeline-node:hover .result-timeline-node-dot {
+  transform: scale(1.25);
+  border-color: var(--text-on-surface);
+}
+.result-timeline-node[data-status='failed'] .result-timeline-node-dot {
+  border-color: var(--error);
+}
+.result-timeline-node[data-status='running'] .result-timeline-node-dot {
+  border-color: var(--accent-primary);
+  animation: section-live 1.5s ease-in-out infinite;
+}
+.result-timeline-node-count {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--text-on-surface);
+  color: var(--bg-background);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--stage-glass-strong);
+  pointer-events: none;
 }
 .result-output-panel {
   flex: 1;
@@ -3118,7 +3135,7 @@ html[data-window-maximized='true'] .result-output-panel {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--stage-border-faint);
 }
 .result-output-clock {
@@ -3136,7 +3153,7 @@ html[data-window-maximized='true'] .result-output-panel {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 8px 16px;
+  padding: 6px 8px 12px;
 }
 .result-empty-line {
   padding: 12px 8px;
@@ -3156,7 +3173,7 @@ html[data-window-maximized='true'] .result-output-panel {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px;
+  padding: 7px 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -3237,7 +3254,7 @@ html[data-window-maximized='true'] .result-output-panel {
   transform: rotate(90deg);
 }
 .result-event-detail {
-  padding: 2px 8px 12px 23px;
+  padding: 2px 8px 10px 23px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -3369,8 +3386,8 @@ html[data-window-maximized='true'] .result-output-panel {
   text-overflow: ellipsis;
 }
 .result-file-card {
-  flex: 0 0 68px;
-  width: 68px;
+  flex: 0 0 88px;
+  width: 88px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3394,18 +3411,15 @@ html[data-window-maximized='true'] .result-output-panel {
   color: var(--text-on-surface-variant);
 }
 .result-file-name {
-  max-width: 64px;
+  max-width: 84px;
   font-size: 11px;
   font-weight: 400;
   line-height: 1.25;
   color: var(--text-on-surface-variant);
   text-align: center;
-  white-space: normal;
+  white-space: nowrap;
   overflow: hidden;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
+  text-overflow: ellipsis;
 }
 /* Stage 右侧抽屉栏：展开时作为贴右的独立列，把主画布自然推窄。
    圆角只属于左侧 Stage 容器，右栏本身不套卡片，和参考布局保持同一层级。 */

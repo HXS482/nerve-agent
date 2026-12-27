@@ -17,6 +17,7 @@ import {
 } from '../../lib/resultTimeline'
 import { useImageSrc } from '../../hooks/useImageSrc'
 import { deserializeSessionMessage } from '../../hooks/useClaude'
+import { RangeSlider } from '../liquid-glass/controls/RangeSlider'
 import {
   GlassMenu,
   GlassMenuContent,
@@ -39,6 +40,7 @@ interface Props {
 const DAY_MS = 24 * 60 * 60 * 1000
 const HOURS_IN_DAY = 24
 const HOUR_LABELS = [0, 3, 6, 9, 12, 15, 18, 21, 24]
+const ALL_HOURS = Array.from({ length: 25 }, (_, h) => h)
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 function startOfDay(ts: number): number {
@@ -190,10 +192,12 @@ function ResultEventDetail({ event }: { event: ResultEvent }) {
           {event.status === 'running' ? '任务正在执行，产物完成后会出现在这里。' : '这次执行没有产出。'}
         </div>
       )}
-      {(event.schedule || event.instruction) && (
+      {(event.schedule || (event.instruction && event.instruction !== event.title)) && (
         <div className="result-event-meta">
           {event.schedule && <span>{event.schedule}</span>}
-          {event.instruction && <span title={event.instruction}>{event.instruction}</span>}
+          {event.instruction && event.instruction !== event.title && (
+            <span title={event.instruction}>{event.instruction}</span>
+          )}
         </div>
       )}
     </div>
@@ -226,7 +230,7 @@ function ResultEventRow({
             )}
             <span className="result-event-time">{formatClock(event.at)}</span>
           </span>
-          <span className="result-event-summary">{oneLineSummary(event)}</span>
+          {!expanded && <span className="result-event-summary">{oneLineSummary(event)}</span>}
         </span>
         <svg
           className="result-event-chevron"
@@ -249,7 +253,7 @@ function ResultEventRow({
 }
 
 /**
- * 事件世界：细线时间轴选小时，下方按执行分组列出该小时结果。
+ * 事件世界：Liquid Glass 时间条选小时，下方按执行分组列出该小时结果。
  * 默认每条执行只占两行（状态/标题/时间/一行摘要），详情点击展开；
  * 低频操作收进右上角二级菜单。数据源是事件式的：routine 在隔离会话
  * 执行，结果随通知事件带回；隔离会话落盘记录补产物卡片，旧主会话
@@ -264,12 +268,15 @@ export function ResultSpace({ bot, focus }: Props) {
   const [messagesBySession, setMessagesBySession] = useState<Record<string, ChatMessage[]>>({})
   const [loading, setLoading] = useState(true)
   const [selectedHour, setSelectedHour] = useState<number | null>(null)
+  const [sliderHour, setSliderHour] = useState<number | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [onlyFailed, setOnlyFailed] = useState(false)
   const handledFocusRef = useRef<number | null>(null)
 
   const selectHour = useCallback((hour: number) => {
-    setSelectedHour(Math.min(HOURS_IN_DAY - 1, Math.max(0, Math.floor(hour))))
+    const next = Math.min(HOURS_IN_DAY - 1, Math.max(0, Math.floor(hour)))
+    setSelectedHour(next)
+    setSliderHour(next + 0.5)
   }, [])
 
   useEffect(() => {
@@ -389,13 +396,12 @@ export function ResultSpace({ bot, focus }: Props) {
     (event) => !onlyFailed || event.status === 'failed',
   )
   const failedCount = events.filter((event) => event.status === 'failed').length
+  const sliderValue = sliderHour ?? displayHour + 0.5
 
-  const onTimelineClick = (clickEvent: React.MouseEvent<HTMLDivElement>) => {
-    const rect = clickEvent.currentTarget.getBoundingClientRect()
-    if (rect.width === 0) return
-    const ratio = (clickEvent.clientX - rect.left) / rect.width
-    selectHour(ratio * HOURS_IN_DAY)
-  }
+  const onSliderChange = useCallback((next: number) => {
+    setSliderHour(next)
+    setSelectedHour(Math.min(HOURS_IN_DAY - 1, Math.max(0, Math.floor(next + 1e-6))))
+  }, [])
 
   const onTimelineKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'ArrowLeft') {
@@ -460,6 +466,7 @@ export function ResultSpace({ bot, focus }: Props) {
                 <GlassMenuItem
                   onSelect={() => {
                     setSelectedHour(null)
+                    setSliderHour(null)
                     setExpandedId(null)
                   }}
                 >
@@ -474,59 +481,66 @@ export function ResultSpace({ bot, focus }: Props) {
           </div>
         </div>
 
-        <div
-          className="result-timeline"
-          role="slider"
-          tabIndex={0}
-          aria-label="选择时段"
-          aria-valuemin={0}
-          aria-valuemax={HOURS_IN_DAY - 1}
-          aria-valuenow={displayHour}
-          aria-valuetext={formatHourRange(displayHour)}
-          onClick={onTimelineClick}
-          onKeyDownCapture={onTimelineKeyDown}
-        >
-          <div className="result-timeline-track" aria-hidden />
-          <span
-            className="result-timeline-cursor"
-            style={{ left: `${((displayHour + 0.5) / HOURS_IN_DAY) * 100}%` }}
-            aria-hidden
-          />
-          {[...hourBuckets.values()]
-            .sort((a, b) => a.hour - b.hour)
-            .map((bucket) => (
-              <button
-                key={`hour-${bucket.hour}`}
-                type="button"
-                className="result-timeline-node"
-                data-active={displayHour === bucket.hour ? 'true' : 'false'}
-                data-status={bucket.status}
-                style={{ left: `${((bucket.hour + 0.5) / HOURS_IN_DAY) * 100}%` }}
-                onClick={(clickEvent) => {
-                  clickEvent.stopPropagation()
-                  selectHour(bucket.hour)
-                }}
-                aria-label={`${formatHourRange(bucket.hour)}，${bucket.events.length} 条结果`}
-                title={`${formatHourRange(bucket.hour)} · ${bucket.events.length} 次执行${bucket.artifactCount > 0 ? ` · ${bucket.artifactCount} 件产物` : ''}`}
+        <div className="result-timeline-slider" onKeyDownCapture={onTimelineKeyDown}>
+          <div className="result-timeline-range">
+            <RangeSlider
+              label="选择时段"
+              showValue={false}
+              value={sliderValue}
+              min={0}
+              max={HOURS_IN_DAY}
+              step={0.5}
+              size="sm"
+              onChange={onSliderChange}
+            />
+            <div className="result-timeline-overlay">
+              {ALL_HOURS.map((hour) => (
+                <span
+                  key={`tick-${hour}`}
+                  className="result-timeline-tick"
+                  style={{ left: `${(hour / HOURS_IN_DAY) * 100}%` }}
+                />
+              ))}
+              {[...hourBuckets.values()]
+                .sort((a, b) => a.hour - b.hour)
+                .map((bucket) => {
+                  const ratio = (bucket.hour + 0.5) / HOURS_IN_DAY
+                  return (
+                    <button
+                      key={`hour-${bucket.hour}`}
+                      type="button"
+                      className="result-timeline-node"
+                      data-active={displayHour === bucket.hour ? 'true' : 'false'}
+                      data-status={bucket.status}
+                      style={{ left: `${ratio * 100}%` }}
+                      onClick={(clickEvent) => {
+                        clickEvent.stopPropagation()
+                        selectHour(bucket.hour)
+                      }}
+                      aria-label={`${formatHourRange(bucket.hour)}，${bucket.events.length} 条结果`}
+                      title={`${formatHourRange(bucket.hour)} · ${bucket.events.length} 次执行${bucket.artifactCount > 0 ? ` · ${bucket.artifactCount} 件产物` : ''}`}
+                    >
+                      <span className="result-timeline-node-dot" />
+                      {bucket.events.length > 1 && (
+                        <span className="result-timeline-node-count">{bucket.events.length}</span>
+                      )}
+                    </button>
+                  )
+                })}
+            </div>
+          </div>
+          <div className="result-timeline-axis" aria-hidden>
+            {HOUR_LABELS.map((hour) => (
+              <span
+                key={`label-${hour}`}
+                className="result-timeline-label"
+                data-edge={hour === 0 ? 'start' : hour === HOURS_IN_DAY ? 'end' : undefined}
+                style={{ left: `${(hour / HOURS_IN_DAY) * 100}%` }}
               >
-                <span className="result-timeline-node-dot" />
-                {bucket.events.length > 1 && (
-                  <span className="result-timeline-node-count">{bucket.events.length}</span>
-                )}
-              </button>
+                {String(hour).padStart(2, '0')}:00
+              </span>
             ))}
-        </div>
-        <div className="result-timeline-axis" aria-hidden>
-          {HOUR_LABELS.map((hour) => (
-            <span
-              key={`label-${hour}`}
-              className="result-timeline-label"
-              data-edge={hour === 0 ? 'start' : hour === HOURS_IN_DAY ? 'end' : undefined}
-              style={{ left: `${(hour / HOURS_IN_DAY) * 100}%` }}
-            >
-              {String(hour).padStart(2, '0')}:00
-            </span>
-          ))}
+          </div>
         </div>
       </section>
 
