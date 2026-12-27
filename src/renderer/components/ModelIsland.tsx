@@ -91,7 +91,12 @@ export function ModelIsland({
               style={{ '--glass-i': i } as CSSProperties}
               className="model-select-item relative flex h-[34px] cursor-pointer items-center rounded-[14px] px-3 font-medium outline-none select-none"
             >
-              {m.alias}
+              <span className="truncate">{m.alias}</span>
+              {m.name !== m.alias && (
+                <span className="ml-auto truncate pl-3 text-[11px] font-normal opacity-50">
+                  {m.name}
+                </span>
+              )}
             </SelectItem>
           ))}
         </SelectList>

@@ -8,6 +8,7 @@ import { NERVE_DIR, getNerveSettings, saveNerveSettings, getMcpServers, saveMcpS
 import { getImagesDir } from './images'
 import { scanMemoryBrowser, readMemoryContent } from './memory-browser'
 import { GitService } from './git'
+import { isHttpUrl } from './external-url'
 import { NerveGateway } from './gateway'
 import { RoutineStore } from './store/routine-store'
 import { BotRegistry } from './core/bot-registry'
@@ -500,7 +501,8 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
 
   ipcMain.handle(IPC_CHANNELS.OPEN_IN_BROWSER, async (_event, { type, content }: { type: string; content: string }) => {
     if (type === 'image' || type === 'url') {
-      shell.openExternal(content)
+      // content 来自模型输出的链接，只放行 http(s)，file:// 等不交给系统
+      if (isHttpUrl(content)) shell.openExternal(content)
     } else if (type === 'file') {
       shell.openPath(content)
     } else {

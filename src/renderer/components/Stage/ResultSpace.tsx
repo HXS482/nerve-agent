@@ -17,8 +17,13 @@ import {
 } from '../../lib/resultTimeline'
 import { useImageSrc } from '../../hooks/useImageSrc'
 import { deserializeSessionMessage } from '../../hooks/useClaude'
-import { RangeSlider } from '../liquid-glass/controls/RangeSlider'
-import { GlassLayer } from '../liquid-glass/glass-layer'
+import {
+  GlassMenu,
+  GlassMenuContent,
+  GlassMenuItem,
+  GlassMenuSeparator,
+  GlassMenuTrigger,
+} from '@/components/liquid-glass/glass-menu'
 
 export interface ResultSpaceFocus {
   runId?: string
@@ -34,7 +39,6 @@ interface Props {
 const DAY_MS = 24 * 60 * 60 * 1000
 const HOURS_IN_DAY = 24
 const HOUR_LABELS = [0, 3, 6, 9, 12, 15, 18, 21, 24]
-const ALL_HOURS = Array.from({ length: 25 }, (_, h) => h)
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 function startOfDay(ts: number): number {
@@ -49,6 +53,11 @@ function formatHourRange(hour: number): string {
   return `${start}–${end}`
 }
 
+function formatClock(ts: number): string {
+  const date = new Date(ts)
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
 function formatDay(ts: number): string {
   const date = new Date(ts)
   return `${date.getMonth() + 1}月${date.getDate()}日 · ${WEEKDAYS[date.getDay()]}`
@@ -57,6 +66,23 @@ function formatDay(ts: number): string {
 function fileExtension(name: string): string {
   const index = name.lastIndexOf('.')
   return index > 0 ? name.slice(index + 1).toUpperCase().slice(0, 5) : 'FILE'
+}
+
+/** 一行摘要：剥掉 Markdown 记号，只留可扫读的纯文本。 */
+function oneLineSummary(event: ResultEvent): string {
+  if (event.status === 'running') return '执行中…'
+  if (event.status === 'failed') {
+    return event.error ? event.error.split('\n')[0] : '执行失败'
+  }
+  const text = event.summaryText
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#>*`\-+|]/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (text) return text
+  if (event.artifacts.length > 0) return `${event.artifacts.length} 件产物`
+  return '无产出'
 }
 
 function ResultImageCard({ artifact }: { artifact: Extract<ResultArtifact, { kind: 'image' }> }) {
@@ -78,7 +104,7 @@ function ResultImageCard({ artifact }: { artifact: Extract<ResultArtifact, { kin
         />
       ) : (
         <div className="result-image-placeholder" aria-hidden>
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
             <rect x="3" y="4" width="18" height="16" rx="3" />
             <circle cx="8.5" cy="9.5" r="1.5" />
             <path d="M21 15l-4.5-4.5L7 20" />
@@ -95,7 +121,7 @@ function ResultFileCard({ artifact }: { artifact: Extract<ResultArtifact, { kind
   return (
     <figure className="result-artifact-card result-file-card" title={artifact.path || artifact.name}>
       <div className="result-file-icon" aria-hidden>
-        <svg width="48" height="56" viewBox="0 0 48 56" fill="none">
+        <svg width="40" height="47" viewBox="0 0 48 56" fill="none">
           <path
             d="M10 4.75h18.2L38.5 15v33.25a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3V7.75a3 3 0 0 1 3-3Z"
             fill="var(--stage-glass-strong)"
@@ -114,28 +140,18 @@ function ResultFileCard({ artifact }: { artifact: Extract<ResultArtifact, { kind
   )
 }
 
-function ResultEventContent({ event }: { event: ResultEvent }) {
+/**
+ * 一次执行的详情（展开层）：错误、全文、产物并存展示，互不吞没。
+ * 旧版按小时拍平产物网格，同小时的纯文本结果会消失，这里按执行分组修掉。
+ */
+function ResultEventDetail({ event }: { event: ResultEvent }) {
+  const hasBody = Boolean(event.error || event.summaryText || event.artifacts.length > 0)
   return (
-    <>
+    <div className="result-event-detail">
       {event.status === 'failed' && event.error && (
         <div className="result-error">{event.error}</div>
       )}
-      {event.artifacts.length > 0 ? (
-        <div className="result-artifact-grid">
-          {event.artifacts.map((artifact) =>
-            artifact.kind === 'image' ? (
-              <ResultImageCard key={artifact.id} artifact={artifact} />
-            ) : (
-              <ResultFileCard key={artifact.id} artifact={artifact} />
-            ),
-          )}
-        </div>
-      ) : event.status === 'running' ? (
-        <div className="result-empty result-empty-inline">
-          <div className="result-empty-title">任务正在执行</div>
-          <div className="result-empty-hint">产物完成后会出现在这里。</div>
-        </div>
-      ) : event.summaryText ? (
+      {event.summaryText && (
         <div className="prose result-markdown">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
@@ -157,22 +173,87 @@ function ResultEventContent({ event }: { event: ResultEvent }) {
             {event.summaryText}
           </ReactMarkdown>
         </div>
-      ) : (
-        <div className="result-empty result-empty-inline">
-          <div className="result-empty-title">这次执行没有产出图片或文件</div>
+      )}
+      {event.artifacts.length > 0 && (
+        <div className="result-artifact-grid">
+          {event.artifacts.map((artifact) =>
+            artifact.kind === 'image' ? (
+              <ResultImageCard key={artifact.id} artifact={artifact} />
+            ) : (
+              <ResultFileCard key={artifact.id} artifact={artifact} />
+            ),
+          )}
         </div>
       )}
-    </>
+      {!hasBody && (
+        <div className="result-event-empty">
+          {event.status === 'running' ? '任务正在执行，产物完成后会出现在这里。' : '这次执行没有产出。'}
+        </div>
+      )}
+      {(event.schedule || event.instruction) && (
+        <div className="result-event-meta">
+          {event.schedule && <span>{event.schedule}</span>}
+          {event.instruction && <span title={event.instruction}>{event.instruction}</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ResultEventRow({
+  event,
+  expanded,
+  onToggle,
+}: {
+  event: ResultEvent
+  expanded: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div className="result-event" data-expanded={expanded ? 'true' : 'false'}>
+      <button
+        type="button"
+        className="result-event-row"
+        aria-expanded={expanded}
+        onClick={onToggle}
+      >
+        <span className="result-event-dot" data-status={event.status} aria-hidden />
+        <span className="result-event-main">
+          <span className="result-event-title-line">
+            <span className="result-event-title" title={event.title}>{event.title}</span>
+            {event.artifacts.length > 0 && (
+              <span className="result-event-artifacts">{event.artifacts.length} 件产物</span>
+            )}
+            <span className="result-event-time">{formatClock(event.at)}</span>
+          </span>
+          <span className="result-event-summary">{oneLineSummary(event)}</span>
+        </span>
+        <svg
+          className="result-event-chevron"
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+      </button>
+      {expanded && <ResultEventDetail event={event} />}
+    </div>
   )
 }
 
 /**
- * 结果空间：上方 24 个离散小时时段，Liquid Glass RangeSlider 作为时间轴；下方汇总展示选中小时内
- * 所有执行的产物，同一小时跑多次也不会把时间轴节点挤在一起。
- *
- * 数据源是事件式的：routine 在隔离会话执行，结果随通知事件带回；
- * 隔离会话落盘记录补产物卡片，旧主会话历史反推只作兼容与重启后还原。
- * 后续接入其他事件类型时可以直接扩展节点。
+ * 事件世界：细线时间轴选小时，下方按执行分组列出该小时结果。
+ * 默认每条执行只占两行（状态/标题/时间/一行摘要），详情点击展开；
+ * 低频操作收进右上角二级菜单。数据源是事件式的：routine 在隔离会话
+ * 执行，结果随通知事件带回；隔离会话落盘记录补产物卡片，旧主会话
+ * 历史反推只作兼容与重启后还原。
  */
 export function ResultSpace({ bot, focus }: Props) {
   const notifications = useRoutineNotificationStore((state) => state.notifications)
@@ -183,13 +264,12 @@ export function ResultSpace({ bot, focus }: Props) {
   const [messagesBySession, setMessagesBySession] = useState<Record<string, ChatMessage[]>>({})
   const [loading, setLoading] = useState(true)
   const [selectedHour, setSelectedHour] = useState<number | null>(null)
-  const [sliderHour, setSliderHour] = useState<number | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [onlyFailed, setOnlyFailed] = useState(false)
   const handledFocusRef = useRef<number | null>(null)
 
   const selectHour = useCallback((hour: number) => {
-    const next = Math.min(HOURS_IN_DAY - 1, Math.max(0, Math.floor(hour)))
-    setSelectedHour(next)
-    setSliderHour(next + 0.5)
+    setSelectedHour(Math.min(HOURS_IN_DAY - 1, Math.max(0, Math.floor(hour))))
   }, [])
 
   useEffect(() => {
@@ -293,6 +373,7 @@ export function ResultSpace({ bot, focus }: Props) {
     if (!target) return
     handledFocusRef.current = focus.nonce
     selectHour(resultHourOf(target.at, dayStart))
+    setExpandedId(target.id)
   }, [focus, events, dayStart, selectHour])
 
   const hourBuckets = useMemo(
@@ -304,16 +385,17 @@ export function ResultSpace({ bot, focus }: Props) {
     latestEvent ? resultHourOf(latestEvent.at, dayStart) : resultHourOf(Date.now(), dayStart)
   )
   const activeBucket = hourBuckets.get(displayHour) ?? null
-  const activeEvents = activeBucket?.events ?? []
-  const allArtifacts = activeEvents.flatMap((event) =>
-    event.artifacts.map((artifact) => ({ key: `${event.id}:${artifact.id}`, artifact })),
+  const activeEvents = (activeBucket?.events ?? []).filter(
+    (event) => !onlyFailed || event.status === 'failed',
   )
-  const sliderValue = sliderHour ?? displayHour + 0.5
+  const failedCount = events.filter((event) => event.status === 'failed').length
 
-  const onSliderChange = useCallback((next: number) => {
-    setSliderHour(next)
-    setSelectedHour(Math.min(HOURS_IN_DAY - 1, Math.max(0, Math.floor(next + 1e-6))))
-  }, [])
+  const onTimelineClick = (clickEvent: React.MouseEvent<HTMLDivElement>) => {
+    const rect = clickEvent.currentTarget.getBoundingClientRect()
+    if (rect.width === 0) return
+    const ratio = (clickEvent.clientX - rect.left) / rect.width
+    selectHour(ratio * HOURS_IN_DAY)
+  }
 
   const onTimelineKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'ArrowLeft') {
@@ -339,149 +421,150 @@ export function ResultSpace({ bot, focus }: Props) {
     <div className="stage-result-space">
       <section className="result-timeline-panel">
         <div className="result-timeline-head">
-          <div>
-            <div className="result-kicker">DAILY TIMELINE</div>
-            <div className="result-timeline-title-row">
-              {bot && (
-                <BotAvatar
-                  bot={bot}
-                  size={22}
-                  status={activeBucket?.status === 'running' ? 'busy' : 'idle'}
-                />
-              )}
-              <h2 className="result-timeline-title">今日结果</h2>
-            </div>
+          <div className="result-timeline-title-row">
+            {bot && (
+              <BotAvatar
+                bot={bot}
+                size={20}
+                status={activeBucket?.status === 'running' ? 'busy' : 'idle'}
+              />
+            )}
+            <h2 className="result-timeline-title">事件世界</h2>
+            <span className="result-date">{formatDay(dayStart)}</span>
           </div>
           <div className="result-timeline-head-right">
-            <span className="result-date">{formatDay(dayStart)}</span>
-            <span className="result-event-count">{events.length} 条记录</span>
+            <span className="result-event-count">
+              {events.length} 条记录{failedCount > 0 ? ` · ${failedCount} 失败` : ''}
+            </span>
+            <GlassMenu>
+              <GlassMenuTrigger className="result-menu-btn" aria-label="更多操作">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                  <circle cx="5" cy="12" r="1.6" />
+                  <circle cx="12" cy="12" r="1.6" />
+                  <circle cx="19" cy="12" r="1.6" />
+                </svg>
+              </GlassMenuTrigger>
+              <GlassMenuContent
+                align="end"
+                style={{
+                  ['--spacing' as string]: '0.225rem',
+                  ['--radius-2xl' as string]: '0.9rem',
+                  ['--radius-3xl' as string]: '1.35rem',
+                  ['--font-weight-medium' as string]: '400',
+                  fontSize: '13px',
+                }}
+              >
+                <GlassMenuItem onSelect={() => setOnlyFailed((prev) => !prev)}>
+                  {onlyFailed ? '显示全部' : '只看失败'}
+                </GlassMenuItem>
+                <GlassMenuItem
+                  onSelect={() => {
+                    setSelectedHour(null)
+                    setExpandedId(null)
+                  }}
+                >
+                  回到最新
+                </GlassMenuItem>
+                <GlassMenuSeparator />
+                <GlassMenuItem onSelect={() => void loadData()}>
+                  刷新
+                </GlassMenuItem>
+              </GlassMenuContent>
+            </GlassMenu>
           </div>
         </div>
 
-        <div className="result-timeline-slider" onKeyDownCapture={onTimelineKeyDown}>
-          <div className="result-timeline-range">
-            <RangeSlider
-              label="选择时段"
-              showValue={false}
-              value={sliderValue}
-              min={0}
-              max={HOURS_IN_DAY}
-              step={0.5}
-              size="sm"
-              onChange={onSliderChange}
-            />
-            <div className="result-timeline-overlay">
-              {ALL_HOURS.map((hour) => (
-                <span
-                  key={`tick-${hour}`}
-                  className="result-timeline-tick"
-                  style={{ left: `${(hour / HOURS_IN_DAY) * 100}%` }}
-                />
-              ))}
-              {[...hourBuckets.values()]
-                .sort((a, b) => a.hour - b.hour)
-                .map((bucket) => {
-                  const ratio = (bucket.hour + 0.5) / HOURS_IN_DAY
-                  return (
-                    <button
-                      key={`hour-${bucket.hour}`}
-                      type="button"
-                      className="result-timeline-node"
-                      data-active={activeBucket?.hour === bucket.hour ? 'true' : 'false'}
-                      data-status={bucket.status}
-                      style={{ left: `${ratio * 100}%` }}
-                      onClick={(clickEvent) => {
-                        clickEvent.stopPropagation()
-                        selectHour(bucket.hour)
-                      }}
-                      aria-label={`${formatHourRange(bucket.hour)}，${bucket.events.length} 条结果`}
-                      title={`${formatHourRange(bucket.hour)} · ${bucket.events.length} 次执行${bucket.artifactCount > 0 ? ` · ${bucket.artifactCount} 件产物` : ''}`}
-                    >
-                      <span className="result-timeline-node-dot" />
-                      {bucket.events.length > 1 && (
-                        <span className="result-timeline-node-count">{bucket.events.length}</span>
-                      )}
-                    </button>
-                  )
-                })}
-            </div>
-          </div>
-          <div className="result-timeline-axis" aria-hidden>
-            {HOUR_LABELS.map((hour) => (
-              <span
-                key={`label-${hour}`}
-                className="result-timeline-label"
-                data-edge={hour === 0 ? 'start' : hour === HOURS_IN_DAY ? 'end' : undefined}
-                style={{ left: `${(hour / HOURS_IN_DAY) * 100}%` }}
+        <div
+          className="result-timeline"
+          role="slider"
+          tabIndex={0}
+          aria-label="选择时段"
+          aria-valuemin={0}
+          aria-valuemax={HOURS_IN_DAY - 1}
+          aria-valuenow={displayHour}
+          aria-valuetext={formatHourRange(displayHour)}
+          onClick={onTimelineClick}
+          onKeyDownCapture={onTimelineKeyDown}
+        >
+          <div className="result-timeline-track" aria-hidden />
+          <span
+            className="result-timeline-cursor"
+            style={{ left: `${((displayHour + 0.5) / HOURS_IN_DAY) * 100}%` }}
+            aria-hidden
+          />
+          {[...hourBuckets.values()]
+            .sort((a, b) => a.hour - b.hour)
+            .map((bucket) => (
+              <button
+                key={`hour-${bucket.hour}`}
+                type="button"
+                className="result-timeline-node"
+                data-active={displayHour === bucket.hour ? 'true' : 'false'}
+                data-status={bucket.status}
+                style={{ left: `${((bucket.hour + 0.5) / HOURS_IN_DAY) * 100}%` }}
+                onClick={(clickEvent) => {
+                  clickEvent.stopPropagation()
+                  selectHour(bucket.hour)
+                }}
+                aria-label={`${formatHourRange(bucket.hour)}，${bucket.events.length} 条结果`}
+                title={`${formatHourRange(bucket.hour)} · ${bucket.events.length} 次执行${bucket.artifactCount > 0 ? ` · ${bucket.artifactCount} 件产物` : ''}`}
               >
-                {String(hour).padStart(2, '0')}:00
-              </span>
+                <span className="result-timeline-node-dot" />
+                {bucket.events.length > 1 && (
+                  <span className="result-timeline-node-count">{bucket.events.length}</span>
+                )}
+              </button>
             ))}
-          </div>
+        </div>
+        <div className="result-timeline-axis" aria-hidden>
+          {HOUR_LABELS.map((hour) => (
+            <span
+              key={`label-${hour}`}
+              className="result-timeline-label"
+              data-edge={hour === 0 ? 'start' : hour === HOURS_IN_DAY ? 'end' : undefined}
+              style={{ left: `${(hour / HOURS_IN_DAY) * 100}%` }}
+            >
+              {String(hour).padStart(2, '0')}:00
+            </span>
+          ))}
         </div>
       </section>
 
-      <section className="result-output-panel" data-empty={activeBucket ? 'false' : 'true'}>
-        {loading && events.length === 0 ? (
-          <div className="result-empty result-empty-main">
-            <div className="result-empty-title">正在整理今天的轨迹…</div>
-          </div>
-        ) : activeBucket ? (
-          <>
-            <div className="result-output-head">
-              <span data-glass-host="" className="result-output-time-glass">
-                <GlassLayer material="clear" tint={0.5} blur={4} swell={false} pull={false} />
-                <span className="result-output-clock result-output-clock-range">
-                  {formatHourRange(displayHour)}
-                </span>
-              </span>
+      <section className="result-output-panel">
+        <div className="result-output-head">
+          <span className="result-output-clock">{formatHourRange(displayHour)}</span>
+          {activeBucket && (
+            <span className="result-output-meta">
+              {activeBucket.events.length} 次执行
+              {activeBucket.artifactCount > 0 ? ` · ${activeBucket.artifactCount} 件产物` : ''}
+              {onlyFailed ? ' · 只看失败' : ''}
+            </span>
+          )}
+        </div>
+        <div className="result-output-body">
+          {loading && events.length === 0 ? (
+            <div className="result-empty-line">正在整理今天的轨迹…</div>
+          ) : activeEvents.length > 0 ? (
+            <div className="result-hour-events">
+              {activeEvents.map((event) => (
+                <ResultEventRow
+                  key={event.id}
+                  event={event}
+                  expanded={expandedId === event.id}
+                  onToggle={() =>
+                    setExpandedId((prev) => (prev === event.id ? null : event.id))
+                  }
+                />
+              ))}
             </div>
-
-            <div className="result-output-body">
-              {allArtifacts.length > 0 ? (
-                <>
-                  {activeEvents.map((event) =>
-                    event.status === 'failed' && event.error ? (
-                      <div key={`error-${event.id}`} className="result-error">
-                        {event.error}
-                      </div>
-                    ) : null,
-                  )}
-                  <div className="result-artifact-grid">
-                    {allArtifacts.map(({ key, artifact }) =>
-                      artifact.kind === 'image' ? (
-                        <ResultImageCard key={key} artifact={artifact} />
-                      ) : (
-                        <ResultFileCard key={key} artifact={artifact} />
-                      ),
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className="result-hour-events">
-                  {activeEvents.map((event) => (
-                    <ResultEventContent key={event.id} event={event} />
-                  ))}
-                </div>
-              )}
+          ) : (
+            <div className="result-empty-line">
+              {activeBucket && onlyFailed
+                ? '这个时段没有失败的执行。'
+                : `${formatHourRange(displayHour)} 没有结果记录，点时间轴换个时段看看。`}
             </div>
-          </>
-        ) : (
-          <div className="result-empty result-empty-main">
-            <div className="result-empty-icon" aria-hidden>
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 12h18" />
-                <circle cx="7" cy="12" r="2" />
-                <circle cx="15" cy="12" r="2" />
-                <path d="M12 6v3M12 15v3" opacity="0.5" />
-              </svg>
-            </div>
-            <div className="result-empty-title">
-              {formatHourRange(displayHour)} 没有结果记录
-            </div>
-            <div className="result-empty-hint">拖动时间轴或点击小时节点，查看该小时全部产物。</div>
-          </div>
-        )}
+          )}
+        </div>
       </section>
     </div>
   )

@@ -33,6 +33,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 import { shell } from 'electron'
+import { isHttpUrl } from './external-url'
 import { auth, type OAuthClientProvider, type OAuthDiscoveryState } from '@modelcontextprotocol/sdk/client/auth.js'
 import type {
   OAuthClientMetadata,
@@ -114,7 +115,9 @@ export interface OAuthProviderOptions {
 /** 每个 server 一份 provider，状态落在 ~/.nerve/mcp-auth/<server>.json */
 class FileOAuthProvider implements OAuthClientProvider {
   /** 授权 URL 生成后由外部接管（打开浏览器 / 透传给 UI） */
-  onAuthorizationUrl: (url: URL) => void = (url) => { void shell.openExternal(url.toString()) }
+  onAuthorizationUrl: (url: URL) => void = (url) => {
+    if (isHttpUrl(url.toString())) void shell.openExternal(url.toString())
+  }
 
   /**
    * OAuth state。
@@ -327,7 +330,7 @@ export class McpOAuthManager {
     let authUrl: string | undefined
     provider.onAuthorizationUrl = (url) => {
       authUrl = url.toString()
-      void shell.openExternal(authUrl)
+      if (isHttpUrl(authUrl)) void shell.openExternal(authUrl)
     }
 
     // 第一段：discovery + 拼授权 URL

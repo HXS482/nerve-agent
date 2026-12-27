@@ -13,6 +13,7 @@ import { McpOAuthManager } from './mcp-oauth'
 import { setupIPC } from './ipc'
 import { IPC_CHANNELS } from '../shared/types'
 import { applyDwmFix } from './dwm'
+import { isHttpUrl } from './external-url'
 import { initImagesDir } from './images'
 import { McpBridgeServer } from './mcp-bridge'
 import { RoutineStore } from './store/routine-store'
@@ -202,7 +203,7 @@ function createWindow(): BrowserWindow {
   applyDwmFix(window)
 
   window.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    if (isHttpUrl(details.url)) shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
@@ -214,7 +215,7 @@ function createWindow(): BrowserWindow {
     if (devUrl && url.startsWith(devUrl)) return
     if (url.startsWith('file://') || url.startsWith('devtools://')) return
     event.preventDefault()
-    if (/^https?:/i.test(url)) shell.openExternal(url)
+    if (isHttpUrl(url)) shell.openExternal(url)
   })
 
   window.on('page-title-updated', (event) => {
