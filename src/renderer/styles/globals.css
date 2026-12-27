@@ -2984,10 +2984,12 @@ html[data-window-maximized='true'] .stage-shell {
   background: var(--stage-glass);
   color: var(--text-on-surface);
 }
-/* 时间轴滑轨用 Liquid Glass 的 RangeSlider；小时刻度、结果节点和标签叠在它上面。 */
+/* 时间轴滑轨用 Liquid Glass 的 RangeSlider；小时刻度、结果节点和标签叠在它上面。
+   宽度收至面板的 2/3 并水平居中，overlay/axis 都在容器内按百分比定位，随之对齐。 */
 .result-timeline-slider {
   position: relative;
-  margin: 2px 12px 0;
+  width: 66.666%;
+  margin: 2px auto 0;
 }
 .result-timeline-range {
   position: relative;
