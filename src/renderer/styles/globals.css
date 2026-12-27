@@ -3167,8 +3167,25 @@ html[data-window-maximized='true'] .result-output-panel {
   display: flex;
   flex-direction: column;
 }
+/* 多条执行之间的分割线：70% 长居中，两端渐变淡出、中间实线。 */
 .result-event + .result-event {
-  border-top: 1px solid var(--stage-border-faint);
+  position: relative;
+}
+.result-event + .result-event::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 70%;
+  height: 1px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--stage-border-faint) 18%,
+    var(--stage-border-faint) 82%,
+    transparent
+  );
 }
 .result-event-row {
   width: 100%;
