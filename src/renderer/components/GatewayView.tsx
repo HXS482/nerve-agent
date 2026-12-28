@@ -73,21 +73,6 @@ export function GatewayView() {
         backgroundColor: 'transparent',
       }}
     >
-      {/* Background glow */}
-      <div
-        style={{
-          position: 'absolute',
-          top: '-40px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: '200px',
-          height: '120px',
-          background: 'radial-gradient(ellipse, var(--accent-primary-container) 0%, transparent 70%)',
-          opacity: 0.06,
-          pointerEvents: 'none',
-        }}
-      />
-
       <StatusHeader
         status={status}
         uptime={uptime}

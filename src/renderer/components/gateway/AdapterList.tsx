@@ -1,6 +1,5 @@
 import React from 'react';
 import type { AdapterInfo } from '../../../shared/types';
-import { PLATFORM_COLOR } from './index';
 
 interface AdapterListProps {
   adapters: AdapterInfo[];
@@ -10,211 +9,144 @@ interface AdapterListProps {
   onBridgeToggle: (enabled: boolean) => void;
 }
 
+function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="relative cursor-pointer flex-shrink-0"
+      style={{
+        width: 28,
+        height: 16,
+        borderRadius: 8,
+        padding: 0,
+        border: 'none',
+        backgroundColor: on ? 'var(--text-on-surface)' : 'var(--bg-surface-container-highest)',
+        transition: 'background-color 0.15s',
+      }}
+    >
+      <span
+        style={{
+          position: 'absolute',
+          top: 2,
+          width: 12,
+          height: 12,
+          borderRadius: '50%',
+          backgroundColor: on ? 'var(--bg-background)' : 'var(--text-outline)',
+          left: on ? 14 : 2,
+          transition: 'left 0.15s, background-color 0.15s',
+        }}
+      />
+    </button>
+  );
+}
+
+function Row({
+  name,
+  on,
+  muted,
+  extra,
+  onToggle,
+  last,
+}: {
+  name: string;
+  on: boolean;
+  muted?: boolean;
+  extra?: React.ReactNode;
+  onToggle: () => void;
+  last?: boolean;
+}) {
+  return (
+    <div
+      className="flex items-center justify-between"
+      style={{
+        padding: '7px 10px',
+        borderBottom: last ? 'none' : '1px solid var(--border-default)',
+      }}
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        <span
+          className="flex-shrink-0"
+          style={{
+            width: 4,
+            height: 4,
+            borderRadius: '50%',
+            backgroundColor: on ? 'var(--text-success)' : 'var(--text-outline-variant)',
+          }}
+        />
+        <span
+          className="truncate"
+          style={{
+            fontSize: 10.5,
+            fontWeight: 500,
+            color: on ? 'var(--text-on-surface)' : muted ? 'var(--text-outline)' : 'var(--text-on-surface)',
+          }}
+        >
+          {name}
+        </span>
+        {extra}
+      </div>
+      <Toggle on={on} onClick={onToggle} />
+    </div>
+  );
+}
+
 export function AdapterList({ adapters, running, onToggle, bridgeHealth, onBridgeToggle }: AdapterListProps) {
   const bridgeEnabled = bridgeHealth !== null;
-  const bridgeConnected = bridgeHealth !== null;
-  return (
-    <div className="flex-shrink-0" style={{ padding: '0 14px', marginBottom: '12px' }}>
-      {/* Section label */}
-      <div
-        style={{
-          color: 'var(--text-outline)',
-          fontSize: '8px',
-          textTransform: 'uppercase',
-          letterSpacing: '0.8px',
-          marginBottom: '6px',
-        }}
-      >
-        适配器
-      </div>
 
-      {/* Card container */}
+  return (
+    <div className="flex-shrink-0" style={{ padding: '0 10px', marginBottom: '10px' }}>
+      <div style={{ fontSize: 9, color: 'var(--text-outline)', margin: '0 0 5px 0' }}>适配器</div>
+
       <div
         style={{
-          backgroundColor: 'var(--bg-surface-container-lowest)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: '8px',
+          border: '1px solid var(--border-default)',
+          borderRadius: 'var(--radius-md)',
           overflow: 'hidden',
         }}
       >
         {adapters.length === 0 ? (
           <div
             className="flex items-center justify-center"
-            style={{ height: '36px', color: 'var(--text-outline-variant)', fontSize: '11px' }}
+            style={{ height: 32, color: 'var(--text-outline)', fontSize: 10 }}
           >
-            {running ? 'No adapters' : 'Gateway not running'}
+            {running ? '暂无适配器' : 'Gateway 未启动'}
           </div>
         ) : (
-          adapters.map((ad, idx) => {
-            const platformColor = PLATFORM_COLOR[ad.platform] ?? PLATFORM_COLOR.gateway;
-            const isConnected = ad.connected;
-            const isLast = idx === adapters.length - 1;
-
-            return (
-              <div
-                key={ad.name}
-                className="flex items-center justify-between"
-                style={{
-                  padding: '8px 10px',
-                  borderBottom: isLast ? 'none' : '1px solid var(--border-subtle)',
-                }}
-              >
-                <div className="flex items-center gap-2">
-                  <span
-                    className="flex-shrink-0"
-                    style={{
-                      width: '6px',
-                      height: '6px',
-                      borderRadius: '50%',
-                      backgroundColor: isConnected ? platformColor : 'var(--text-outline-variant)',
-                      boxShadow: isConnected ? `0 0 6px ${platformColor}60` : 'none',
-                    }}
-                  />
-                  <span
-                    style={{
-                      fontSize: '11px',
-                      fontWeight: 500,
-                      color: isConnected ? 'var(--text-on-surface)' : 'var(--text-outline)',
-                    }}
-                  >
-                    {ad.name}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span
-                    style={{
-                      color: isConnected ? '#34A853' : 'var(--text-outline-variant)',
-                      fontSize: '9px',
-                      fontFamily: 'var(--font-mono)',
-                    }}
-                  >
-                    {isConnected ? '● ON' : '○ OFF'}
-                  </span>
-
-                  {/* Capsule toggle */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggle(ad.name, !ad.enabled);
-                    }}
-                    className="relative cursor-pointer flex-shrink-0"
-                    style={{
-                      width: '28px',
-                      height: '14px',
-                      borderRadius: '7px',
-                      backgroundColor: ad.enabled ? 'var(--accent-primary-container)' : 'var(--border-subtle)',
-                      transition: 'background-color 0.2s',
-                    }}
-                  >
-                    <span
-                      style={{
-                        position: 'absolute',
-                        top: '2px',
-                        width: '10px',
-                        height: '10px',
-                        borderRadius: '50%',
-                        backgroundColor: ad.enabled ? '#fff' : 'var(--text-outline-variant)',
-                        left: ad.enabled ? '16px' : '2px',
-                        transition: 'left 0.2s',
-                      }}
-                    />
-                  </button>
-                </div>
-              </div>
-            );
-          })
+          adapters.map((ad, idx) => (
+            <Row
+              key={ad.name}
+              name={ad.name}
+              on={ad.connected}
+              muted={!ad.connected}
+              last={idx === adapters.length - 1}
+              onToggle={() => onToggle(ad.name, !ad.enabled)}
+            />
+          ))
         )}
       </div>
 
-      {/* MCP Bridge card */}
       <div
         style={{
-          backgroundColor: 'var(--bg-surface-container-lowest)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: '8px',
-          marginTop: '6px',
+          border: '1px solid var(--border-default)',
+          borderRadius: 'var(--radius-md)',
+          overflow: 'hidden',
+          marginTop: 6,
         }}
       >
-        <div
-          className="flex items-center justify-between"
-          style={{ padding: '8px 10px' }}
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className="flex-shrink-0"
-              style={{
-                width: '6px',
-                height: '6px',
-                borderRadius: '50%',
-                backgroundColor: bridgeConnected ? '#34A853' : 'var(--text-outline-variant)',
-                boxShadow: bridgeConnected ? '0 0 6px #34A85360' : 'none',
-              }}
-            />
-            <span
-              style={{
-                fontSize: '11px',
-                fontWeight: 500,
-                color: bridgeConnected ? 'var(--text-on-surface)' : 'var(--text-outline)',
-              }}
-            >
-              MCP Bridge
-            </span>
-            {bridgeHealth && (
-              <span
-                style={{
-                  fontSize: '9px',
-                  fontFamily: 'var(--font-mono)',
-                  color: 'var(--text-outline-variant)',
-                }}
-              >
+        <Row
+          name="MCP Bridge"
+          on={bridgeEnabled}
+          extra={
+            bridgeHealth && (
+              <span style={{ fontSize: 9, color: 'var(--text-outline)' }}>
                 {bridgeHealth.toolCount} tools
               </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span
-              style={{
-                color: bridgeConnected ? '#34A853' : 'var(--text-outline-variant)',
-                fontSize: '9px',
-                fontFamily: 'var(--font-mono)',
-              }}
-            >
-              {bridgeConnected ? '● ON' : '○ OFF'}
-            </span>
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onBridgeToggle(!bridgeEnabled);
-              }}
-              className="relative cursor-pointer flex-shrink-0"
-              style={{
-                width: '28px',
-                height: '14px',
-                borderRadius: '7px',
-                backgroundColor: bridgeEnabled ? 'var(--accent-primary-container)' : 'var(--border-subtle)',
-                transition: 'background-color 0.2s',
-              }}
-            >
-              <span
-                style={{
-                  position: 'absolute',
-                  top: '2px',
-                  width: '10px',
-                  height: '10px',
-                  borderRadius: '50%',
-                  backgroundColor: bridgeEnabled ? '#fff' : 'var(--text-outline-variant)',
-                  left: bridgeEnabled ? '16px' : '2px',
-                  transition: 'left 0.2s',
-                }}
-              />
-            </button>
-          </div>
-        </div>
+            )
+          }
+          last
+          onToggle={() => onBridgeToggle(!bridgeEnabled)}
+        />
       </div>
     </div>
   );

@@ -6,9 +6,9 @@ interface LogTerminalProps {
 }
 
 const levelTag: Record<string, { label: string; color: string }> = {
-  info:  { label: 'SYS', color: 'var(--accent-primary-container)' },
-  warn:  { label: 'WARN', color: '#FBBC05' },
-  error: { label: 'ERR', color: 'var(--error)' },
+  info:  { label: 'SYS', color: 'var(--text-outline)' },
+  warn:  { label: 'WARN', color: 'var(--text-warning)' },
+  error: { label: 'ERR', color: 'var(--text-danger)' },
 };
 
 export function LogTerminal({ logs }: LogTerminalProps) {
@@ -22,16 +22,24 @@ export function LogTerminal({ logs }: LogTerminalProps) {
   }, [logs.length]);
 
   return (
-    <div className="flex-shrink-0" style={{ padding: '0 14px' }}>
+    <div className="flex-shrink-0" style={{ padding: '0 10px 10px' }}>
+      <div
+        style={{
+          fontSize: 9,
+          color: 'var(--text-outline)',
+          marginBottom: 5,
+        }}
+      >
+        日志
+      </div>
       <div
         ref={containerRef}
         style={{
-          backgroundColor: 'var(--bg-surface-container-lowest)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: '8px',
+          border: '1px solid var(--border-default)',
+          borderRadius: 'var(--radius-md)',
           padding: '6px 8px',
           fontFamily: 'var(--font-mono)',
-          fontSize: '9px',
+          fontSize: 9,
           lineHeight: 1.6,
           color: 'var(--text-outline)',
           maxHeight: '160px',
@@ -42,7 +50,7 @@ export function LogTerminal({ logs }: LogTerminalProps) {
       >
         {visible.length > 0 ? (
           visible.map((log) => {
-            const tag = levelTag[log.level] ?? { label: 'SYS', color: 'var(--accent-primary-container)' };
+            const tag = levelTag[log.level] ?? levelTag.info;
             return (
               <div key={log.id}>
                 <span style={{ color: 'var(--text-outline-variant)' }}>{log.timestamp}</span>{' '}
@@ -52,7 +60,7 @@ export function LogTerminal({ logs }: LogTerminalProps) {
             );
           })
         ) : (
-          <div style={{ color: 'var(--text-outline-variant)' }}>Waiting for logs...</div>
+          <div style={{ color: 'var(--text-outline-variant)' }}>暂无日志</div>
         )}
       </div>
     </div>
