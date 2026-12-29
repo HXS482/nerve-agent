@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { IPC_CHANNELS, FileAttachment, ToolApprovalRequest, ToolApprovalResponse, ModelInfo, RoutineRunEvent } from '../shared/types'
+import { IPC_CHANNELS, FileAttachment, ToolApprovalRequest, ToolApprovalResponse, ModelInfo, RoutineRunEvent, AutomationSettings } from '../shared/types'
 
 /** Result of saving nerve settings. */
 export interface SaveNerveSettingsResult {
@@ -224,6 +224,15 @@ const api = {
     ipcRenderer.on(IPC_CHANNELS.ROUTINE_EVENT, handler)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.ROUTINE_EVENT, handler)
   },
+  routineRuns: (limit?: number) => ipcRenderer.invoke(IPC_CHANNELS.ROUTINE_RUNS, limit),
+  onOpenRoutineRun: (callback: (runId: string) => void) => {
+    const handler = (_event: any, runId: string) => callback(runId)
+    ipcRenderer.on(IPC_CHANNELS.ROUTINE_OPEN_RUN, handler)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.ROUTINE_OPEN_RUN, handler)
+  },
+  getAutomationSettings: () => ipcRenderer.invoke(IPC_CHANNELS.ROUTINE_SETTINGS_GET),
+  saveAutomationSettings: (patch: Partial<AutomationSettings>) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ROUTINE_SETTINGS_SAVE, patch),
   botList: () => ipcRenderer.invoke(IPC_CHANNELS.BOT_LIST),
   botUpdate: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; boundSkills?: string[]; boundMcp?: string[] }) =>
     ipcRenderer.invoke(IPC_CHANNELS.BOT_UPDATE, id, patch),

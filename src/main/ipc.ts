@@ -1,10 +1,10 @@
-import { ipcMain, dialog, BrowserWindow, shell } from 'electron'
+import { ipcMain, dialog, BrowserWindow, shell, app } from 'electron'
 import { readdirSync, statSync, readFileSync, existsSync } from 'fs'
 import { join, relative, extname, basename, resolve } from 'path'
 import { homedir, hostname } from 'os'
 import { IPC_CHANNELS, SendMessagePayload, ClaudeConfig, FileAttachment, ToolApprovalResponse } from '../shared/types'
 import { ClaudeService, testConnection, fetchModels, getSkills, toggleSkill, transcribeAudio } from './claude'
-import { NERVE_DIR, getNerveSettings, saveNerveSettings, getMcpServers, saveMcpServers, getAvailableModels, getChannels, saveChannels, getProxy, saveProxy, getGatewayPublicAccess, getGatewayToken, saveGatewayPublicAccess, loadMcpBridgeConfig, saveMcpBridgeConfig, isRemoteMcpConfig, getRecentProjects, type McpServerConfig } from './settings'
+import { NERVE_DIR, getNerveSettings, saveNerveSettings, getMcpServers, saveMcpServers, getAvailableModels, getChannels, saveChannels, getProxy, saveProxy, getGatewayPublicAccess, getGatewayToken, saveGatewayPublicAccess, loadMcpBridgeConfig, saveMcpBridgeConfig, isRemoteMcpConfig, getRecentProjects, getAutomationSettings, saveAutomationSettings, type McpServerConfig } from './settings'
 import { getImagesDir } from './images'
 import { scanMemoryBrowser, readMemoryContent } from './memory-browser'
 import { GitService } from './git'
@@ -586,6 +586,7 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
   for (const ch of [
     IPC_CHANNELS.ROUTINE_LIST, IPC_CHANNELS.ROUTINE_CREATE, IPC_CHANNELS.ROUTINE_UPDATE,
     IPC_CHANNELS.ROUTINE_DELETE, IPC_CHANNELS.ROUTINE_SWEEP_STATUS,
+    IPC_CHANNELS.ROUTINE_RUNS, IPC_CHANNELS.ROUTINE_SETTINGS_GET, IPC_CHANNELS.ROUTINE_SETTINGS_SAVE,
     IPC_CHANNELS.BOT_LIST, IPC_CHANNELS.BOT_UPDATE,
   ]) {
     ipcMain.removeHandler(ch)
@@ -607,17 +608,38 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
   }
 
   ipcMain.handle(IPC_CHANNELS.ROUTINE_LIST, async (_event, botId: string) =>
-    routineStore().listByBot(botId, { includeDisabled: true }))
+    routineStore().listByBot((await (await botRegistry()).getDefault()).id, { includeDisabled: true }))
 
   ipcMain.handle(IPC_CHANNELS.ROUTINE_CREATE, async (_event, input: { botId: string; sessionId: string; instruction: string; schedule: string }) => {
     // 空会话 → 该 Bot 的 home 会话；都没有就明确拒绝，不写一个投递不出去的 routine
     let sessionId = input.sessionId
     if (!sessionId) {
-      const bot = await (await botRegistry()).get(input.botId)
+      const bot = await (await botRegistry()).getDefault()
       sessionId = bot?.homeSessionId ?? ''
     }
     if (!sessionId) throw new Error('请先在该 Bot 的某个会话里创建过任务（该会话会成为默认投递目标）')
-    return routineStore().create({ ...input, sessionId, createdBy: 'user' })
+    return routineStore().create({
+      ...input,
+      botId: (await (await botRegistry()).getDefault()).id,
+      sessionId,
+      createdBy: 'user',
+    })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.ROUTINE_RUNS, async (_event, limit?: number) =>
+    routineStore().listRuns(typeof limit === 'number' ? Math.min(Math.max(limit, 1), 200) : 100))
+
+  ipcMain.handle(IPC_CHANNELS.ROUTINE_SETTINGS_GET, async () => getAutomationSettings())
+
+  ipcMain.handle(IPC_CHANNELS.ROUTINE_SETTINGS_SAVE, async (_event, patch: Partial<import('../shared/types').AutomationSettings>) => {
+    const next = await saveAutomationSettings(patch)
+    app.setLoginItemSettings({
+      openAtLogin: next.launchAtLogin,
+      ...(process.platform === 'win32'
+        ? { path: process.execPath, args: next.launchAtLogin ? ['--autostart'] : [] }
+        : {}),
+    })
+    return next
   })
 
   ipcMain.handle(IPC_CHANNELS.ROUTINE_UPDATE, async (_event, id: string, patch: { instruction?: string; schedule?: string; enabled?: boolean }) =>
@@ -631,10 +653,13 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
     return { lastSweep, healthy: lastSweep !== null && Date.now() - lastSweep < 15 * 60_000 }
   })
 
-  ipcMain.handle(IPC_CHANNELS.BOT_LIST, async () => (await botRegistry()).list())
+  ipcMain.handle(IPC_CHANNELS.BOT_LIST, async () => {
+    const canonical = await (await botRegistry()).getDefault()
+    return [canonical]
+  })
 
-  ipcMain.handle(IPC_CHANNELS.BOT_UPDATE, async (_event, id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; boundSkills?: string[]; boundMcp?: string[] }) =>
-    (await botRegistry()).update(id, patch))
+  ipcMain.handle(IPC_CHANNELS.BOT_UPDATE, async (_event, _id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; boundSkills?: string[]; boundMcp?: string[] }) =>
+    (await botRegistry()).update((await (await botRegistry()).getDefault()).id, patch))
 
   const offSessionUpdated = claude.getAgentCore().onSessionUpdated((sessionId: string) => {
     if (!window.isDestroyed()) {

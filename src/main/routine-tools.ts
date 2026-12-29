@@ -5,6 +5,27 @@
  * 上下文，只在 AgentCore 组装工具时存在；未传上下文的老调用点完全不受影响。
  */
 import type { RoutineStore } from './store/routine-store'
+import { parseSchedule } from './core/schedule-time'
+
+function reminderTimestamp(value: unknown, now: number): { at: number } | { error: string } {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Number.isSafeInteger(value) && value > now ? { at: value } : { error: '提醒时间必须晚于现在' }
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return { error: 'at 必须是带时区的 ISO-8601 时间或毫秒时间戳' }
+  }
+  const raw = value.trim()
+  if (/^\d{12,}$/.test(raw)) {
+    const at = Number(raw)
+    return Number.isSafeInteger(at) && at > now ? { at } : { error: '提醒时间必须晚于现在' }
+  }
+  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    return { error: 'at 必须带明确的时区偏移（Z 或 +08:00），避免跨时区误解' }
+  }
+  const at = Date.parse(raw)
+  if (!Number.isFinite(at)) return { error: '无法解析提醒时间' }
+  return at > now ? { at } : { error: '提醒时间必须晚于现在' }
+}
 
 export interface RoutineToolCtx {
   store: RoutineStore
@@ -39,9 +60,11 @@ export function buildRoutineTools(ctx: RoutineToolCtx): Record<string, ToolDef> 
       },
       execute: async (args: any) => {
         try {
+          const sessionId = await ctx.resolveSession(String(args.session_hint || ctx.getSession().sessionId))
+          if (!sessionId) return { error: '找不到可投递的会话，无法创建定时任务' }
           const row = store.create({
             botId: ctx.getSession().botId,
-            sessionId: args.session_hint || ctx.getSession().sessionId,
+            sessionId,
             instruction: String(args.instruction ?? ''),
             schedule: String(args.schedule ?? ''),
             createdBy: 'model',
@@ -53,11 +76,55 @@ export function buildRoutineTools(ctx: RoutineToolCtx): Record<string, ToolDef> 
       },
     },
 
+    create_reminder: {
+      description:
+        '为用户创建一个只触发一次的直接提醒（不调用模型）。当用户说“几点提醒我某件事”时使用。' +
+        '先用当前时间计算绝对时间，at 传带时区的 ISO-8601（如 2026-12-28T15:00:00+08:00）或毫秒时间戳。' +
+        '时间已过或含义不明确时不要创建，先向用户确认。',
+      input_schema: {
+        type: 'object',
+        properties: {
+          instruction: { type: 'string', description: '到点展示给用户的提醒正文' },
+          at: { oneOf: [{ type: 'string' }, { type: 'number' }], description: '带时区的 ISO-8601 时间或毫秒时间戳' },
+          session_hint: { type: 'string', description: '关联会话 id；缺省为当前会话' },
+        },
+        required: ['instruction', 'at'],
+      },
+      execute: async (args: any) => {
+        const instruction = String(args.instruction ?? '').trim()
+        if (!instruction) return { error: '提醒内容不能为空' }
+        const parsed = reminderTimestamp(args.at, Date.now())
+        if ('error' in parsed) return parsed
+        try {
+          const sessionId = await ctx.resolveSession(String(args.session_hint ?? ctx.getSession().sessionId))
+          if (!sessionId) return { error: '找不到可关联的会话，无法创建提醒' }
+          const row = store.create({
+            botId: ctx.getSession().botId,
+            kind: 'reminder',
+            sessionId,
+            instruction,
+            schedule: `at:${parsed.at}`,
+            createdBy: 'model',
+          })
+          return { id: row.id, kind: row.kind, nextRunAt: row.nextRunAt, schedule: row.schedule }
+        } catch (err: any) {
+          return { error: err?.message || String(err) }
+        }
+      },
+    },
+
     list_routines: {
-      description: '列出当前 Bot 的全部定时任务（含停用的）。',
+      description: '列出个人代理的全部定时任务与单次提醒（含停用项）。',
       input_schema: { type: 'object', properties: {} },
       execute: async () => {
-        return { routines: store.listByBot(ctx.getSession().botId, { includeDisabled: true }) }
+        const routines = store.listByBot(ctx.getSession().botId, { includeDisabled: true }).map((row) => ({
+          ...row,
+          kind: row.kind ?? 'routine',
+          ...(row.kind === 'reminder'
+            ? { reminderAt: row.nextRunAt, pending: row.enabled }
+            : {}),
+        }))
+        return { routines }
       },
     },
 
@@ -79,7 +146,28 @@ export function buildRoutineTools(ctx: RoutineToolCtx): Record<string, ToolDef> 
         try {
           const patch: { instruction?: string; schedule?: string; enabled?: boolean } = {}
           if (args.instruction !== undefined) patch.instruction = String(args.instruction)
-          if (args.schedule !== undefined) patch.schedule = String(args.schedule)
+          if (args.schedule !== undefined) {
+            if (cur.kind === 'reminder') {
+              const rawSchedule = String(args.schedule).trim()
+              if (rawSchedule.startsWith('at:') && /^\d{12,}$/.test(rawSchedule.slice(3).trim())) {
+                const at = Number(rawSchedule.slice(3).trim())
+                if (!Number.isSafeInteger(at) || at <= Date.now()) return { error: '提醒时间必须晚于现在' }
+                patch.schedule = `at:${at}`
+                if (args.enabled !== undefined) patch.enabled = !!args.enabled
+                const row = store.update(cur.id, patch)
+                return { id: row.id, enabled: row.enabled, nextRunAt: row.nextRunAt }
+              }
+              if (rawSchedule.startsWith('at:')) return { error: '单次提醒请传带时区的 ISO 时间或毫秒时间戳' }
+              const parsed = reminderTimestamp(args.schedule, Date.now())
+              if ('error' in parsed) return parsed
+              patch.schedule = `at:${parsed.at}`
+            } else {
+              const parsed = parseSchedule(String(args.schedule))
+              if (!parsed.ok) return { error: parsed.error }
+              if (parsed.value.kind === 'at') return { error: '重复任务不能改为单次提醒，请新建提醒' }
+              patch.schedule = String(args.schedule)
+            }
+          }
           if (args.enabled !== undefined) patch.enabled = !!args.enabled
           const row = store.update(cur.id, patch)
           return { id: row.id, enabled: row.enabled, nextRunAt: row.nextRunAt }

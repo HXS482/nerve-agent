@@ -3,7 +3,7 @@ import {
   Settings as SettingsIcon, Heart, User, Activity, Server, Sparkles, Mic, MessageSquare,
   Package, Plus, X, Eye, EyeOff,
 } from 'lucide-react'
-import { ClaudeConfig, GatewayChannel, ChannelPlatform, CHANNEL_FIELDS, CHANNEL_PLATFORM_LABELS } from '../../shared/types'
+import { ClaudeConfig, GatewayChannel, ChannelPlatform, CHANNEL_FIELDS, CHANNEL_PLATFORM_LABELS, AutomationSettings } from '../../shared/types'
 import { useChatStore, CONVERSATION_WIDTH_MIN, CONVERSATION_WIDTH_MAX, STAGE_BG_BLUR_MAX } from '../stores/chatStore'
 import { isVideoBg, isHtmlBg, htmlForIframe } from './Stage/StageBgMedia'
 
@@ -621,7 +621,48 @@ function GeneralTab({ config, onUpdateConfig, onOpenProjectPicker }: {
           <ConversationWidthControl />
         </Row>
       </Section>
+
+      <Section
+        title="Reminders"
+        hint="Reminders run inside Nerve. Keep it running in the tray; launch at login makes them dependable after a restart."
+      >
+        <AutomationControls />
+      </Section>
     </div>
+  )
+}
+
+function AutomationControls() {
+  const [settings, setSettings] = useState<AutomationSettings | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    window.nerve.getAutomationSettings().then(setSettings).catch((err) => setError(String(err)))
+  }, [])
+  const update = async (patch: Partial<AutomationSettings>) => {
+    setError('')
+    try {
+      setSettings(await window.nerve.saveAutomationSettings(patch))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+  if (!settings) return error ? <Hint>{error}</Hint> : null
+  return (
+    <>
+      <Row label="Launch at login" hint="Start Nerve automatically so reminders can fire on time.">
+        <PillGroup options={['on', 'off']} value={settings.launchAtLogin ? 'on' : 'off'}
+          onChange={(value) => void update({ launchAtLogin: value === 'on' })} />
+      </Row>
+      <Row label="Start minimized" hint="When launched automatically, stay in the tray instead of opening the window.">
+        <PillGroup options={['on', 'off']} value={settings.startMinimized ? 'on' : 'off'}
+          onChange={(value) => void update({ startMinimized: value === 'on' })} />
+      </Row>
+      <Row label="System notifications" hint="Show a desktop notification when a reminder is due or a background run finishes.">
+        <PillGroup options={['on', 'off']} value={settings.nativeNotifications ? 'on' : 'off'}
+          onChange={(value) => void update({ nativeNotifications: value === 'on' })} />
+      </Row>
+      {error ? <div style={{ padding: '0 14px 12px' }}><Hint>{error}</Hint></div> : null}
+    </>
   )
 }
 

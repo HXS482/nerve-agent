@@ -20,8 +20,9 @@ import { ProviderRegistry } from '../provider-registry'
 import { McpPool, McpToolEntry, resolveMcpToolNames } from '../mcp-pool'
 import { getOrchestratorTools } from '../orchestrator'
 import { buildRoutineTools } from '../routine-tools'
-import { nowContext, dutyContext } from './bot-duty'
+import { nowContext, dutyContext, autonomyContext } from './bot-duty'
 import type { BotInfo } from './bot-registry'
+import { resolveSingleAgent } from './single-agent'
 import { RoutineStore } from '../store/routine-store'
 import { runAgenticLoop } from '../agentic-loop'
 import { MemoryTdaiCore } from '../memory-tdai'
@@ -158,19 +159,7 @@ export class AgentCore {
     return this.botRegistry
   }
 
-  /** 解析会话所属 Bot：session 元数据 botId 优先，失效回落默认 Bot（设计文档 §1）。 */
-  private async resolveBot(sessionId: string, explicitBotId?: string): Promise<import('./bot-registry').BotInfo> {
-    const reg = await this.getBotRegistry()
-    // 显式指定的 Bot（渲染层按侧栏选中的 Bot 发消息）优先于会话历史绑定
-    const botId = explicitBotId || (await this.getSessionBotId(sessionId))
-    if (botId) {
-      const bot = await reg.get(botId)
-      if (bot) return bot
-    }
-    return reg.getDefault()
-  }
-
-  /** 读 session 元数据里的 botId；没有就返回 null（由 resolveBot 回落默认 Bot）。 */
+  /** 读 session 元数据里的 botId；只用于把旧归属收敛为 canonical id。 */
   private async getSessionBotId(sessionId: string): Promise<string | null> {
     if (!this.sessionStore || !sessionId) return null
     const meta = await this.sessionStore.getMeta(sessionId) as { botId?: string }
@@ -202,13 +191,11 @@ export class AgentCore {
     const store = await this.ensureSessionStore()
 
     const sessionId = d.runSessionId || `routine-${randomUUID()}`
-    let botId = d.botId ?? ''
-    if (!botId) {
-      try {
-        botId = (await (await this.getBotRegistry()).getDefault()).id
-      } catch (err) {
-        console.warn('[AgentCore] routine 默认 Bot 解析失败，按无身份投递:', err)
-      }
+    let botId = ''
+    try {
+      botId = (await (await this.getBotRegistry()).getDefault()).id
+    } catch (err) {
+      console.warn('[AgentCore] 个人代理身份解析失败，按无身份投递:', err)
     }
     // 隔离会话的归属与来源写进 meta：结果空间靠 botId 认领，
     // originSessionId/routineId 留作审计。写失败不阻断本轮。
@@ -278,11 +265,11 @@ export class AgentCore {
     const channel = new ErrorCapturingChannel()
     try {
       const ctx = this.getSessionContextManager().getOrCreate(sessionId)
-      // 显式带 botId：这一轮必须按 routine 创建时的 Bot 身份跑；
-      // bindSession:false 是因为归属已由上面 setMeta 写好，不重复绑。
+      // Routines are autonomous turns of the same personal agent, not a second
+      // Bot identity. bindSession:false only avoids rewriting the isolated meta.
       const outcome = await awaitRoutineRun(
         this.sendMessage(
-          { prompt: d.text, sessionId, botId: botId || undefined, bindSession: false, cwd: this.config.cwd },
+          { prompt: d.text, sessionId, botId: botId || undefined, bindSession: false, routineRun: true, cwd: this.config.cwd },
           channel,
           ctx,
         ),
@@ -372,6 +359,14 @@ export class AgentCore {
 
   setMemoryCore(core: MemoryTdaiCore) {
     this.memoryCore = core
+  }
+
+  async getCanonicalBot(): Promise<BotInfo> {
+    return resolveSingleAgent(await this.getBotRegistry())
+  }
+
+  async migrateLegacyMemoryScopes(agentId: string): Promise<void> {
+    await this.memoryCore?.migrateLegacyAgentIds(agentId)
   }
 
   setOffloadBridge(bridge: OffloadBridge) {
@@ -742,22 +737,9 @@ export class AgentCore {
     let memoryContext = ''
     let recalledPersona = ''
 
-    /*
-     * Bot 必须先解析：记忆的 scope 要带上它是谁。
-     *
-     * 原来这两步是反的（recall 在前），于是每轮召回都只能拿到裸 sessionId，
-     * 记忆层不知道「现在是谁在说话」，四个 Bot 读写同一份库。
-     * resolveBot 是纯读操作（registry + session meta），提前没有副作用。
-     */
-    const bot = await this.resolveBot(payload.sessionId ?? '', payload.botId)
-
-    /*
-     * scope key：`agent:<botId>:<sessionId>`。
-     *
-     * 编进 sessionKey 而不是新增参数，是因为 vendor 的 extractAgentId()
-     * 本来就认这个前缀（tcvdb.ts:105），而 nerve 一直传裸 UUID，
-     * 于是 agent_id 永远是空串、按它建的索引从来没用过。
-     */
+    // One canonical identity feeds the tools, memory scope and session metadata.
+    // Never resolve the retired Bot twice in the same turn.
+    const bot = await this.getCanonicalBot()
     const scopeKey = buildScopeKey(bot.id, sessionId)
     // Memory recall via TencentDB (3s timeout to allow sqlite-vec init + FTS5 + file I/O)
     if (this.memoryCore) {
@@ -791,8 +773,8 @@ export class AgentCore {
     /*
      * 把归属写进会话 meta：下次不带 botId 打开时也能解析到同一个 Bot，侧栏分组也靠它。
      *
-     * 写的是**解析后**的 bot.id，不是 payload.botId：显式 id 失效时 resolveBot 已回落到
-     * 默认 Bot，再把那个无效 id 钉进 meta，后续每轮都会继续回落、侧栏也永远找不到它。
+     * 写的是唯一个人代理的 bot.id，不是 payload.botId：客户端残留的旧 botId
+     * 不再能切走身份或污染会话归属。
      */
     if (payload.bindSession !== false && this.sessionStore && sessionId) {
       try {
@@ -823,10 +805,15 @@ export class AgentCore {
       now: nowContext(now),
       soul: this.settings.soul,
       bot: bot.instructions || undefined,
-      botName: bot.name,
-      duty: dutyContext(bot.name, botRoutines, now),
+      // Soul is the user's identity contract. Don't inject the retired Bot name
+      // as a stronger identity note that contradicts what the user wrote there.
+      botName: this.settings.soul ? undefined : (bot.name || undefined),
+      duty: dutyContext('你这个个人代理', botRoutines, now),
       persona: recalledPersona,
       memoryContext,
+      // Routine turns are autonomous work of the same agent. They need the
+      // same scheduling contract as chat turns (not a passive Q&A frame).
+      autonomy: autonomyContext(payload.routineRun === true),
     })
 
     // 语音指令是当前轮的临时指令，接在四层之后

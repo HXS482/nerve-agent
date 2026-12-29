@@ -3,6 +3,7 @@ import type { useClaude } from '../../hooks/useClaude'
 import { useStageStore } from '../../stores/stageStore'
 import { useChatStore } from '../../stores/chatStore'
 import { useRoutineStore } from '../../stores/routineStore'
+import { useRoutineNotificationStore } from '../../stores/routineNotificationStore'
 import { Stage } from './Stage'
 import { StageSessions } from './StageSessions'
 import { SidebarToggleIcon } from '../SidebarToggleIcon'
@@ -65,6 +66,17 @@ export function StageShell({ claude, onOpenSettings }: Props) {
     void useRoutineStore.getState().loadBots()
   }, [])
 
+  const openResultSpaceRef = useRef((_focus?: { runId?: string; at?: number | null }) => {})
+  useEffect(() => {
+    const off = (window as any).nerve?.onOpenRoutineRun?.((runId: string) => {
+      const notification = useRoutineNotificationStore.getState().notifications.find((item) => item.runId === runId)
+      openResultSpaceRef.current(notification
+        ? { runId, at: notification.finishedAt ?? notification.startedAt }
+        : { runId })
+    })
+    return typeof off === 'function' ? off : undefined
+  }, [])
+
   // 顶栏 Bot 以主画布为中心，而不是以整个窗口为中心：侧栏展开、收起或拖拽时，
   // 每帧把侧栏的真实渲染宽度同步给根节点，CSS 再用它计算 50% 的位置。
   useLayoutEffect(() => {
@@ -103,6 +115,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
     if (focus) setResultFocus({ ...focus, nonce: Date.now() })
     setSpace('results')
   }
+  openResultSpaceRef.current = openResultSpace
 
   return (
     <div ref={shellRef} className="stage-shell">
@@ -170,12 +183,14 @@ export function StageShell({ claude, onOpenSettings }: Props) {
         </div>
       </div>
 
-      {/* 居中 Bot 头带：只显示唯一的 Stage Bot */}
-      <StageWorkingBar
-        activeBot={stageBot}
-        activeStatus={botStatus}
-        hidden={stageEmpty}
-      />
+      {/* 居中 Bot 头带：只在 Stage 主界面显示唯一 Bot */}
+      {space === 'stage' && (
+        <StageWorkingBar
+          activeBot={stageBot}
+          activeStatus={botStatus}
+          hidden={stageEmpty}
+        />
+      )}
 
       {/* 会话抽屉 */}
       {sessionsOpen && (

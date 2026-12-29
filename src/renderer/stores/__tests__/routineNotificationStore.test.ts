@@ -65,4 +65,11 @@ describe('routineNotificationStore', () => {
 
     expect(useRoutineNotificationStore.getState().notifications[0].phase).toBe('completed')
   })
+
+  it('历史 hydrate 不覆盖请求期间收到的实时事件', () => {
+    const store = useRoutineNotificationStore.getState()
+    store.receiveRoutineEvent({ ...baseEvent, runId: 'live', phase: 'completed', timestamp: 500, summaryText: '刚完成' })
+    store.hydrate([{ ...baseEvent, runId: 'old', phase: 'failed', timestamp: 100, startedAt: 50, finishedAt: 100 } as any])
+    expect(useRoutineNotificationStore.getState().notifications.map((n) => n.runId)).toEqual(['live', 'old'])
+  })
 })

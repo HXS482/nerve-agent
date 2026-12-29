@@ -2,7 +2,7 @@
  * Bot 实体注册表（设计文档 §1）。一个 JSON 文件一个 Bot，存 NERVE_DIR/bots/。
  * session 是 Bot 的会话实例，通过 session 元数据的 botId 字段关联（Task 6）。
  */
-import { mkdir, readdir, readFile, writeFile, unlink } from 'fs/promises'
+import { mkdir, readdir, readFile, writeFile, unlink, rename } from 'fs/promises'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
 
@@ -130,7 +130,45 @@ export class BotRegistry {
         // 损坏文件跳过，不炸整体
       }
     }
-    return bots
+    return bots.sort((a, b) => {
+      if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1
+      if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt
+      return a.id.localeCompare(b.id)
+    })
+  }
+
+  /**
+   * Converge hand-edited or legacy records to exactly one canonical identity.
+   *
+   * list() sorts an explicit default first, so a second isDefault flag used to
+   * be harmless in the UI but still made "the canonical Bot" ambiguous in
+   * every caller that used find(isDefault). Keep the oldest record as the
+   * canonical one and atomically clear the rest.
+   */
+  async reconcileCanonical(): Promise<BotInfo> {
+    const bots = await this.list()
+    const canonical = bots.find((bot) => bot.isDefault) ?? bots[0]
+    if (!canonical) {
+      return this.create({ name: 'Assistant', isDefault: true })
+    }
+    let result = canonical
+    if (!canonical.isDefault) {
+      result = await this.writeReconciled({ ...canonical, isDefault: true, updatedAt: Date.now() })
+    }
+    for (const bot of bots) {
+      if (bot.id !== result.id && bot.isDefault) {
+        await this.writeReconciled({ ...bot, isDefault: false, updatedAt: Date.now() })
+      }
+    }
+    return result
+  }
+
+  private async writeReconciled(bot: BotInfo): Promise<BotInfo> {
+    const filePath = this.path(bot.id)
+    const temp = `${filePath}.${randomUUID()}.tmp`
+    await writeFile(temp, JSON.stringify(bot, null, 2), 'utf-8')
+    await rename(temp, filePath)
+    return bot
   }
 
   async get(id: string): Promise<BotInfo | null> {
@@ -139,10 +177,7 @@ export class BotRegistry {
 
   /** 取默认 Bot；一个都没有时自动创建（老用户零迁移）。 */
   async getDefault(): Promise<BotInfo> {
-    const bots = await this.list()
-    const existingDefault = bots.find((b) => b.isDefault)
-    if (existingDefault) return existingDefault
-    return this.create({ name: 'Assistant', isDefault: true })
+    return this.reconcileCanonical()
   }
 
   async create(input: { name: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; isDefault?: boolean; boundSkills?: string[]; boundMcp?: string[] }): Promise<BotInfo> {
@@ -183,7 +218,8 @@ export class BotRegistry {
   async remove(id: string): Promise<boolean> {
     const bot = await this.read(id)
     if (!bot) return false
-    if (bot.isDefault) throw new Error('不能删除默认 Bot')
+    const canonical = await this.getDefault()
+    if (bot.isDefault || id === canonical.id) throw new Error('不能删除个人代理身份')
     await unlink(this.path(id))
     return true
   }

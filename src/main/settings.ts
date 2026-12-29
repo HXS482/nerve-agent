@@ -2,7 +2,7 @@ import { join } from 'path'
 import { homedir } from 'os'
 import { readFileSync, existsSync, mkdirSync, writeFileSync, copyFileSync, statSync } from 'fs'
 import { readFile, writeFile, mkdir, rename } from 'fs/promises'
-import { ModelInfo, GatewayChannel, GatewayProxy } from '../shared/types'
+import { ModelInfo, GatewayChannel, GatewayProxy, AutomationSettings } from '../shared/types'
 import type { McpBridgeConfig } from './mcp-bridge/types'
 
 async function atomicWriteFile(filePath: string, data: string, encoding: BufferEncoding = 'utf-8') {
@@ -357,6 +357,46 @@ export async function getRecentProjects(): Promise<string[]> {
   } catch {
     return []
   }
+}
+
+const DEFAULT_AUTOMATION_SETTINGS: AutomationSettings = {
+  launchAtLogin: false,
+  nativeNotifications: true,
+  startMinimized: false,
+}
+
+export async function getAutomationSettings(): Promise<AutomationSettings> {
+  const nerveSettingsPath = join(NERVE_DIR, 'settings.json')
+  if (!existsSync(nerveSettingsPath)) return { ...DEFAULT_AUTOMATION_SETTINGS }
+  try {
+    const data = JSON.parse(await readFile(nerveSettingsPath, 'utf-8'))
+    const value = data.automation || {}
+    return {
+      launchAtLogin: value.launchAtLogin === true,
+      nativeNotifications: value.nativeNotifications !== false,
+      startMinimized: value.startMinimized === true,
+    }
+  } catch {
+    return { ...DEFAULT_AUTOMATION_SETTINGS }
+  }
+}
+
+export async function saveAutomationSettings(patch: Partial<AutomationSettings>): Promise<AutomationSettings> {
+  await ensureNerveDir()
+  const nerveSettingsPath = join(NERVE_DIR, 'settings.json')
+  let existing: Record<string, unknown> = {}
+  if (existsSync(nerveSettingsPath)) {
+    try { existing = JSON.parse(await readFile(nerveSettingsPath, 'utf-8')) } catch { /* ignore */ }
+  }
+  const current = await getAutomationSettings()
+  const automation: AutomationSettings = {
+    launchAtLogin: patch.launchAtLogin ?? current.launchAtLogin,
+    nativeNotifications: patch.nativeNotifications ?? current.nativeNotifications,
+    startMinimized: patch.startMinimized ?? current.startMinimized,
+  }
+  existing.automation = automation
+  await atomicWriteFile(nerveSettingsPath, JSON.stringify(existing, null, 2))
+  return automation
 }
 
 export async function saveRuntimeConfig(config: { model?: string; provider?: string; effort?: string; permissionMode?: string }) {

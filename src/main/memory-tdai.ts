@@ -10,6 +10,8 @@ import { parseConfig } from '../vendor/tencentdb-memory/config'
 import { NerveHostAdapter } from './nerve-host-adapter'
 import { resolveModelId, type ClaudeSettings } from './settings'
 import type { RecallResult, CaptureResult, CompletedTurn } from '../vendor/tencentdb-memory/core/types'
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import { join } from 'path'
 
 const TAG = '[MemoryTdai]'
 
@@ -133,6 +135,181 @@ export class MemoryTdaiCore {
 
   async searchConversations(query: string, limit?: number, sessionKey?: string, scope?: string[]) {
     return this.core.searchConversations({ query, limit, sessionKey, scope })
+  }
+
+  async migrateLegacyAgentIds(agentId: string): Promise<{ rows: number; files: number }> {
+    if (!agentId) return { rows: 0, files: 0 }
+    const dataDir = this.adapter.getRuntimeContext().dataDir
+    const dbPath = join(dataDir, 'vectors.db')
+    let db: any = null
+    let fileCount = 0
+    try {
+      // JSONL and checkpoints can predate the SQLite store (or the DB can be
+      // missing after a failed migration). They must still converge.
+      fileCount = this.migrateLegacyMemoryFiles(agentId, dataDir)
+      if (!existsSync(dbPath)) return { rows: 0, files: fileCount }
+      const Database = require('better-sqlite3')
+      db = new Database(dbPath)
+      db.pragma('busy_timeout = 5000')
+      const exists = (table: string) =>
+        !!db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(table)
+      const columnsOf = (table: string) =>
+        new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((row) => row.name))
+      const legacyAgent = (sessionKeyExpr: string, agentExpr: string) =>
+        `(CASE WHEN ${sessionKeyExpr} LIKE 'agent:%'
+          THEN substr(${sessionKeyExpr}, 7, instr(substr(${sessionKeyExpr}, 7), ':') - 1)
+          ELSE COALESCE(${agentExpr}, '') END)`
+      const migrate = db.transaction(() => {
+        let changed = 0
+        for (const table of ['l1_records', 'l0_conversations', 'l1_fts', 'l0_fts']) {
+          if (!exists(table)) continue
+          const columns = columnsOf(table)
+          if (!columns.has('agent_id')) continue
+          const hasSessionKey = columns.has('session_key')
+          const sessionKey = hasSessionKey ? 'session_key' : "''"
+          const legacy = legacyAgent(sessionKey, 'agent_id')
+          if (hasSessionKey) {
+            const rewritten = db.prepare(`SELECT rowid, ${legacy} AS legacy FROM ${table}
+              WHERE session_key LIKE 'agent:%'`).all() as Array<{ rowid: number; legacy: string }>
+            const read = db.prepare(`SELECT session_key FROM ${table} WHERE rowid = ?`)
+            const update = db.prepare('UPDATE ' + table + ' SET session_key = ?, agent_id = ? WHERE rowid = ?')
+            for (const row of rewritten) {
+              if (!row.legacy || row.legacy === 'shared' || row.legacy === agentId) continue
+              const key = read.get(row.rowid) as { session_key: string }
+              const suffix = key.session_key.startsWith(`agent:${row.legacy}:`)
+                ? key.session_key.slice(`agent:${row.legacy}:`.length)
+                : ''
+              changed += update.run(`agent:${agentId}:${suffix}`, agentId, row.rowid).changes
+            }
+          }
+          changed += db.prepare(`UPDATE ${table} SET agent_id = ?
+            WHERE ${legacy} NOT IN ('', 'shared', ?)`).run(agentId, agentId).changes
+        }
+
+        // Bot-only memories used to live per legacy identity. A user-track record is
+        // already shared. Everything else now belongs to the sole personal agent.
+        if (exists('l1_records')) {
+          const columns = columnsOf('l1_records')
+          if (columns.has('agent_id') && columns.has('type')) {
+            changed += db.prepare(`UPDATE l1_records SET agent_id = ?
+              WHERE type NOT IN ('persona', 'episodic', 'instruction')
+                AND agent_id NOT IN ('', 'shared', ?) AND agent_id NOT LIKE 'agent:%'`).run(agentId, agentId)
+          }
+        }
+        return changed
+      })
+      const rows = migrate() as number
+      return { rows, files: fileCount }
+    } catch (err) {
+      console.warn(`${TAG} legacy agent_id migration failed (non-fatal):`, err)
+      return { rows: 0, files: fileCount }
+    } finally {
+      try { db?.close() } catch { /* ignore */ }
+    }
+  }
+
+  /**
+   * The SQLite tables are the query path, but offline append-only JSONL and the
+   * checkpoint/offload directories still carry the old agent name. Migrate the
+   * key the same way in every one of them; unknown lines are left untouched.
+   */
+  private migrateLegacyMemoryFiles(agentId: string, dataDir: string): number {
+    let changed = 0
+    const rewrite = (file: string, patch: (value: any) => boolean) => {
+      let raw: string
+      try { raw = readFileSync(file, 'utf-8') } catch { return }
+      let dirty = false
+      const lines = raw.split(/\r?\n/)
+      const next = lines.map((line) => {
+        if (!line.trim()) return line
+        try {
+          const value = JSON.parse(line)
+          if (!patch(value)) return line
+          dirty = true
+          return JSON.stringify(value)
+        } catch {
+          return line
+        }
+      })
+      if (!dirty) return
+      const temp = `${file}.${process.pid}.migration.tmp`
+      writeFileSync(temp, next.join('\n'), 'utf-8')
+      renameSync(temp, file)
+      changed++
+    }
+    const rewriteKey = (value: any) => {
+      const key = typeof value?.sessionKey === 'string' ? value.sessionKey : ''
+      if (!key.startsWith('agent:')) return false
+      const rest = key.slice(6)
+      const sep = rest.indexOf(':')
+      if (sep <= 0) return false
+      const old = rest.slice(0, sep)
+      if (old === agentId || old === 'shared') return false
+      value.sessionKey = `agent:${agentId}:${rest.slice(sep + 1)}`
+      if (typeof value.agentId === 'string' && !['', 'shared', agentId].includes(value.agentId)) value.agentId = agentId
+      if (typeof value.agent_id === 'string' && !['', 'shared', agentId].includes(value.agent_id)) value.agent_id = agentId
+      return true
+    }
+    const rewriteDirectory = (dir: string, patch: (value: any) => boolean) => {
+      let files: string[] = []
+      try {
+        files = readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+          if (entry.isFile() && entry.name.endsWith('.jsonl')) return [entry.name]
+          if (entry.isDirectory()) {
+            return readdirSync(join(dir, entry.name))
+              .filter((name) => name.endsWith('.jsonl'))
+              .map((name) => join(entry.name, name))
+          }
+          return []
+        })
+      } catch { /* absent */ }
+      for (const name of files) rewrite(join(dir, name), patch)
+    }
+    for (const sub of ['records', 'conversations']) {
+      rewriteDirectory(join(dataDir, sub), rewriteKey)
+    }
+    const renameKeyFields = (value: any, field: string) => {
+      if (!value || typeof value !== 'object') return false
+      const next: Record<string, any> = {}
+      let dirty = false
+      for (const [key, item] of Object.entries(value)) {
+        if (key.startsWith('agent:') && key !== `agent:${agentId}:${key.slice(key.indexOf(':') + 1)}`) {
+          const rest = key.slice(6)
+          const sep = rest.indexOf(':')
+          if (sep > 0 && rest.slice(0, sep) !== 'shared' && rest.slice(0, sep) !== agentId) {
+            next[`agent:${agentId}:${rest.slice(sep + 1)}`] = item
+            dirty = true
+            continue
+          }
+        }
+        next[key] = item
+      }
+      if (dirty) Object.keys(value).forEach((key) => delete value[key])
+      if (dirty) Object.assign(value, next)
+      return dirty && !!field
+    }
+    const checkpointFiles = [
+      join(dataDir, '.metadata', 'checkpoint.json'),
+      join(dataDir, '.metadata', 'recall_checkpoint.json'),
+      join(dataDir, '.metadata', 'pipeline_checkpoint.json'),
+    ]
+    for (const file of checkpointFiles) {
+      try {
+        const raw = readFileSync(file, 'utf-8')
+        const value = JSON.parse(raw)
+        let dirty = false
+        for (const field of ['runner_states', 'pipeline_states', 'session_states']) {
+          if (renameKeyFields(value[field], field)) dirty = true
+        }
+        if (dirty) {
+          const temp = `${file}.${process.pid}.migration.tmp`
+          writeFileSync(temp, JSON.stringify(value, null, 2), 'utf-8')
+          renameSync(temp, file)
+          changed++
+        }
+      } catch { /* absent or malformed checkpoint: don't overwrite */ }
+    }
+    return changed
   }
 
   async destroy(): Promise<void> {

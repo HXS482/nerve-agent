@@ -115,6 +115,10 @@ export const IPC_CHANNELS = {
   ROUTINE_DELETE: 'routine:delete',
   ROUTINE_SWEEP_STATUS: 'routine:sweepStatus',
   ROUTINE_EVENT: 'routine:event',
+  ROUTINE_RUNS: 'routine:runs',
+  ROUTINE_OPEN_RUN: 'routine:openRun',
+  ROUTINE_SETTINGS_GET: 'routine:settings:get',
+  ROUTINE_SETTINGS_SAVE: 'routine:settings:save',
   BOT_LIST: 'bot:list',
   BOT_UPDATE: 'bot:update',
   /** 会话内容被后台写入（routine 结果落地）：渲染层据此重新拉一次消息 */
@@ -147,6 +151,8 @@ export interface SendMessagePayload {
    * routine 触发时传 false：它以创建者的身份跑，但不代表会话换了主人。
    */
   bindSession?: boolean
+  /** Internal: an autonomous routine/reminder turn rather than a chat turn. */
+  routineRun?: boolean
 }
 
 export type RoutineRunPhase = 'started' | 'completed' | 'failed'
@@ -162,6 +168,7 @@ export type RoutineRunPhase = 'started' | 'completed' | 'failed'
 export interface RoutineRunEvent {
   runId: string
   routineId: string
+  kind?: 'routine' | 'reminder'
   botId: string
   /** 本次执行的隔离会话 id（routine-<runId>） */
   sessionId: string
@@ -169,11 +176,18 @@ export interface RoutineRunEvent {
   originSessionId?: string
   instruction: string
   schedule: string
+  scheduledFor?: number
   phase: RoutineRunPhase
   timestamp: number
   error?: string
   /** 执行结果正文（完成/失败时带回），结果时间线的数据源 */
   summaryText?: string
+}
+
+export interface AutomationSettings {
+  launchAtLogin: boolean
+  nativeNotifications: boolean
+  startMinimized: boolean
 }
 
 /** 一轮 run 的结束原因：abort 收尾不能报成 complete，否则中断和跑完在 UI 上同形 */

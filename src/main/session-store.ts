@@ -75,7 +75,36 @@ export class FileSessionStore {
 
   async setMeta(sessionId: string, patch: Record<string, unknown>): Promise<void> {
     const cur = await this.getMeta(sessionId)
-    await writeFile(this.metaPath(sessionId), JSON.stringify({ ...cur, ...patch }, null, 2), 'utf-8')
+    const path = this.metaPath(sessionId)
+    const temp = `${path}.${randomUUID()}.tmp`
+    await writeFile(temp, JSON.stringify({ ...cur, ...patch }, null, 2), 'utf-8')
+    await rename(temp, path)
+  }
+
+  /** Migrate historical Bot ownership so old sessions remain visible in the single-agent UI. */
+  async reassignBotIds(botId: string): Promise<number> {
+    if (!botId) return 0
+    let files: string[] = []
+    try {
+      files = (await readdir(this.baseDir)).filter((name) => name.endsWith('.meta.json'))
+    } catch {
+      return 0
+    }
+    let changed = 0
+    for (const name of files) {
+      const path = join(this.baseDir, name)
+      try {
+        const raw = JSON.parse(await readFile(path, 'utf-8')) as Record<string, unknown>
+        if (typeof raw.botId !== 'string' || !raw.botId || raw.botId === botId) continue
+        const temp = `${path}.${randomUUID()}.tmp`
+        await writeFile(temp, JSON.stringify({ ...raw, botId }, null, 2), 'utf-8')
+        await rename(temp, path)
+        changed++
+      } catch {
+        // A corrupt or concurrently removed meta file must not block startup.
+      }
+    }
+    return changed
   }
 
   private async loadBranches(sessionId: string): Promise<BranchesData> {

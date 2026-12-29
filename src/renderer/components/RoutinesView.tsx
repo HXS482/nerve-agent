@@ -24,6 +24,14 @@ const SCHEDULE_PRESETS = [
   { label: '工作日 09:00', value: 'weekly:1-5:09:00' },
 ]
 
+const REMINDER_PRESET = '__reminder__'
+
+export function toLocalDateTimeInput(ms: number): string {
+  const d = new Date(ms)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 const BOX: CSSProperties = {
   width: '100%',
   fontSize: 10.5,
@@ -94,6 +102,7 @@ export function RoutinesView({ botId: botIdProp }: RoutinesViewProps = {}) {
   /* 新建任务的表单 */
   const [instruction, setInstruction] = useState('')
   const [schedule, setSchedule] = useState(SCHEDULE_PRESETS[0].value)
+  const [reminderAt, setReminderAt] = useState('')
   const [sessionId, setSessionId] = useState('')
 
   useEffect(() => {
@@ -129,8 +138,19 @@ export function RoutinesView({ botId: botIdProp }: RoutinesViewProps = {}) {
 
   const submit = async () => {
     if (!botId || !instruction.trim()) return
+    const at = reminderAt ? new Date(reminderAt).getTime() : NaN
+    if (schedule === REMINDER_PRESET && !(at > Date.now())) {
+      useRoutineStore.setState({ error: '请选择一个未来的提醒时间' })
+      return
+    }
     const ok = await create(
-      { botId, sessionId: sessionId.trim(), instruction: instruction.trim(), schedule },
+      {
+        botId,
+        sessionId: sessionId.trim(),
+        instruction: instruction.trim(),
+        schedule: schedule === REMINDER_PRESET ? `at:${at}` : schedule,
+        kind: schedule === REMINDER_PRESET ? 'reminder' : 'routine',
+      },
       explicitBotId ? { select: false } : undefined,
     )
     if (ok && explicitBotId) {
@@ -230,6 +250,7 @@ export function RoutinesView({ botId: botIdProp }: RoutinesViewProps = {}) {
                 {p.label}
               </option>
             ))}
+            <option value={REMINDER_PRESET}>仅提醒一次</option>
           </select>
           <button
             onClick={submit}
@@ -243,6 +264,17 @@ export function RoutinesView({ botId: botIdProp }: RoutinesViewProps = {}) {
             新建
           </button>
         </div>
+        {schedule === REMINDER_PRESET && (
+          <Field label="提醒时间" hint="到点直接提醒，不调用模型；应用未运行时会显示为迟到提醒">
+            <input
+              type="datetime-local"
+              value={reminderAt}
+              onChange={(e) => setReminderAt(e.target.value)}
+              min={toLocalDateTimeInput(Date.now() + 60_000)}
+              style={{ ...BOX, fontSize: 10, padding: '5px 7px' }}
+            />
+          </Field>
+        )}
         <Field label="投递到会话" hint="留空 = 当前 Bot 的默认会话">
           <input
             value={sessionId}

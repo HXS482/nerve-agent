@@ -44,6 +44,11 @@ describe('parseSchedule', () => {
     expect(parseSchedule('every other tuesday').ok).toBe(false)
     expect(parseSchedule('').ok).toBe(false)
   })
+  it('解析单次触发毫秒时间戳', () => {
+    expect(parseSchedule('at:1767000000000')).toEqual({ ok: true, value: { kind: 'at', at: 1767000000000 } })
+    expect(parseSchedule('at:12').ok).toBe(false)
+    expect(parseSchedule('at:not-a-time').ok).toBe(false)
+  })
   it('下限常量是 15', () => {
     expect(MIN_INTERVAL_MINUTES).toBe(15)
   })
@@ -82,5 +87,9 @@ describe('nextRunAt', () => {
     // weekly:1-1:09:00（周一）→ 下周一 2026-11-16
     const spec3 = { kind: 'weekly', days: [1], hour: 9, minute: 0 } satisfies ScheduleSpec
     expect(nextRunAt(spec3, base)).toBe(new Date(2026, 10, 16, 9, 0).getTime())
+  })
+  it('at：返回原定绝对时间，不被 after 改变', () => {
+    const at = base + 3_600_000
+    expect(nextRunAt({ kind: 'at', at }, base + 9_000_000)).toBe(at)
   })
 })

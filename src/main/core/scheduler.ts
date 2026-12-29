@@ -9,10 +9,11 @@
 import type { RoutineStore } from '../store/routine-store'
 import type { BotRegistry } from './bot-registry'
 import type { RoutineRunEvent } from '../../shared/types'
-import { randomUUID } from 'crypto'
+import type { RoutineRow, RoutineRunRow } from '../store/routine-store'
+import { AutomationService } from './automation-service'
 
 export interface RoutineDispatch {
-  kind: 'system'
+  kind: 'system' | 'reminder'
   text: string
   /** routine 创建时所在的会话，仅审计用；执行不在这个会话里跑 */
   sessionId: string
@@ -35,8 +36,10 @@ const SWEEP_INTERVAL_MS = 30_000
 export class Scheduler {
   private timer: ReturnType<typeof setInterval> | null = null
   private sweeping = false
+  private inFlight = new Set<Promise<unknown>>()
   /** stop() 之后不再开新一轮，也不在轮内继续投递——退出时 routineStore 会先关，避免打到已关闭的连接。 */
   private stopped = false
+  private automation: AutomationService | null = null
 
   constructor(
     private deps: {
@@ -45,10 +48,59 @@ export class Scheduler {
       dispatch: (d: RoutineDispatch) => Promise<RoutineDispatchResult>
       /** 可选的静默生命周期事件出口（main 进程接到 IPC）。 */
       notify?: (event: RoutineRunEvent) => void
+      /** 直接投递纯提醒；不走模型。 */
+      deliverReminder?: (run: RoutineRunRow) => Promise<void>
       /** 测试注入用；生产固定 30s */
       intervalMs?: number
     },
   ) {}
+
+  private get automationService(): AutomationService {
+    if (!this.automation) {
+      this.automation = new AutomationService({
+        persistence: this.deps.store,
+        dispatch: this.deps.dispatch,
+        deliverReminder: this.deps.deliverReminder
+          ? this.deps.deliverReminder
+          : async (run) => { await this.deps.dispatch({
+              kind: 'reminder',
+              text: run.instruction,
+              sessionId: run.originSessionId ?? run.sessionId ?? '',
+              runSessionId: run.sessionId ?? `routine-${run.id}`,
+              source: `reminder:${run.routineId}`,
+              botId: run.botId,
+              routineId: run.routineId,
+              instruction: run.instruction,
+              schedule: run.schedule,
+            }) },
+        onRun: (run) => this.emitRun(run),
+      })
+    }
+    return this.automation
+  }
+
+  private emitRun(run: RoutineRunRow): void {
+    const phase = run.status === 'completed' ? 'completed' : run.status === 'failed' ? 'failed' : 'started'
+    try {
+      this.deps.notify?.({
+        runId: run.id,
+        routineId: run.routineId,
+        kind: run.kind ?? 'routine',
+        botId: run.botId,
+        sessionId: run.sessionId ?? '',
+        ...(run.originSessionId ? { originSessionId: run.originSessionId } : {}),
+        instruction: run.instruction,
+        schedule: run.schedule,
+        ...(run.scheduledFor != null ? { scheduledFor: run.scheduledFor } : {}),
+        phase,
+        timestamp: run.finishedAt ?? run.startedAt,
+        ...(run.error ? { error: run.error } : {}),
+        ...(run.summaryText ? { summaryText: run.summaryText } : {}),
+      })
+    } catch (err) {
+      console.error('[Scheduler] routine notification failed:', err)
+    }
+  }
 
   get isRunning(): boolean {
     return this.timer !== null
@@ -74,118 +126,125 @@ export class Scheduler {
     }
   }
 
+  /** 退出时给已经认领的运行留一点收尾时间；超时则调用方不得关闭数据库。 */
+  async waitForIdle(timeoutMs: number): Promise<boolean> {
+    if (this.inFlight.size === 0) return true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), timeoutMs)
+    })
+    try {
+      return await Promise.race([
+        Promise.allSettled([...this.inFlight]).then(() => true),
+        timeout,
+      ])
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  }
+
   /** 一轮扫描。返回处理的到期 routine 数。 */
   async sweep(): Promise<number> {
     if (this.stopped) return 0
     if (this.sweeping) return 0 // 防御重入
     this.sweeping = true
+    const batch: Promise<unknown>[] = []
+    let fired = 0
     try {
       const now = Date.now()
       this.deps.store.recordSweep(now)
       const due = this.deps.store.due(now)
-      let fired = 0
       for (const r of due) {
         // 退出时 routineStore 已关闭：不再投递，也不再写库
         if (this.stopped) break
-        // 先快进 stamp：执行慢/失败都不至于重复触发（错过窗口跳过不补）
-        this.deps.store.advanceStamp(r.id, now)
-        const runId = randomUUID()
-        // 隔离执行：每次运行一个独立会话，主会话上下文不受影响；
-        // 通知从 started 起就指向这个会话，点进去看的正是本次执行。
-        const runSessionId = `routine-${runId}`
-        const lifecycle = {
-          runId,
-          routineId: r.id,
-          botId: r.botId,
-          sessionId: runSessionId,
+        // Claim first, then advance recurring stamps. A reminder stays due until
+        // delivery succeeds, so a crash cannot turn it into a dead letter.
+        const scheduledFor = r.nextRunAt
+        const claim = this.deps.store.claimRun({
+          routineId: r.id, botId: r.botId, kind: r.kind ?? 'routine', scheduledFor,
+          instruction: r.instruction, schedule: r.schedule,
           originSessionId: r.sessionId,
-          instruction: r.instruction,
-          schedule: r.schedule,
-        }
-        const notify = (
-          patch: Pick<RoutineRunEvent, 'phase'> &
-            Partial<Pick<RoutineRunEvent, 'error' | 'sessionId' | 'summaryText'>>,
-        ) => {
-          try {
-            this.deps.notify?.({ ...lifecycle, ...patch, timestamp: Date.now() })
-          } catch (err) {
-            console.error('[Scheduler] routine notification failed:', err)
-          }
-        }
-        const bot = await this.deps.bots.get(r.botId)
-        if (!bot) {
-          /*
-           * Bot 没了，这条 routine 也就永远投递不出去。以前是直接 continue：
-           * 不计失败、不停用，UI 上它只是挂着一个永远到不了的「下次触发时间」。
-           * 走失败计数，让疲劳规则在连续 10 次之后把它熄火 —— 至少界面上看得见。
-           */
-          console.warn(`[Scheduler] routine ${r.id} 的 Bot ${r.botId} 不存在，计一次失败`)
-          try {
-            this.deps.store.recordFailure(r.id)
-          } catch (err) {
-            console.error(`[Scheduler] 记录 routine ${r.id} 的执行结果失败:`, err)
-          }
-          notify({
-            phase: 'failed',
-            error: `Bot ${r.botId} 不存在，任务未执行`,
-          })
-          fired++
-          continue
-        }
-        notify({ phase: 'started' })
-        try {
-          const outcome = await this.deps.dispatch({
-            kind: 'system',
-            text: `[Routine 触发] ${r.instruction}`,
-            sessionId: r.sessionId,
-            runSessionId,
-            source: `routine:${r.id}`,
-            botId: r.botId,
-            routineId: r.id,
-            instruction: r.instruction,
-            schedule: r.schedule,
-          })
-          const ok = typeof outcome === 'boolean' ? outcome : outcome.ok
-          // record* 自身如果抛错，不能让它冒泡打断整轮：后面的 routine 还要跑，
-          // 而且原始 dispatch 错误会被它盖住。状态记不上比整轮停摆可控。
-          try {
-            if (ok) this.deps.store.recordSuccess(r.id)
-            else this.deps.store.recordFailure(r.id)
-          } catch (err) {
-            console.error(`[Scheduler] 记录 routine ${r.id} 的执行结果失败:`, err)
-          }
-          // 结果以事件形式带回：通知弹出来点进结果空间即可，主会话不留摘要。
-          const resultPatch = typeof outcome === 'boolean'
-            ? {}
-            : {
-                ...(outcome.sessionId ? { sessionId: outcome.sessionId } : {}),
-                ...(outcome.summaryText ? { summaryText: outcome.summaryText } : {}),
-              }
-          if (ok) {
-            notify({ phase: 'completed', ...resultPatch })
-          } else {
-            notify({
-              phase: 'failed',
-              error: (typeof outcome === 'boolean' ? undefined : outcome.error) || '任务执行失败，请打开事件世界查看详情',
-              ...resultPatch,
-            })
-          }
-        } catch (err) {
-          try {
-            this.deps.store.recordFailure(r.id)
-          } catch (err) {
-            console.error(`[Scheduler] 记录 routine ${r.id} 的执行结果失败:`, err)
-          }
-          notify({
-            phase: 'failed',
-            error: err instanceof Error ? err.message : String(err),
-          })
-        }
+          // 一次性提醒在失败或执行中退出后必须再投；重复任务沿用原策略，
+          // 每个 occurrence 最多执行一次，失败计数交给疲劳规则。
+          retryFailed: r.kind === 'reminder',
+        })
+        // 同一 occurrence 已在运行：保留 reminder 的到期状态，由执行结束决定停用或重试。
+        if (!claim.claimed) continue
+        // reminder 到真正完成才停用；routine 在认领后立刻推进到下一次，避免长任务
+        // 占用期间被另一轮 sweep 再次认领。
+        if (r.kind !== 'reminder') this.deps.store.advanceStamp(r.id, now)
+        const task = this.runClaimed(r, scheduledFor, claim.run)
+          .catch((err) => console.error(`[Scheduler] routine ${r.id} 执行结果回写失败:`, err))
+        this.inFlight.add(task)
+        void task.finally(() => this.inFlight.delete(task))
+        batch.push(task)
         fired++
       }
-      return fired
     } finally {
       this.sweeping = false
     }
+    // 不再把 sweep 本身当作互斥锁：上面的认领循环同步完成，长 routine 放到独立
+    // promise 里并发跑。测试/直接调用者等待本轮结束时仍拿得到真实的结果。
+    await Promise.allSettled(batch)
+    return fired
+  }
+
+  private async runClaimed(r: RoutineRow, scheduledFor: number, run: RoutineRunRow): Promise<void> {
+    // Every runtime path follows the single canonical identity resolved by
+    // BotRegistry.getDefault(); routine rows can still hold a retired botId
+    // until their one-time startup migration, and this must not turn that
+    // stale id into an autonomous-execution gap.
+    const bot = r.kind === 'reminder' ? null : await this.deps.bots.getDefault().catch(() => null)
+    if (r.kind !== 'reminder' && !bot) {
+      try {
+        this.deps.store.recordFailure(r.id)
+      } catch (err) {
+        console.error(`[Scheduler] 记录 routine ${r.id} 的执行结果失败:`, err)
+      }
+      this.emitRun(this.deps.store.failRun(run.id, '个人代理身份不可用，任务未执行'))
+      return
+    }
+    let current: RoutineRunRow | null = null
+    try {
+      current = await this.automationService.run(
+        r, scheduledFor, run.id, run.sessionId ?? undefined,
+      )
+    } catch (err) {
+      // AutomationService 会捕获投递错误；这里兜底数据库等外围故障，仍把本次
+      // 运行标成失败，提醒保留到期状态供下一轮重试。
+      const message = err instanceof Error ? err.message : String(err)
+      try { current = this.deps.store.failRun(run.id, message) } catch { /* store closed */ }
+    }
+    // Completion must still be recorded after stop(): teardown waits for these
+    // in-flight promises before closing the store. A completed reminder left
+    // enabled would otherwise look permanently "already claimed" on restart.
+    if (!current) return
+    if (r.kind === 'reminder') {
+      if (current.status === 'completed') {
+        this.deps.store.advanceStamp(r.id, Date.now())
+        this.deps.store.recordSuccess(r.id)
+      } else {
+        this.deps.store.recordFailure(r.id)
+      }
+      return
+    }
+    if (current.status === 'completed') this.deps.store.recordSuccess(r.id)
+    else if (current.status === 'failed') this.deps.store.recordFailure(r.id)
+  }
+
+  /** Startup reconciliation: stale "started" rows become visible failures. */
+  recoverInterruptedRuns(): number {
+    const rows = this.deps.store.recoverInterruptedRuns()
+    for (const row of rows) {
+      const current = this.deps.store.getRun(row.id) ?? row
+      this.emitRun(current)
+      // A reminder is still enabled with the same due stamp. Recovery marks the
+      // interrupted attempt failed; the next sweep reuses that run id to retry,
+      // so no occurrence is lost and the timeline does not fork.
+      if (current.kind === 'reminder' && current.status === 'failed') {
+        this.deps.store.recordFailure(current.routineId)
+      }
+    }
+    return rows.length
   }
 }

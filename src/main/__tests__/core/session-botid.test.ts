@@ -27,4 +27,14 @@ describe('session botId 元数据', () => {
     await store.setMeta('sess-2', { customTitle: '我的会话' })
     expect(await store.getMeta('sess-2')).toEqual({ botId: 'bot_a', customTitle: '我的会话' })
   })
+
+  it('reassignBotIds 把旧会话迁移到唯一身份并保留其他元数据', async () => {
+    await store.setMeta('sess-old', { botId: 'bot_old', customTitle: '旧会话', kind: 'routine-run' })
+    await store.setMeta('sess-done', { botId: 'bot_canonical' })
+    await expect(store.reassignBotIds('bot_canonical')).resolves.toBe(1)
+    expect(await store.getMeta('sess-old')).toEqual({
+      botId: 'bot_canonical', customTitle: '旧会话', kind: 'routine-run',
+    })
+    await expect(store.reassignBotIds('bot_canonical')).resolves.toBe(0)
+  })
 })

@@ -54,6 +54,46 @@ describe('BotRegistry', () => {
     expect(list.map((b) => b.id)).toContain(bot.id)
     expect(list).toHaveLength(2)
   })
+
+  it('多个默认标记收敛到最老的默认身份，并保持稳定顺序', async () => {
+    const botsDir = join(dir, 'bots')
+    const first = await reg.getDefault()
+    const second = await reg.create({ name: 'second', isDefault: true })
+    const third = await reg.create({ name: 'third', isDefault: true })
+    const rawFirst = JSON.parse(readFileSync(join(botsDir, `${first.id}.json`), 'utf-8'))
+    writeFileSync(join(botsDir, `${first.id}.json`), JSON.stringify({
+      ...rawFirst, createdAt: 1, updatedAt: 1,
+    }))
+    const rawSecond = JSON.parse(readFileSync(join(botsDir, `${second.id}.json`), 'utf-8'))
+    writeFileSync(join(botsDir, `${second.id}.json`), JSON.stringify({
+      ...rawSecond, createdAt: 2, updatedAt: 2,
+    }))
+
+    const canonical = await reg.getDefault()
+    expect(canonical.id).toBe(first.id)
+    expect((await reg.get(second.id))!.isDefault).toBe(false)
+    expect((await reg.get(third.id))!.isDefault).toBe(false)
+    expect((await reg.list()).map((bot) => bot.id)).toEqual([first.id, second.id, third.id])
+    expect((await reg.getDefault()).id).toBe(first.id)
+  })
+
+  it('没有默认标记时提升最老的身份，而不是永久保留无主状态', async () => {
+    const botsDir = join(dir, 'bots')
+    const defaultBot = await reg.getDefault()
+    const older = await reg.create({ name: 'older' })
+    writeFileSync(join(botsDir, `${defaultBot.id}.json`), JSON.stringify({
+      ...defaultBot, isDefault: false, createdAt: 10, updatedAt: 10,
+    }))
+    const rawOlder = JSON.parse(readFileSync(join(botsDir, `${older.id}.json`), 'utf-8'))
+    writeFileSync(join(botsDir, `${older.id}.json`), JSON.stringify({
+      ...rawOlder, createdAt: 1, updatedAt: 1,
+    }))
+
+    const canonical = await reg.getDefault()
+    expect(canonical.id).toBe(older.id)
+    expect((await reg.get(older.id))!.isDefault).toBe(true)
+    expect((await reg.get(defaultBot.id))!.isDefault).toBe(false)
+  })
 })
 
 describe('boundSkills', () => {

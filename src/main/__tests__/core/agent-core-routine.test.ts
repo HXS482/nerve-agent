@@ -4,10 +4,11 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { AgentCore, awaitRoutineRun } from '../../core/agent-core'
 import { FileSessionStore } from '../../session-store'
+import { BotRegistry } from '../../core/bot-registry'
 
 const MAIN_SESSION_ID = 'main-session'
 const RUN_SESSION_ID = 'routine-run-1'
-const BOT_ID = 'bot-routine'
+let BOT_ID = 'bot-routine'
 
 describe('AgentCore routine execution', () => {
   let dir: string
@@ -27,6 +28,9 @@ describe('AgentCore routine execution', () => {
       sourceDir: dir,
       settings: { cwd: dir, modelAliases: {}, model: 'test-model' } as any,
     })
+    const bots = await BotRegistry.create(join(dir, '.nerve', 'bots'))
+    ;(core as any).botRegistry = bots
+    BOT_ID = (await bots.getDefault()).id
   })
 
   afterEach(() => {

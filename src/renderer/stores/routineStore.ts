@@ -63,7 +63,7 @@ interface RoutineState {
   loadBots: () => Promise<void>
   loadRoutines: (botId: string, options?: { select?: boolean }) => Promise<void>
   refreshSweep: () => Promise<void>
-  create: (input: { botId: string; sessionId: string; instruction: string; schedule: string }, options?: { select?: boolean }) => Promise<boolean>
+  create: (input: { botId: string; sessionId: string; instruction: string; schedule: string; kind?: 'routine' | 'reminder' }, options?: { select?: boolean }) => Promise<boolean>
   setEnabled: (id: string, enabled: boolean, botId?: string, options?: { select?: boolean }) => Promise<void>
   remove: (id: string, botId?: string, options?: { select?: boolean }) => Promise<void>
   saveBot: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; boundSkills?: string[] }) => Promise<void>

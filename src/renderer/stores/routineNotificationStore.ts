@@ -4,6 +4,7 @@ import type { RoutineRunEvent, RoutineRunPhase } from '../../shared/types'
 export interface RoutineNotification {
   runId: string
   routineId: string
+  kind?: 'routine' | 'reminder'
   botId: string
   /** 本次执行的隔离会话 id（不是用户主会话） */
   sessionId: string
@@ -20,6 +21,7 @@ export interface RoutineNotification {
 interface RoutineNotificationState {
   notifications: RoutineNotification[]
   receiveRoutineEvent: (event: RoutineRunEvent) => void
+  hydrate: (runs: RoutineNotification[]) => void
   clear: () => void
 }
 
@@ -36,6 +38,7 @@ export const useRoutineNotificationStore = create<RoutineNotificationState>((set
       const next: RoutineNotification = {
         runId: event.runId,
         routineId: event.routineId,
+        kind: event.kind ?? current?.kind ?? 'routine',
         botId: event.botId,
         sessionId: event.sessionId,
         instruction: event.instruction,
@@ -66,6 +69,24 @@ export const useRoutineNotificationStore = create<RoutineNotificationState>((set
       }
     })
   },
+
+  hydrate: (runs) => set((state) => {
+    const merged = new Map<string, RoutineNotification>()
+    for (const run of runs) merged.set(run.runId, run)
+    // A live event can arrive while the history request is in flight. Keep the
+    // live copy on conflict: it may be newer than the persisted snapshot.
+    for (const live of state.notifications) {
+      const historical = merged.get(live.runId)
+      if (!historical || live.phase !== 'started' || historical.phase === 'started') {
+        merged.set(live.runId, live)
+      }
+    }
+    return {
+      notifications: [...merged.values()].sort((a, b) =>
+        (b.finishedAt ?? b.startedAt ?? 0) - (a.finishedAt ?? a.startedAt ?? 0)
+      ).slice(0, MAX_NOTIFICATIONS),
+    }
+  }),
 
   clear: () => set({ notifications: [] }),
 }))

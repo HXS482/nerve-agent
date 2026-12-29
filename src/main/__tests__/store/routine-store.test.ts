@@ -104,4 +104,54 @@ describe('RoutineStore', () => {
     store.recordSweep(2000)
     expect(store.lastSweep()).toBe(2000)
   })
+
+  it('一次提醒触发后停用，未来时间才能创建', () => {
+    const at = Date.now() + 60_000
+    const r = store.create({
+      botId: 'bot_1', sessionId: 's1', instruction: '开会',
+      schedule: `at:${at}`, kind: 'reminder', createdBy: 'user',
+    })
+    expect(r.nextRunAt).toBe(at)
+    expect(r.kind).toBe('reminder')
+    store.advanceStamp(r.id, at)
+    expect(store.get(r.id)!.enabled).toBe(false)
+    expect(() => store.create({
+      botId: 'bot_1', sessionId: 's1', instruction: '过期',
+      schedule: `at:${Date.now() - 1}`, kind: 'reminder', createdBy: 'user',
+    })).toThrow(/未来|晚于|现在/)
+  })
+
+  it('同一计划时刻只能认领一次', () => {
+    const r = mk()
+    const input = {
+      routineId: r.id, botId: 'bot_1', kind: 'routine' as const,
+      scheduledFor: r.nextRunAt, instruction: r.instruction, schedule: r.schedule,
+    }
+    expect(store.claimRun(input).claimed).toBe(true)
+    expect(store.claimRun(input).claimed).toBe(false)
+    expect(store.listRuns()).toHaveLength(1)
+  })
+
+  it('重启时把中断的运行标成失败', () => {
+    const r = mk()
+    store.claimRun({
+      routineId: r.id, botId: 'bot_1', kind: 'routine',
+      scheduledFor: r.nextRunAt, instruction: r.instruction, schedule: r.schedule,
+    })
+    expect(store.recoverInterruptedRuns()).toHaveLength(1)
+    expect(store.listRuns()[0].status).toBe('failed')
+    expect(store.listRuns()[0].error).toContain('退出')
+  })
+
+  it('身份迁移同时收敛 routine 与历史运行', () => {
+    const r = mk()
+    store.claimRun({
+      routineId: r.id, botId: 'bot_1', kind: 'routine',
+      scheduledFor: r.nextRunAt, instruction: r.instruction, schedule: r.schedule,
+    })
+    expect(store.reassignBotIds('bot_canonical')).toBe(2)
+    expect(store.get(r.id)!.botId).toBe('bot_canonical')
+    expect(store.listRuns()[0].botId).toBe('bot_canonical')
+    expect(store.reassignBotIds('bot_canonical')).toBe(0)
+  })
 })

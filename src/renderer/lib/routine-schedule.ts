@@ -10,6 +10,7 @@ export type ScheduleSpec =
   | { kind: 'interval'; minutes: number }
   | { kind: 'daily'; hour: number; minute: number }
   | { kind: 'weekly'; days: number[]; hour: number; minute: number }
+  | { kind: 'at'; at: number }
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
@@ -32,6 +33,11 @@ export function parseSchedule(raw: string): ScheduleSpec | null {
     for (let d = Number(m[1]); d <= Number(m[2]); d++) days.push(d)
     return { kind: 'weekly', days, hour: Number(m[3]), minute: Number(m[4]) }
   }
+  if (s.startsWith('at:')) {
+    const at = Number(s.slice(3).trim())
+    if (!Number.isSafeInteger(at) || at <= 0) return null
+    return { kind: 'at', at }
+  }
   return null
 }
 
@@ -44,6 +50,7 @@ export function describeSchedule(raw: string): string {
     if (spec.minutes % 60 === 0) return `每 ${spec.minutes / 60} 小时`
     return `每 ${spec.minutes} 分钟`
   }
+  if (spec.kind === 'at') return formatWhen(spec.at)
   const time = hh(spec.hour, spec.minute)
   if (spec.kind === 'daily') return `每天 ${time}`
   // weekly
@@ -54,6 +61,7 @@ export function describeSchedule(raw: string): string {
 }
 
 function nextRunAt(spec: ScheduleSpec, afterMs: number): number {
+  if (spec.kind === 'at') return spec.at
   if (spec.kind === 'interval') {
     const step = spec.minutes * 60_000
     return (Math.floor(afterMs / step) + 1) * step
@@ -72,6 +80,7 @@ function nextRunAt(spec: ScheduleSpec, afterMs: number): number {
 export function upcomingRuns(schedule: string, now: number, n: number): number[] {
   const spec = parseSchedule(schedule)
   if (!spec) return []
+  if (spec.kind === 'at') return spec.at > now ? [spec.at] : []
   const out: number[] = []
   let cursor = now
   for (let i = 0; i < n; i++) {

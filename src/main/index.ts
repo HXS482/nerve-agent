@@ -1,5 +1,5 @@
 import './proxy-bootstrap' // 必须在最前面，全局代理 HTTP/HTTPS
-import { app, BrowserWindow, shell, ipcMain, protocol, net, Menu, screen } from 'electron'
+import { app, BrowserWindow, shell, ipcMain, protocol, net, Menu, screen, Notification } from 'electron'
 import { join, resolve } from 'path'
 import { homedir } from 'os'
 import { existsSync, statSync, createReadStream } from 'fs'
@@ -19,7 +19,9 @@ import { McpBridgeServer } from './mcp-bridge'
 import { RoutineStore } from './store/routine-store'
 import { BotRegistry } from './core/bot-registry'
 import { Scheduler } from './core/scheduler'
-import { injectSettingsEnv, getChannels, getProxy, getGatewayPublicAccess, getGatewayToken, loadMcpBridgeConfig, NERVE_DIR } from './settings'
+import { injectSettingsEnv, getChannels, getProxy, getGatewayPublicAccess, getGatewayToken, loadMcpBridgeConfig, NERVE_DIR, getAutomationSettings } from './settings'
+import { createNativeNotifier, focusMainWindow } from './core/notifications'
+import { FileSessionStore } from './session-store'
 import { MemoryTdaiCore } from './memory-tdai'
 import { OffloadBridge } from './offload-bridge'
 import { createTray } from './tray'
@@ -45,6 +47,10 @@ let quitDrain: ReturnType<typeof createQuitDrain> | null = null
 
 const MAIN_WINDOW_RADIUS = 19
 const MAIN_WINDOW_SHAPE_GUARD_RADIUS = 19
+const hasSingleInstanceLock = app.requestSingleInstanceLock()
+if (hasSingleInstanceLock) {
+  app.on('second-instance', () => focusMainWindow(currentMainWindow))
+}
 
 /** 上一次「手动最大化」前的窗口矩形；null = 当前没处在最大化状态 */
 let restoreBounds: Electron.Rectangle | null = null
@@ -179,7 +185,7 @@ function applyMainWindowShape(window: BrowserWindow) {
   window.setShape(buildRoundedWindowShape(width, height, MAIN_WINDOW_SHAPE_GUARD_RADIUS))
 }
 
-function createWindow(): BrowserWindow {
+function createWindow(startHidden = false): BrowserWindow {
   // 启动矩形跟着当前显示器算（见 initialWindowBounds）
   const initial = initialWindowBounds(screen.getPrimaryDisplay().workArea)
   const window = new BrowserWindow({
@@ -246,7 +252,7 @@ function createWindow(): BrowserWindow {
   // Re-apply DWM fix + show after page loads
   window.webContents.on('did-finish-load', () => {
     syncWindowChrome()
-    window.show()
+    if (!startHidden) window.show()
   })
 
   currentMainWindow = window
@@ -261,9 +267,19 @@ protocol.registerSchemesAsPrivileged([
   },
 ])
 
-app.whenReady().then(async () => {
+if (hasSingleInstanceLock) app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
-  const mainWindow = createWindow()
+  const launchAtLogin = process.argv.includes('--autostart')
+  const automationSettings = await getAutomationSettings()
+  // Always reconcile the OS registration, including turning it off if settings
+  // were edited externally; otherwise a stale autostart entry survives a disable.
+  app.setLoginItemSettings({
+    openAtLogin: automationSettings.launchAtLogin,
+    ...(process.platform === 'win32'
+      ? { path: process.execPath, args: automationSettings.launchAtLogin ? ['--autostart'] : [] }
+      : {}),
+  })
+  const mainWindow = createWindow(launchAtLogin && automationSettings.startMinimized)
 
   // 创建系统托盘 — 窗口关闭时最小化到托盘，不退出应用
   createTray(() => currentMainWindow)
@@ -290,18 +306,9 @@ app.whenReady().then(async () => {
     })
   }
 
-  // Initialize TencentDB memory system
-  // 记忆是附加能力：构造失败（没填 key、原生模块坏掉等）要降级成
-  // "记忆不可用"，不能让 whenReady 抛错 —— loadFile 在后面，
-  // 一抛窗口就永远空白（全新安装没填 key 时实测如此）。
+  // TencentDB memory is initialized below, after the canonical agent identity
+  // is known. It runs in the background and must not delay the UI.
   let memoryCore: MemoryTdaiCore | null = null
-  try {
-    memoryCore = new MemoryTdaiCore(projectDir, claude.getSettings())
-    memoryCore.initialize().catch((err) => console.error('[Nerve] MemoryTdaiCore init failed:', err))
-    claude.setMemoryCore(memoryCore)
-  } catch (err) {
-    console.error('[Nerve] 记忆系统初始化失败，本次运行无记忆:', err)
-  }
 
   // Initialize OffloadBridge (context compression for long conversations)
   const offloadSettings = claude.getSettings()
@@ -380,25 +387,87 @@ app.whenReady().then(async () => {
   // 原生模块 / JSON 目录都可能坏掉。routine 只是附加能力，初始化失败要降级成
   // "调度器不可用"，而不是让整个 whenReady 抛错 —— 那会留下一个没有 IPC 的窗口。
   let routineStore: RoutineStore | null = null
-  let schedulerBots: BotRegistry | null = null
+  let identityRegistry: BotRegistry | null = null
+  let canonicalAgentId = ''
+  try {
+    identityRegistry = await BotRegistry.create(join(NERVE_DIR, 'bots'))
+    canonicalAgentId = (await identityRegistry.getDefault()).id
+  } catch (err) {
+    console.error('[Nerve] 个人代理身份初始化失败:', err)
+  }
+  // Identity convergence is not an automation feature: a broken routines.db
+  // must not leave old session and memory ownership split across retired bots.
+  if (canonicalAgentId) {
+    try {
+      const sessionStore = await FileSessionStore.create(join(projectDir, '.nerve', 'sessions'))
+      await sessionStore.reassignBotIds(canonicalAgentId)
+    } catch (err) {
+      console.warn('[Nerve] session identity migration failed:', err)
+    }
+  }
+  // Memory is optional and can be slow on a large history. Never hold window
+  // creation, IPC, routines, or the scheduler behind it. Migrate legacy data
+  // before initialize(): at that point neither the background extraction
+  // pipeline nor recall/capture has a live handle on the files or database.
+  // Failures degrade to "memory unavailable"; they never break app startup.
+  void (async () => {
+    try {
+      const core = new MemoryTdaiCore(projectDir, claude.getSettings())
+      memoryCore = core
+      if (canonicalAgentId) await core.migrateLegacyAgentIds(canonicalAgentId)
+      await core.initialize()
+      claude.setMemoryCore(core)
+    } catch (err) {
+      console.error('[Nerve] 记忆系统初始化或身份迁移失败，本次运行无记忆:', err)
+    }
+  })()
   try {
     routineStore = RoutineStore.open(join(NERVE_DIR, 'routines.db'))
-    schedulerBots = await BotRegistry.create(join(NERVE_DIR, 'bots'))
+    if (canonicalAgentId) routineStore.reassignBotIds(canonicalAgentId)
   } catch (err) {
     console.error('[Nerve] routine 存储初始化失败，定时任务不可用:', err)
   }
+  const schedulerBots = identityRegistry
+  const notifier = createNativeNotifier({
+    showWindow: () => focusMainWindow(currentMainWindow),
+    onOpen: (run) => {
+      if (currentMainWindow && !currentMainWindow.isDestroyed()) {
+        currentMainWindow.webContents.send(IPC_CHANNELS.ROUTINE_OPEN_RUN, run.id)
+      }
+    },
+    isSupported: () => Notification.isSupported(),
+  })
   const scheduler = routineStore && schedulerBots
     ? new Scheduler({
         store: routineStore,
         bots: schedulerBots,
         dispatch: (d) => agentCore.runRoutine(d),
         notify: (event) => {
+          // Persisted run timeline is the source of truth after reload; the
+          // live event only updates an already-open renderer.
           if (currentMainWindow && !currentMainWindow.isDestroyed()) {
             currentMainWindow.webContents.send(IPC_CHANNELS.ROUTINE_EVENT, event)
           }
+          if (event.phase === 'completed' || event.phase === 'failed') {
+            const row = routineStore?.getRun(event.runId)
+            if (!row || row.notifiedAt) return
+            void getAutomationSettings().then((settings) => {
+              if (!settings.nativeNotifications) return
+              if (notifier.notify(row)) routineStore?.markRunNotified(row.id)
+            }).catch((err) => console.warn('[Nerve] native notification failed:', err))
+          }
+        },
+        deliverReminder: async (run) => {
+          // A recovered failed attempt may already have produced a native
+          // notification before its retry reuses the same run. Never show the
+          // same reminder twice; the retry still records completion below.
+          if (run.notifiedAt) return
+          const settings = await getAutomationSettings()
+          if (settings.nativeNotifications && notifier.notify(run)) routineStore?.markRunNotified(run.id)
         },
       })
     : null
+  scheduler?.recoverInterruptedRuns()
   scheduler?.start()
 
   // MCP Bridge
@@ -483,8 +552,15 @@ app.whenReady().then(async () => {
     quit: () => app.quit(),
     teardown: async () => {
       scheduler?.stop()
-      routineStore?.close()
-      agentCore.closeToolStores()
+      // A claimed reminder/routine must finish (or be recorded by an explicit
+      // synchronous shutdown) before closing the DB. If a model call exceeds
+      // the quit budget, leave the WAL handle open: the process is exiting and
+      // startup recovery will retry reminders.
+      const idle = scheduler ? await scheduler.waitForIdle(8_000) : true
+      if (idle) {
+        routineStore?.close()
+        agentCore.closeToolStores()
+      }
       await gateway.stop().catch((err) => { console.warn('[Nerve] gateway stop failed:', err) })
       await mcpBridge.stop().catch(() => {})
       await memoryCore?.destroy().catch(() => {})

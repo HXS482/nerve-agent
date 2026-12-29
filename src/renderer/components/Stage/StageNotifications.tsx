@@ -23,6 +23,9 @@ function brief(text: string, maxLength = 42): string {
 
 function toastContent(notification: RoutineNotification) {
   const schedule = describeSchedule(notification.schedule)
+  if (notification.kind === 'reminder') {
+    return { title: '提醒', description: brief(notification.instruction, 80) }
+  }
   if (notification.phase === 'started') {
     return {
       title: '定时任务开始执行',

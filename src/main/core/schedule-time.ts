@@ -5,6 +5,7 @@
  *   interval:<N>m      每 N 分钟，N >= MIN_INTERVAL_MINUTES
  *   daily:HH:mm        每天
  *   weekly:<d>-<d>:HH:mm  每周 [d1..d2] 天，d ∈ 0-6，0=周日
+ *   at:<epoch-ms>      只触发一次（提醒）
  */
 
 export const MIN_INTERVAL_MINUTES = 15
@@ -13,6 +14,7 @@ export type ScheduleSpec =
   | { kind: 'interval'; minutes: number }
   | { kind: 'daily'; hour: number; minute: number }
   | { kind: 'weekly'; days: number[]; hour: number; minute: number }
+  | { kind: 'at'; at: number }
 
 export type ParseResult =
   | { ok: true; value: ScheduleSpec }
@@ -61,11 +63,19 @@ export function parseSchedule(raw: string): ParseResult {
     for (let d = from; d <= to; d++) days.push(d)
     return { ok: true, value: { kind: 'weekly', days, hour, minute } }
   }
-  return { ok: false, error: '不支持的 schedule 格式。支持：interval:<N>m / daily:HH:mm / weekly:<d>-<d>:HH:mm' }
+  if (s.startsWith('at:')) {
+    const rawAt = s.slice('at:'.length).trim()
+    if (!/^\d{12,}$/.test(rawAt)) return { ok: false, error: 'at 格式应为 at:<毫秒时间戳>' }
+    const at = Number(rawAt)
+    if (!Number.isSafeInteger(at) || at <= 0) return { ok: false, error: 'at 时间戳非法' }
+    return { ok: true, value: { kind: 'at', at } }
+  }
+  return { ok: false, error: '不支持的 schedule 格式。支持：interval:<N>m / daily:HH:mm / weekly:<d>-<d>:HH:mm / at:<毫秒时间戳>' }
 }
 
 /** afterMs 之后（严格大于）的第一个到期时间戳 */
 export function nextRunAt(spec: ScheduleSpec, afterMs: number): number {
+  if (spec.kind === 'at') return spec.at
   if (spec.kind === 'interval') {
     const step = spec.minutes * 60_000
     // 严格大于：落在边界上时跳到下一档

@@ -61,4 +61,33 @@ describe('routine tools', () => {
     expect(store.get(mine.id)).toBeNull()
     expect((await tools['delete_routine'].execute({ id: other.id })).error).toBe('not found')
   })
+
+  it('create_reminder 接受带时区的 ISO 时间，并落成单次提醒', async () => {
+    const at = new Date(Date.now() + 60 * 60_000).toISOString()
+    const r = await tools['create_reminder'].execute({ instruction: '给妈妈打电话', at })
+    expect(r.error).toBeUndefined()
+    expect(r.kind).toBe('reminder')
+    expect(store.get(r.id)!.kind).toBe('reminder')
+    expect(store.get(r.id)!.sessionId).toBe('sess-1')
+    expect(r.nextRunAt).toBe(Date.parse(at))
+  })
+
+  it('create_reminder 拒绝过去时间与不带时区的本地时间', async () => {
+    expect((await tools['create_reminder'].execute({
+      instruction: '过期', at: new Date(Date.now() - 1000).toISOString(),
+    })).error).toContain('晚于现在')
+    expect((await tools['create_reminder'].execute({
+      instruction: '含糊', at: '2027-01-01T09:00:00',
+    })).error).toContain('时区')
+  })
+
+  it('单次提醒可改期，且不能改成重复任务', async () => {
+    const at = new Date(Date.now() + 60 * 60_000).toISOString()
+    const r = await tools['create_reminder'].execute({ instruction: '事项', at })
+    const next = new Date(Date.now() + 2 * 60 * 60_000).toISOString()
+    const changed = await tools['update_routine'].execute({ id: r.id, schedule: next })
+    expect(changed.error).toBeUndefined()
+    expect(store.get(r.id)!.nextRunAt).toBe(Date.parse(next))
+    expect((await tools['update_routine'].execute({ id: r.id, schedule: 'daily:09:00' })).error).toBeTruthy()
+  })
 })

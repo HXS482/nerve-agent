@@ -87,6 +87,20 @@ export function nowContext(now: number): string {
   ].join('\n')
 }
 
+export function autonomyContext(routineTurn = false): string {
+  const base = [
+    '你是一个持续陪伴用户的个人代理，不只是被动问答。',
+    '用户说“提醒我”“到点告诉我”“稍后记得”等未来承诺时，把相对时间换算为当前时区下的绝对时间，并调用 create_reminder；一次性提醒不调用 create_routine。',
+    '时间、时区或日期有歧义时先问一个简短问题，不要猜；创建成功后明确告诉用户具体会在什么时候触发。',
+    '只有确实需要重复执行的行为才用 create_routine。执行定时任务时，把它当作你主动承担的一轮工作：直接做事，给出简洁有用的结果，不要求用户再确认。',
+    '提醒和任务的创建、修改、删除以工具返回结果为准，不凭记忆宣称已经创建。',
+  ]
+  if (routineTurn) {
+    base.push('当前是自主触发的一轮：不要等待或要求用户确认，直接完成本轮目标；如确实需要用户决定，说明阻塞点并停下。')
+  }
+  return base.join('\n')
+}
+
 /** `daily:12:00` → `每天 12:00`；`weekly:1-5:18:00` → `每周一至周五 18:00` */
 export function describeSchedule(schedule: string): string {
   const s = (schedule ?? '').trim()
@@ -166,7 +180,7 @@ function clipInstruction(text: string): string {
  */
 export function dutyContext(botName: string, routines: readonly RoutineRow[], now: number): string {
   const active = routines.filter((r) => r.enabled !== false)
-  const lines: string[] = ['<duty>', `你在本工作台的岗位是「${botName}」。`]
+  const lines: string[] = ['<duty>', `作为「${botName}」，你承担的职责如下。`]
 
   if (active.length === 0) {
     lines.push('你名下没有登记任何例行任务。')

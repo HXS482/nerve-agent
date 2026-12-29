@@ -482,6 +482,25 @@ export function useClaude() {
     const unsubRoutineEvent = window.nerve.onRoutineEvent?.((event) => {
       useRoutineNotificationStore.getState().receiveRoutineEvent(event)
     })
+    void (window.nerve as any).routineRuns?.(100).then((runs: any[]) => {
+      if (!Array.isArray(runs)) return
+      useRoutineNotificationStore.getState().hydrate(runs
+        .filter((run) => run.status !== 'started' && run.status !== 'queued')
+        .map((run) => ({
+          runId: run.id,
+          routineId: run.routineId,
+          kind: run.kind ?? 'routine',
+          botId: run.botId,
+          sessionId: run.sessionId ?? '',
+          instruction: run.instruction,
+          schedule: run.schedule,
+          phase: run.status === 'completed' ? 'completed' : 'failed',
+          startedAt: run.startedAt ?? null,
+          finishedAt: run.finishedAt ?? null,
+          ...(run.error ? { error: run.error } : {}),
+          ...(run.summaryText ? { summaryText: run.summaryText } : {}),
+        })))
+    }).catch(() => {})
 
     const unsubHeartbeat = window.nerve.onHeartbeat(() => {
       lastHeartbeat.current = Date.now()

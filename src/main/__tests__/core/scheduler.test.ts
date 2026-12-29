@@ -107,22 +107,39 @@ describe('Scheduler', () => {
     expect(store.listByBot(bot.id)[0].consecutiveFailures).toBe(1)
   })
 
-  it('Bot 已删除的 routine 计入失败（否则它永远挂着一个到不了的下次触发时间）', async () => {
-    const bot = await bots.create({ name: 'temp' })
+  it('旧 Bot 已消失的 routine 仍由当前唯一身份执行', async () => {
+    const bot = { id: 'bot_retired' }
     const r = store.create({ botId: bot.id, sessionId: 's1', instruction: 'x', schedule: 'interval:15m', createdBy: 'model' })
     store.advanceStamp(r.id, Date.now() - 17 * 60_000)
-    await bots.remove(bot.id)
     const n = await mkSched().sweep()
     expect(n).toBe(1)
-    expect(store.get(r.id)!.consecutiveFailures).toBe(1)
-    expect(dispatched).toHaveLength(0)
-    expect(events).toEqual([
-      expect.objectContaining({
-        phase: 'failed',
-        routineId: r.id,
-        error: expect.stringContaining('不存在'),
-      }),
-    ])
+    expect(store.get(r.id)!.consecutiveFailures).toBe(0)
+    expect(dispatched).toHaveLength(1)
+    expect(events.map((event) => event.phase)).toEqual(['started', 'completed'])
+  })
+
+  it('启动恢复会重试执行中退出的单次提醒，不丢 occurrence', async () => {
+    const bot = await bots.getDefault()
+    const r = store.create({
+      botId: bot.id, sessionId: 's1', kind: 'reminder',
+      instruction: '吃药', schedule: `at:${Date.now() + 1000}`, createdBy: 'user',
+    })
+    ;(store as any).db.prepare('UPDATE routines SET next_run_at = ? WHERE id = ?')
+      .run(Date.now() - 1, r.id)
+    store.claimRun({
+      routineId: r.id, botId: bot.id, kind: 'reminder', scheduledFor: Date.now() - 1,
+      instruction: r.instruction, schedule: r.schedule, originSessionId: 's1',
+    })
+    let delivered = 0
+    const s = new Scheduler({
+      store, bots, dispatch: async () => true,
+      deliverReminder: async () => { delivered++ },
+    })
+    expect(s.recoverInterruptedRuns()).toBe(1)
+    await s.sweep()
+    expect(delivered).toBe(1)
+    expect(store.get(r.id)!.enabled).toBe(false)
+    expect(store.listRuns()).toHaveLength(1)
   })
 
   it('成功清零失败计数', async () => {
@@ -132,7 +149,9 @@ describe('Scheduler', () => {
     accept = false
     await mkSched().sweep()
     accept = true
-    store.advanceStamp(r.id, Date.now() - 17 * 60_000)
+    // 下一条尚未执行的 occurrence；不能复用上一条已经写进账本的 scheduledFor
+    ;(store as any).db.prepare('UPDATE routines SET next_run_at = ? WHERE id = ?')
+      .run(Math.floor(Date.now() / 1000) * 1000 - 90_000, r.id)
     await mkSched().sweep()
     expect(store.get(r.id)!.consecutiveFailures).toBe(0)
   })
@@ -150,5 +169,60 @@ describe('Scheduler', () => {
     s.stop()
     expect(s.isRunning).toBe(false)
     vi.useRealTimers()
+  })
+
+  it('长 routine 不阻塞其他到期任务', async () => {
+    const bot = await bots.getDefault()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const routine = store.create({
+      botId: bot.id, sessionId: 's1', instruction: '长任务',
+      schedule: 'interval:15m', createdBy: 'model',
+    })
+    const reminder = store.create({
+      botId: bot.id, sessionId: 's1', kind: 'reminder',
+      instruction: '喝水', schedule: `at:${Date.now() + 1000}`, createdBy: 'user',
+    })
+    store.advanceStamp(routine.id, Date.now() - 16 * 60_000)
+    const s = new Scheduler({
+      store, bots,
+      dispatch: async () => { await gate; return true },
+      deliverReminder: async () => { delivered.push('喝水') },
+    })
+    const delivered: string[] = []
+    const first = s.sweep()
+    // Let the long routine start, then make the reminder due.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    ;(store as any).db.prepare('UPDATE routines SET next_run_at = ? WHERE id = ?')
+      .run(Date.now() - 1, reminder.id)
+    await s.sweep()
+    expect(delivered).toEqual(['喝水'])
+    release()
+    await first
+  })
+
+  it('提醒投递失败后在下一轮重试，成功后只停用一次', async () => {
+    const bot = await bots.getDefault()
+    const r = store.create({
+      botId: bot.id, sessionId: 's1', kind: 'reminder',
+      instruction: '续费', schedule: `at:${Date.now() + 1000}`, createdBy: 'user',
+    })
+    ;(store as any).db.prepare('UPDATE routines SET next_run_at = ? WHERE id = ?')
+      .run(Date.now() - 1, r.id)
+    let attempts = 0
+    const s = new Scheduler({
+      store, bots,
+      dispatch: async () => true,
+      deliverReminder: async () => { if (++attempts === 1) throw new Error('offline') },
+    })
+    await s.sweep()
+    expect(store.get(r.id)!.enabled).toBe(true)
+    expect(store.listRuns()).toHaveLength(1)
+    expect(store.listRuns()[0].status).toBe('failed')
+    await s.sweep()
+    expect(store.get(r.id)!.enabled).toBe(false)
+    expect(store.listRuns()).toHaveLength(1)
+    expect(store.listRuns()[0].status).toBe('completed')
+    expect(attempts).toBe(2)
   })
 })

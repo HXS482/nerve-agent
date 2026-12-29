@@ -53,19 +53,18 @@ describe('botName 自我认知', () => {
     expect(p).not.toContain('<bot>')
   })
 
-  it('layer-order 说明 soul 里的名字是工作台名，自己的名字以 bot 层为准', () => {
+  it('soul 里的名字是最高优先级，不再被 bot 名字改写', () => {
     const p = composeSystemPrompt({ soul: 'S', botName: 'nerve' })
-    expect(p).toContain('你自己的名字以 bot 层为准')
+    expect(p).toContain('以 Soul 为准')
+    expect(p).not.toContain('工作台')
   })
 })
 
-  it('soul 旁边有名字冲突纠正，且明确否定「挂名」说法', () => {
+  it('soul 已定义身份时不注入旧 Bot 名字纠正', () => {
     const p = composeSystemPrompt({ soul: '你叫咕嘎', botName: 'nerve' })
-    const soulIdx = p.indexOf('</soul>')
-    const noteIdx = p.indexOf('<soul-name-note>')
-    expect(noteIdx).toBeGreaterThan(soulIdx)
-    expect(p).toContain('不是你的名字')
-    expect(p).toContain('「挂名」')
+    expect(p).not.toContain('<soul-name-note>')
+    expect(p).not.toContain('你的名字是「nerve」')
+    expect(p).toContain('你叫咕嘎')
   })
 
   it('没有 botName 时不产生 soul-name-note（避免无意义噪音）', () => {
