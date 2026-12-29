@@ -298,7 +298,7 @@ const SectionView = memo(function SectionView({
 
         {section.userText && (
           <div className="stage-section-prompt" title={section.userText}>
-            {section.userText.length > 160 ? `${section.userText.slice(0, 160)}…` : section.userText}
+            {section.userText}
           </div>
         )}
 

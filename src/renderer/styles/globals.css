@@ -970,12 +970,25 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
    内容直接落壁纸上，不套大容器：只有段首一枚小胶囊说「谁干的」，
    下面就是正文和产物。原来 masonry 卡片流换 Bot 就得换窗口，几句话拼不起来。 */
 .stage-canvas-stack {
+  --stage-type-answer: 15px;
+  --stage-type-prompt: 13px;
+  --stage-type-meta: 12px;
+  --stage-type-time: 11px;
+  --stage-leading-answer: 1.76;
+  --stage-leading-prompt: 1.65;
+  --stage-leading-meta: 1.4;
+  --stage-ink-shadow: 0 1px 10px rgba(0, 0, 0, 0.32);
+  --stage-prompt-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: 30px;
   width: 100%;
   max-width: min(100%, var(--conversation-max, 720px));
   margin: 0 auto;
+}
+[data-theme="light"] .stage-canvas-stack {
+  --stage-ink-shadow: none;
+  --stage-prompt-shadow: 0 1px 8px rgba(255, 255, 255, 0.55);
 }
 .stage-section {
   position: relative;
@@ -991,11 +1004,11 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
 .stage-section-head {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
   max-width: 100%;
-  margin-bottom: 12px;
-  padding: 3px 8px 3px 4px;
+  margin-bottom: 14px;
+  padding: 4px 9px 4px 5px;
   border-radius: 999px;
   background: var(--stage-glass);
   border: 1px solid var(--stage-border-faint);
@@ -1009,7 +1022,7 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
   transition: background 0.15s, border-color 0.15s;
 }
 .stage-section-head[data-thinking='true'] {
-  padding: 5px 10px 5px 5px;
+  padding: 5px 11px 5px 6px;
   max-width: min(460px, 92vw);
 }
 .stage-section-head:hover {
@@ -1032,7 +1045,8 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 10.5px;
+  font-size: var(--stage-type-meta);
+  line-height: var(--stage-leading-meta);
   color: var(--text-on-surface-variant);
 }
 /* 展开箭头：收起朝右，展开朝下 */
@@ -1047,6 +1061,8 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
 }
 /* 展开内容块：折叠时高度 0、透明度 0（motion 驱动，这里只兜底不溢出） */
 .stage-section-body {
+  min-width: 0;
+  display: flow-root;
   padding-left: 2px;
 }
 /* 画布工具栏：段多了才有（全部收起 / 全部展开） */
@@ -1100,30 +1116,30 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
   border-color: var(--stage-border);
 }
 .stage-section-fallback {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
   color: var(--text-on-surface);
   background: var(--stage-glass-strong);
 }
 .stage-section-name {
-  font-size: 11px;
+  font-size: var(--stage-type-meta);
   font-weight: 600;
   color: var(--text-on-surface);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.3;
+  line-height: var(--stage-leading-meta);
 }
 /* 交接答复：这段话不是本会话 Bot 说的，标出来免得读错人 */
 .stage-section-relay {
   flex-shrink: 0;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   padding: 1px 6px;
@@ -1135,10 +1151,10 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
 .stage-section-relay-tag {
   display: inline-flex;
   align-items: center;
-  margin-bottom: 6px;
-  padding: 1px 6px;
+  margin-bottom: 8px;
+  padding: 2px 7px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--text-outline);
@@ -1146,9 +1162,9 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
 }
 .stage-section-time {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--stage-type-time);
   color: var(--text-outline-variant);
-  line-height: 1.3;
+  line-height: var(--stage-leading-meta);
 }
 /* 在干活：一颗呼吸的小圆点，比整段转圈安静 */
 .stage-section-live {
@@ -1166,8 +1182,8 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
   overflow: hidden;
   display: inline-flex;
   align-items: center;
-  font-size: 10.5px;
-  line-height: 1.3;
+  font-size: var(--stage-type-meta);
+  line-height: var(--stage-leading-meta);
   color: var(--text-on-surface-variant);
   mask-image: linear-gradient(to right, transparent 0, black 8px, black calc(100% - 16px), transparent 100%);
   -webkit-mask-image: linear-gradient(to right, transparent 0, black 8px, black calc(100% - 16px), transparent 100%);
@@ -1195,56 +1211,209 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
 }
 /* 用户那一句：引文样式，提示这是这一段的来由 */
 .stage-section-prompt {
-  margin-bottom: 10px;
-  padding-left: 9px;
-  border-left: 2px solid var(--stage-border);
-  font-size: 12px;
-  line-height: 1.6;
+  margin-bottom: 16px;
+  padding: 3px 0 3px 12px;
+  border-left: 2px solid var(--stage-border-strong);
+  font-size: var(--stage-type-prompt);
+  line-height: var(--stage-leading-prompt);
   color: var(--text-on-surface-variant);
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4);
+  text-shadow: var(--stage-prompt-shadow);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: pre-wrap;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
-[data-theme="light"] .stage-section-prompt {
-  text-shadow: 0 1px 8px rgba(255, 255, 255, 0.55);
-}
 /* 正文：永远可见（这是这次改动的核心 —— 有产物也不许把话吞掉） */
-.stage-section-text {
-  margin-bottom: 12px;
-}
-.stage-section-text:last-child {
-  margin-bottom: 0;
-}
-.stage-section-text p {
-  margin: 0 0 0.55em;
-  font-size: 14px;
-  line-height: 1.85;
+.stage-canvas-stack .stage-section-text {
+  margin-bottom: 16px;
+  font-size: var(--stage-type-answer);
+  line-height: var(--stage-leading-answer);
   color: var(--text-on-surface);
-  /* 文字直接贴壁纸，靠阴影立住（与旧旁白层同一套观感） */
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
+  overflow-wrap: anywhere;
 }
-[data-theme="light"] .stage-section-text p {
-  text-shadow: none;
-}
-.stage-section-text p:last-child {
+.stage-canvas-stack .stage-section-text:last-child {
   margin-bottom: 0;
 }
-.stage-section-text pre {
-  border-radius: 10px;
+.stage-canvas-stack .stage-section-text :not(pre):not(pre *):not(code) {
+  text-shadow: var(--stage-ink-shadow) !important;
+}
+.stage-canvas-stack .prose.stage-section-text > :first-child {
+  margin-top: 0;
+}
+.stage-canvas-stack .prose.stage-section-text > :last-child {
+  margin-bottom: 0;
+}
+.stage-canvas-stack .prose.stage-section-text p {
+  margin: 0 0 0.82em;
+  font-size: inherit;
+  line-height: inherit;
+  text-wrap: pretty;
+}
+.stage-canvas-stack .prose.stage-section-text p:last-child {
+  margin-bottom: 0;
+}
+.stage-canvas-stack .prose.stage-section-text h1,
+.stage-canvas-stack .prose.stage-section-text h2,
+.stage-canvas-stack .prose.stage-section-text h3,
+.stage-canvas-stack .prose.stage-section-text h4,
+.stage-canvas-stack .prose.stage-section-text h5,
+.stage-canvas-stack .prose.stage-section-text h6 {
+  padding-bottom: 0;
+  border-bottom: none;
+  color: var(--text-on-surface);
+  font-weight: 650;
+  letter-spacing: -0.012em;
+  line-height: 1.38;
+  text-wrap: pretty;
+}
+.stage-canvas-stack .prose.stage-section-text h1 {
+  margin: 1.15em 0 0.5em;
+  font-size: 1.42em;
+}
+.stage-canvas-stack .prose.stage-section-text h2 {
+  margin: 1.25em 0 0.48em;
+  font-size: 1.26em;
+}
+.stage-canvas-stack .prose.stage-section-text h3 {
+  margin: 1.18em 0 0.42em;
+  font-size: 1.12em;
+}
+.stage-canvas-stack .prose.stage-section-text h4,
+.stage-canvas-stack .prose.stage-section-text h5,
+.stage-canvas-stack .prose.stage-section-text h6 {
+  margin: 1.05em 0 0.38em;
+  font-size: 1em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.stage-canvas-stack .prose.stage-section-text ul,
+.stage-canvas-stack .prose.stage-section-text ol {
+  margin: 0.72em 0;
+  padding-left: 1.45em;
+}
+.stage-canvas-stack .prose.stage-section-text li + li {
+  margin-top: 0.4em;
+}
+.stage-canvas-stack .prose.stage-section-text li > ul,
+.stage-canvas-stack .prose.stage-section-text li > ol {
+  margin: 0.38em 0;
+}
+.stage-canvas-stack .prose.stage-section-text li > p {
+  margin: 0.38em 0;
+}
+.stage-canvas-stack .prose.stage-section-text li > p:first-child {
+  margin-top: 0;
+}
+.stage-canvas-stack .prose.stage-section-text li > p:last-child {
+  margin-bottom: 0;
+}
+.stage-canvas-stack .prose.stage-section-text blockquote {
+  margin: 1.05em 0;
+  padding: 2px 0 2px 14px;
+  border: 0;
+  border-left: 2px solid var(--stage-border-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-on-surface-variant);
+  font-size: 0.96em;
+  font-style: normal;
+  line-height: 1.72;
+}
+.stage-canvas-stack .prose.stage-section-text blockquote p {
+  margin: 0;
+}
+.stage-canvas-stack .prose.stage-section-text a {
+  color: var(--accent-primary);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 42%, transparent);
+  text-underline-offset: 3px;
+  border-bottom: 0;
+}
+.stage-canvas-stack .prose.stage-section-text a:hover {
+  text-decoration-color: currentColor;
+}
+.stage-canvas-stack .prose.stage-section-text strong {
+  font-weight: 650;
+}
+.stage-canvas-stack .prose.stage-section-text hr {
+  margin: 1.8em 0;
+}
+.stage-canvas-stack .prose.stage-section-text :not(pre) > code {
+  padding: 0.12em 0.38em;
+  border: 1px solid var(--stage-border-faint);
+  border-radius: 5px;
+  background: var(--stage-glass-strong);
+  color: var(--text-on-surface);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.stage-canvas-stack .prose.stage-section-text pre {
+  margin: 0.95em 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: 12px;
   background: rgba(12, 16, 23, 0.82);
   border: 1px solid var(--stage-border-faint);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
 }
-[data-theme="light"] .stage-section-text pre {
+[data-theme="light"] .stage-canvas-stack .prose.stage-section-text pre {
   background: rgba(255, 255, 255, 0.82);
   border-color: var(--stage-border);
+}
+.stage-canvas-stack .prose.stage-section-text pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre;
+}
+.stage-canvas-stack .prose.stage-section-text table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 1.1em 0;
+  overflow-x: auto;
+  border: 1px solid var(--stage-border-faint);
+  border-radius: 10px;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.stage-canvas-stack .prose.stage-section-text th,
+.stage-canvas-stack .prose.stage-section-text td {
+  padding: 8px 12px;
+  vertical-align: top;
+}
+.stage-canvas-stack .prose.stage-section-text th[align="right"],
+.stage-canvas-stack .prose.stage-section-text td[align="right"] {
+  text-align: right;
+}
+.stage-canvas-stack .prose.stage-section-text th[align="center"],
+.stage-canvas-stack .prose.stage-section-text td[align="center"] {
+  text-align: center;
+}
+.stage-canvas-stack .prose.stage-section-text th {
+  background: var(--stage-glass-strong);
+  color: var(--text-on-surface-variant);
+  font-size: var(--stage-type-meta);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
 }
 .stage-section-cards {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 14px;
   align-items: flex-start;
+  margin-top: 2px;
 }
 /* 段内的卡片不再受 masonry 栏宽约束：图片卡按自身 --img-w，网页/代码卡吃满剩余宽度 */
 .stage-section-cards > .stage-card-slot {
@@ -1258,7 +1427,7 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
 .stage-section-waiting {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 12px;
   color: var(--text-on-surface-variant);
   padding: 4px 0 2px;
@@ -1299,11 +1468,12 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
 .stage-section-receipt {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 3px 9px;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--stage-type-meta);
+  line-height: var(--stage-leading-meta);
   color: var(--text-on-surface-variant);
   background: var(--stage-glass-strong);
   border: 1px solid var(--stage-border-faint);
@@ -2174,20 +2344,6 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
 }
 .narration-md p:last-child {
   margin-bottom: 0;
-}
-.stage-section-text {
-  font-size: 12px;
-  line-height: 1.65;
-}
-.stage-section-text p {
-  font-size: 12px;
-  line-height: 1.65;
-}
-.prose.stage-section-text table {
-  font-size: 11px;
-}
-.prose.stage-section-text th {
-  font-size: 10px;
 }
 .writing-card .narration-md p {
   text-shadow: none;
