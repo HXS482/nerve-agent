@@ -6,7 +6,7 @@
  */
 
 /**
- * 官方色板，取自 open-bot-avatar 的 studio（apps/site/src/studio/look.ts 的 PALETTE）。
+ * 官方色板，取自 Bloub 文档的形状/颜色表；挑色器仍使用六位 hex。
  *
  * 之前这里是一套自己配的柔和色，跟仓库对不上 —— 蓝色偏灰（#5B8DEF vs #1f7cf2），
  * 紫色/绿色也各差 30+ 的 RGB 距离，看着「不正」就是这个原因。整套换回官方值。
@@ -45,7 +45,7 @@ const BRIGHT_COLORS = AVATAR_PALETTE_NAMED
 export const AVATAR_PALETTE = AVATAR_COLORS
 
 /** 合法的头像材质。 */
-export const AVATAR_MATERIALS = ['flat', 'fluffy'] as const
+export const AVATAR_MATERIALS = ['flat', 'plush', 'sticker', 'matrix'] as const
 export type AiMaterial = (typeof AVATAR_MATERIALS)[number]
 
 /**
@@ -55,7 +55,24 @@ export type AiMaterial = (typeof AVATAR_MATERIALS)[number]
  * 「=== 'fluffy' ? 'fluffy' : 'flat'」这种三元容易各处写得不一样，收到这里统一判。
  */
 export function normalizeMaterial(value: unknown): AiMaterial {
-  return value === 'fluffy' ? 'fluffy' : 'flat'
+  if (value === 'fluffy') return 'plush'
+  return (AVATAR_MATERIALS as readonly unknown[]).includes(value)
+    ? (value as AiMaterial)
+    : 'flat'
+}
+
+export const AVATAR_EXPRESSIONS = [
+  'natural', 'focus', 'curious', 'unsure', 'smile',
+  'surprise', 'concern', 'firm', 'drowsy',
+] as const
+export type AvatarExpression = (typeof AVATAR_EXPRESSIONS)[number]
+
+export function normalizeMood(value: unknown): AvatarExpression {
+  if (value === 'neutral') return 'natural'
+  if (value === 'happy') return 'smile'
+  return (AVATAR_EXPRESSIONS as readonly unknown[]).includes(value)
+    ? (value as AvatarExpression)
+    : 'natural'
 }
 
 /** 按 id 散列取一个稳定颜色：同一个 Bot 每次刷新都是同一色。 */

@@ -658,7 +658,7 @@ export function setupIPC(window: BrowserWindow, claude: ClaudeService, gitServic
     return [canonical]
   })
 
-  ipcMain.handle(IPC_CHANNELS.BOT_UPDATE, async (_event, _id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; boundSkills?: string[]; boundMcp?: string[] }) =>
+  ipcMain.handle(IPC_CHANNELS.BOT_UPDATE, async (_event, _id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'plush' | 'sticker' | 'matrix' | 'fluffy'; avatarMood?: string; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; boundSkills?: string[]; boundMcp?: string[] }) =>
     (await botRegistry()).update((await (await botRegistry()).getDefault()).id, patch))
 
   const offSessionUpdated = claude.getAgentCore().onSessionUpdated((sessionId: string) => {

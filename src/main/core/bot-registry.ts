@@ -16,31 +16,26 @@ export interface BotInfo {
   /** 头像本体颜色，空 = 按 id 散列取默认色。 */
   avatarColor: string
   /**
-   * 头像形状 id（见 renderer/lib/bot-shapes.ts 的 SHAPE_IDS），空 = 按 id 散列。
-   *
-   * 存 id 而不是存整条 SVG path：path 有几百字符，塞进每个 Bot 的 JSON 里既难读
-   * 也没法在升级时统一换形状；id 是个稳定的短键，渲染层查表。
+   * 头像形状 id（Bloub ShapeId；旧 open-bot-avatar 的 id 也原样保留），
+   * 空 = 按 id 散列。渲染层对未知旧值做稳定回退。
    */
   avatarShape: string
   /**
-   * 头像材质：'flat' 平涂 / 'fluffy' 毛绒。
-   *
-   * 取代了原来的 `avatarOrb` 布尔量 —— 那个字段的 false 分支（emoji 方块）已删除，
-   * 现在两个选项都是同一套形状，只是材质不同。
+   * 头像材质（Bloub MaterialId）。旧版本写入的 'fluffy' 读取时映射为 'plush'。
    */
-  avatarMaterial: 'flat' | 'fluffy'
+  avatarMaterial: AvatarMaterial
   /**
-   * 头像表情：'neutral' 平眼 / 'happy' 笑眼。
+   * 头像表情（Bloub ExpressionId）。旧版本写入的 'neutral' / 'happy'
+   * 读取时分别映射为 'natural' / 'smile'。
    *
-   * 跟材质一样是「这只 Bot 长什么样」的一部分，所以存在 Bot 上而不是会话上。
-   * 不设时按运行状态走（done 时笑），设了就固定 —— 面板里挑好的脸不该被状态盖掉。
+   * 这是静态基础表情；运行状态仍由渲染层驱动。
    */
-  avatarMood: 'neutral' | 'happy'
+  avatarMood: string
   /**
    * 老字段，只读兼容。
    *
    * 以前 false = emoji 文字方块，那条渲染路径已经删掉；现在只用来迁移
-   * （false → fluffy）。新代码不要读写它，写操作会被 update() 主动清掉。
+   * （false → plush）。新代码不要读写它，写操作会被 update() 主动清掉。
    *
    * @deprecated 用 avatarMaterial
    */
@@ -52,6 +47,37 @@ export interface BotInfo {
   boundMcp: string[]
   createdAt: number
   updatedAt: number
+}
+
+export const AVATAR_MATERIALS = ['flat', 'plush', 'sticker', 'matrix'] as const
+export type AvatarMaterial = (typeof AVATAR_MATERIALS)[number]
+
+export const AVATAR_EXPRESSIONS = [
+  'natural', 'focus', 'curious', 'unsure', 'smile',
+  'surprise', 'concern', 'firm', 'drowsy',
+] as const
+
+export function normalizeAvatarMaterial(value: unknown): AvatarMaterial {
+  if (value === 'fluffy') return 'plush'
+  return (AVATAR_MATERIALS as readonly unknown[]).includes(value)
+    ? (value as AvatarMaterial)
+    : 'flat'
+}
+
+export function normalizeAvatarMood(value: unknown): string {
+  if (value === 'neutral') return 'natural'
+  if (value === 'happy') return 'smile'
+  return (AVATAR_EXPRESSIONS as readonly unknown[]).includes(value)
+    ? (value as string)
+    : 'natural'
+}
+
+type BotAvatarPatch = {
+  avatarColor?: string
+  avatarShape?: string
+  avatarMaterial?: AvatarMaterial | 'fluffy'
+  avatarMood?: string
+  avatarOrb?: boolean
 }
 
 export class BotRegistry {
@@ -84,17 +110,10 @@ export class BotRegistry {
       emoji: raw.emoji ?? '',
       avatarColor: raw.avatarColor ?? '',
       avatarShape: raw.avatarShape ?? '',
-      // 材质：新字段合法时以它为准（否则 update() 写下的值会被老字段顶掉）；
-      // 否则回退到老字段迁移 —— avatarOrb === false 当年是「emoji 方块」，
-      // 那条路已删，落到毛绒上（用户当初选的就是「不要平涂的球」）。
-      avatarMaterial:
-        raw.avatarMaterial === 'flat' || raw.avatarMaterial === 'fluffy' || raw.avatarMaterial === 'glass'
-          ? raw.avatarMaterial
-          : raw.avatarOrb === false
-            ? 'fluffy'
-            : 'flat',
-      // 表情：不认识的值一律落到 neutral，别让脏数据把头像画成没有眼睛
-      avatarMood: raw.avatarMood === 'happy' ? 'happy' : 'neutral',
+      avatarMaterial: normalizeAvatarMaterial(
+        raw.avatarMaterial ?? (raw.avatarOrb === false ? 'fluffy' : undefined),
+      ),
+      avatarMood: normalizeAvatarMood(raw.avatarMood),
       boundSkills: Array.isArray(raw.boundSkills)
         ? raw.boundSkills.filter((id): id is string => typeof id === 'string')
         : [],
@@ -180,7 +199,7 @@ export class BotRegistry {
     return this.reconcileCanonical()
   }
 
-  async create(input: { name: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; isDefault?: boolean; boundSkills?: string[]; boundMcp?: string[] }): Promise<BotInfo> {
+  async create(input: { name: string; group?: string; emoji?: string } & BotAvatarPatch & { instructions?: string; homeSessionId?: string; isDefault?: boolean; boundSkills?: string[]; boundMcp?: string[] }): Promise<BotInfo> {
     const now = Date.now()
     const bot: BotInfo = {
       id: `bot_${randomUUID()}`,
@@ -189,8 +208,10 @@ export class BotRegistry {
       emoji: input.emoji ?? '',
       avatarColor: input.avatarColor ?? '',
       avatarShape: input.avatarShape ?? '',
-      avatarMaterial: input.avatarMaterial ?? (input.avatarOrb === false ? 'fluffy' : 'flat'),
-      avatarMood: input.avatarMood === 'happy' ? 'happy' : 'neutral',
+      avatarMaterial: normalizeAvatarMaterial(
+        input.avatarMaterial ?? (input.avatarOrb === false ? 'fluffy' : undefined),
+      ),
+      avatarMood: normalizeAvatarMood(input.avatarMood),
       instructions: input.instructions ?? '',
       isDefault: input.isDefault ?? false,
       homeSessionId: input.homeSessionId ?? '',
@@ -203,14 +224,23 @@ export class BotRegistry {
     return bot
   }
 
-  async update(id: string, patch: Partial<Pick<BotInfo, 'name' | 'group' | 'emoji' | 'avatarColor' | 'avatarShape' | 'avatarMaterial' | 'avatarMood' | 'instructions' | 'homeSessionId' | 'boundSkills' | 'boundMcp'>>): Promise<BotInfo> {
+  async update(id: string, patch: Partial<Pick<BotInfo, 'name' | 'group' | 'emoji' | 'instructions' | 'homeSessionId' | 'boundSkills' | 'boundMcp'>> & BotAvatarPatch): Promise<BotInfo> {
     const bot = await this.read(id)
     if (!bot) throw new Error(`Bot not found: ${id}`)
-    const merged: BotInfo = { ...bot, ...patch, updatedAt: Date.now() }
-    // avatarOrb 只是迁移用的老字段。一旦写入了新字段，老字段留着就会在下次
-    // normalize 时把 avatarMaterial 又拽回 fluffy —— 显式删掉它。
+    const { avatarMaterial, avatarMood, avatarOrb, ...rest } = patch
+    const merged: BotInfo = {
+      ...bot,
+      ...rest,
+      ...(avatarMaterial !== undefined
+        ? { avatarMaterial: normalizeAvatarMaterial(avatarMaterial) }
+        : avatarOrb === false
+          ? { avatarMaterial: 'plush' }
+          : {}),
+      ...(avatarMood !== undefined ? { avatarMood: normalizeAvatarMood(avatarMood) } : {}),
+      updatedAt: Date.now(),
+    }
     delete (merged as { avatarOrb?: boolean }).avatarOrb
-    const updated: BotInfo = merged
+    const updated = this.normalize(merged)
     await writeFile(this.path(id), JSON.stringify(updated, null, 2), 'utf-8')
     return updated
   }

@@ -17,6 +17,7 @@ import { CardCoverFlow } from './CardCoverFlow'
 import { EmptyState } from '../EmptyState'
 import { BotAvatar } from '../BotList'
 import { Glass } from 'glisse'
+import { ToolIcon } from './ToolIcon'
 
 // ─── 可拖拽卡片（外层出生飞入，内层拖拽偏移） ───
 
@@ -167,37 +168,12 @@ const SectionText = memo(function SectionText({ text }: { text: string }) {
   )
 })
 
-// ─── 胶囊里的思考滚动条：只显示最新一行，超宽时横向循环 ───
+// ─── 思考状态：只显示图标，不露思考内容 ───
 
-function ThinkTicker({ text }: { text: string }) {
-  const lastLine = useMemo(() => {
-    const rows = text.split('\n').map((l) => l.trim()).filter(Boolean)
-    return rows[rows.length - 1] ?? ''
-  }, [text])
-  const wrapRef = useRef<HTMLSpanElement>(null)
-  const trackRef = useRef<HTMLSpanElement>(null)
-  const [scrolling, setScrolling] = useState(false)
-
-  // 一行装不下才滚：装得下就静止显示，避免短句也在晃
-  useLayoutEffect(() => {
-    const wrap = wrapRef.current
-    const track = trackRef.current
-    if (!wrap || !track) return
-    setScrolling(track.scrollWidth > wrap.clientWidth + 1)
-  }, [lastLine])
-
-  if (!lastLine) return null
+function ThinkTicker() {
   return (
-    <span ref={wrapRef} className="stage-section-think" aria-hidden>
-      <span
-        ref={trackRef}
-        className="stage-section-think-track"
-        data-scrolling={scrolling ? 'true' : undefined}
-      >
-        <span>{lastLine}</span>
-        {scrolling && <span className="stage-section-think-gap" aria-hidden />}
-        {scrolling && <span>{lastLine}</span>}
-      </span>
+    <span className="stage-section-think" title="思考中" role="img" aria-label="思考中">
+      <ToolIcon name="Bash" size={16} />
     </span>
   )
 }
@@ -274,7 +250,7 @@ const SectionView = memo(function SectionView({
           <span className="stage-section-fallback">{name.slice(0, 1).toUpperCase()}</span>
         )}
         <span className="stage-section-name">{name}</span>
-        {!collapsed && section.streaming && section.thinking && <ThinkTicker text={section.thinking} />}
+        {!collapsed && section.streaming && section.thinking && <ThinkTicker />}
         {summary && <span className="stage-section-summary">{summary}</span>}
         <span className="stage-section-time tabular-nums">{hhmm}</span>
         {section.streaming && <span className="stage-section-live" title="正在干活" />}
@@ -323,7 +299,6 @@ const SectionView = memo(function SectionView({
             <span className="stage-section-dot" />
             <span className="stage-section-dot" />
             <span className="stage-section-dot" />
-            <span>正在处理…</span>
           </div>
         )}
 
@@ -359,6 +334,8 @@ export function Stage({
   const isLoading = useChatStore((s) => s.isLoading)
   // 与输入栏共用同一上限：设置里的 Conversation width 一动，正文列同步收放
   const conversationWidth = useChatStore((s) => s.conversationWidth)
+  const conversationFontSize = useChatStore((s) => s.conversationFontSize)
+  const conversationSpacing = useChatStore((s) => s.conversationSpacing)
   const hiddenCardIds = useStageStore((s) => s.hiddenCardIds)
   const hideCard = useStageStore((s) => s.hideCard)
   /*
@@ -557,11 +534,13 @@ export function Stage({
         <div ref={canvasRef} className="stage-canvas flex-1 overflow-y-auto w-full" data-chat-scroll>
           <div
             className="stage-canvas-stack"
-            style={
-              conversationWidth > 0
+            style={{
+              ...(conversationWidth > 0
                 ? ({ '--conversation-max': `${conversationWidth}px` } as CSSProperties)
-                : undefined
-            }
+                : null),
+              '--conversation-font-size': `${conversationFontSize}px`,
+              '--conversation-spacing': conversationSpacing,
+            } as CSSProperties}
           >
             {visibleSections.length > 2 && (
               <div className="stage-canvas-tools">

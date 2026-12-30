@@ -321,6 +321,10 @@ export function useClaude() {
       }
     }).catch(() => {})
 
+    // Bot 列表是 Stage / 头像 / 定制台的共同数据源：在首屏同步阶段一起加载，
+    // 不依赖用户碰巧打开 RoutinesView 或某个抽屉。
+    void useRoutineStore.getState().loadBots()
+
     // Sync sessions from SDK
     syncSessions()
 

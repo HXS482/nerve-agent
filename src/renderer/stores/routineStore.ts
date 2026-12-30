@@ -32,12 +32,12 @@ export interface Bot {
   emoji: string
   /** 头像本体颜色；空 = 按 id 散列取默认色 */
   avatarColor: string
-  /** 头像形状 id，空 = 按 id 散列 */
+  /** 头像形状 id（Bloub ShapeId 或旧版兼容 id），空 = 按 id 散列 */
   avatarShape: string
-  /** 头像材质：'flat' 平涂 / 'fluffy' 毛绒 */
-  avatarMaterial: 'flat' | 'fluffy'
-  /** 头像表情：'neutral' 平眼 / 'happy' 笑眼。不设时按运行状态走 */
-  avatarMood: 'neutral' | 'happy'
+  /** 头像材质：flat / plush / sticker / matrix */
+  avatarMaterial: 'flat' | 'plush' | 'sticker' | 'matrix'
+  /** 头像基础表情（Bloub ExpressionId） */
+  avatarMood: string
   instructions: string
   isDefault: boolean
   homeSessionId: string
@@ -59,6 +59,8 @@ interface RoutineState {
   sweep: SweepStatus
   loading: boolean
   error: string | null
+  /** 首屏是否已经尝试加载过 Bot 列表；用于区分「加载失败」与「还没加载」 */
+  botsLoaded: boolean
 
   loadBots: () => Promise<void>
   loadRoutines: (botId: string, options?: { select?: boolean }) => Promise<void>
@@ -66,7 +68,7 @@ interface RoutineState {
   create: (input: { botId: string; sessionId: string; instruction: string; schedule: string; kind?: 'routine' | 'reminder' }, options?: { select?: boolean }) => Promise<boolean>
   setEnabled: (id: string, enabled: boolean, botId?: string, options?: { select?: boolean }) => Promise<void>
   remove: (id: string, botId?: string, options?: { select?: boolean }) => Promise<void>
-  saveBot: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; boundSkills?: string[] }) => Promise<void>
+  saveBot: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'plush' | 'sticker' | 'matrix' | 'fluffy'; avatarMood?: string; avatarOrb?: boolean; instructions?: string; boundSkills?: string[] }) => Promise<void>
   clearError: () => void
 }
 
@@ -86,17 +88,20 @@ export const useRoutineStore = create<RoutineState>((set, get) => ({
   sweep: { lastSweep: null, healthy: false },
   loading: false,
   error: null,
+  botsLoaded: false,
 
   loadBots: async () => {
     try {
       const bots = (await api().botList()) as Bot[]
       set({
         bots,
+        botsLoaded: true,
         // 没选过就用默认 Bot
         activeBotId: get().activeBotId ?? bots.find((b) => b.isDefault)?.id ?? bots[0]?.id ?? null,
       })
     } catch (err) {
-      set({ error: errText(err) })
+      console.error('[RoutineStore] loadBots failed:', err)
+      set({ botsLoaded: true, error: errText(err) })
     }
   },
 

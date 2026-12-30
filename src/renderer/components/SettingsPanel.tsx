@@ -4,10 +4,22 @@ import {
   Package, Plus, X, Eye, EyeOff,
 } from 'lucide-react'
 import { ClaudeConfig, GatewayChannel, ChannelPlatform, CHANNEL_FIELDS, CHANNEL_PLATFORM_LABELS, AutomationSettings } from '../../shared/types'
-import { useChatStore, CONVERSATION_WIDTH_MIN, CONVERSATION_WIDTH_MAX, STAGE_BG_BLUR_MAX } from '../stores/chatStore'
+import {
+  useChatStore,
+  CONVERSATION_WIDTH_MIN,
+  CONVERSATION_WIDTH_MAX,
+  CONVERSATION_FONT_SIZE_MIN,
+  CONVERSATION_FONT_SIZE_MAX,
+  CONVERSATION_FONT_SIZE_DEFAULT,
+  CONVERSATION_SPACING_MIN,
+  CONVERSATION_SPACING_MAX,
+  CONVERSATION_SPACING_DEFAULT,
+  STAGE_BG_BLUR_MAX,
+} from '../stores/chatStore'
 import { isVideoBg, isHtmlBg, htmlForIframe } from './Stage/StageBgMedia'
 
 import { Toggle } from './toggle'
+import { RangeSlider } from './liquid-glass/controls/RangeSlider'
 import {
   MCP_PLATFORM_PRESETS,
   MCP_PRESETS_BY_ID,
@@ -620,6 +632,10 @@ function GeneralTab({ config, onUpdateConfig, onOpenProjectPicker }: {
         <Row label="Conversation width" hint="Message text and the input bar share this limit." stack>
           <ConversationWidthControl />
         </Row>
+
+        <Row label="Conversation typography" hint="Adjust message text size and spacing between paragraphs and blocks." stack>
+          <ConversationTypographyControl />
+        </Row>
       </Section>
 
       <Section
@@ -628,6 +644,67 @@ function GeneralTab({ config, onUpdateConfig, onOpenProjectPicker }: {
       >
         <AutomationControls />
       </Section>
+    </div>
+  )
+}
+
+function ConversationTypographyControl() {
+  const fontSize = useChatStore((s) => s.conversationFontSize)
+  const setFontSize = useChatStore((s) => s.setConversationFontSize)
+  const spacing = useChatStore((s) => s.conversationSpacing)
+  const setSpacing = useChatStore((s) => s.setConversationSpacing)
+  const changed = fontSize !== CONVERSATION_FONT_SIZE_DEFAULT || spacing !== CONVERSATION_SPACING_DEFAULT
+
+  return (
+    <div>
+      <div className="flex items-center" style={{ gap: 12, marginBottom: 8 }}>
+        <span style={{ width: 48, fontSize: 12, color: 'var(--text-on-surface-variant)' }}>Text size</span>
+        <div className="settings-glass-slider flex-1">
+          <RangeSlider
+            value={fontSize}
+            onChange={setFontSize}
+            min={CONVERSATION_FONT_SIZE_MIN}
+            max={CONVERSATION_FONT_SIZE_MAX}
+            step={1}
+            size="sm"
+            hideHeader
+            ariaLabel="Conversation text size"
+          />
+        </div>
+        <span className="tabular-nums" style={{ width: 42, textAlign: 'right', fontSize: 11, color: 'var(--text-outline)' }}>
+          {fontSize}px
+        </span>
+      </div>
+      <div className="flex items-center" style={{ gap: 12 }}>
+        <span style={{ width: 48, fontSize: 12, color: 'var(--text-on-surface-variant)' }}>Spacing</span>
+        <div className="settings-glass-slider flex-1">
+          <RangeSlider
+            value={spacing}
+            onChange={setSpacing}
+            min={CONVERSATION_SPACING_MIN}
+            max={CONVERSATION_SPACING_MAX}
+            step={0.05}
+            size="sm"
+            hideHeader
+            ariaLabel="Conversation spacing"
+          />
+        </div>
+        <span className="tabular-nums" style={{ width: 42, textAlign: 'right', fontSize: 11, color: 'var(--text-outline)' }}>
+          {Math.round(spacing * 100)}%
+        </span>
+      </div>
+      {changed && (
+        <div style={{ marginTop: 8 }}>
+          <SecondaryButton
+            onClick={() => {
+              setFontSize(CONVERSATION_FONT_SIZE_DEFAULT)
+              setSpacing(CONVERSATION_SPACING_DEFAULT)
+            }}
+          >
+            Reset
+          </SecondaryButton>
+        </div>
+      )}
     </div>
   )
 }
@@ -673,24 +750,21 @@ function ConversationWidthControl() {
   const limited = conversationWidth > 0
   // 0（不限）落在滑杆量程之外，否则最左档会误读成 480px；拖到最左即回到不限
   const sliderValue = limited ? conversationWidth : CONVERSATION_WIDTH_MIN
-  const fill = ((sliderValue - CONVERSATION_WIDTH_MIN) / (CONVERSATION_WIDTH_MAX - CONVERSATION_WIDTH_MIN)) * 100
-
   return (
     <div>
       <div className="flex items-center" style={{ gap: 12 }}>
-        <input
-          type="range"
-          min={CONVERSATION_WIDTH_MIN}
-          max={CONVERSATION_WIDTH_MAX}
-          step={20}
-          value={sliderValue}
-          onChange={(e) => {
-            const v = Number(e.target.value)
-            setConversationWidth(v <= CONVERSATION_WIDTH_MIN ? 0 : v)
-          }}
-          className="settings-slider flex-1"
-          style={{ '--fill': `${fill}%` } as React.CSSProperties}
-        />
+        <div className="settings-glass-slider flex-1">
+          <RangeSlider
+            value={sliderValue}
+            onChange={(value) => setConversationWidth(value <= CONVERSATION_WIDTH_MIN ? 0 : value)}
+            min={CONVERSATION_WIDTH_MIN}
+            max={CONVERSATION_WIDTH_MAX}
+            step={20}
+            size="sm"
+            hideHeader
+            ariaLabel="Conversation width"
+          />
+        </div>
         <span
           className="tabular-nums"
           style={{ width: 54, textAlign: 'right', fontSize: 11, color: 'var(--text-outline)' }}
@@ -853,25 +927,25 @@ function StageBgPicker() {
 function StageBgBlurControl({ disabled }: { disabled: boolean }) {
   const stageBgBlur = useChatStore((s) => s.stageBgBlur)
   const setStageBgBlur = useChatStore((s) => s.setStageBgBlur)
-  const fill = (stageBgBlur / STAGE_BG_BLUR_MAX) * 100
-
   return (
     <div style={{ marginTop: 14, opacity: disabled ? 0.5 : 1 }}>
       <div className="flex items-center" style={{ gap: 12 }}>
         <span style={{ fontSize: 12, color: 'var(--text-on-surface-variant)', flexShrink: 0 }}>
           Blur
         </span>
-        <input
-          type="range"
-          min={0}
-          max={STAGE_BG_BLUR_MAX}
-          step={1}
-          value={stageBgBlur}
-          disabled={disabled}
-          onChange={(e) => setStageBgBlur(Number(e.target.value))}
-          className="settings-slider flex-1"
-          style={{ '--fill': `${fill}%` } as React.CSSProperties}
-        />
+        <div className="settings-glass-slider flex-1">
+          <RangeSlider
+            value={stageBgBlur}
+            onChange={setStageBgBlur}
+            min={0}
+            max={STAGE_BG_BLUR_MAX}
+            step={1}
+            size="sm"
+            hideHeader
+            disabled={disabled}
+            ariaLabel="Stage background blur"
+          />
+        </div>
         <span
           className="tabular-nums"
           style={{ width: 42, textAlign: 'right', fontSize: 11, color: 'var(--text-outline)' }}

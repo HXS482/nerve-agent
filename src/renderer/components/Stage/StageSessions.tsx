@@ -6,6 +6,7 @@ import { useChatStore } from '../../stores/chatStore'
 import { useStageStore } from '../../stores/stageStore'
 import { baseName } from '../../utils/projectPaths'
 import { sessionsForStageBot, sortSessionsByRecent } from '../../lib/botSessions'
+import { useRoutineStore } from '../../stores/routineStore'
 import { ProjectMenu } from './ProjectMenu'
 import { StageBotStudio } from './StageBotStudio'
 import type { Bot } from '../../stores/routineStore'
@@ -35,6 +36,8 @@ export function StageSessions({
   const messages = useChatStore((s) => s.messages)
   const currentSessionId = useChatStore((s) => s.currentSessionId)
   const deleteSession = useChatStore((s) => s.deleteSession)
+  const botsLoaded = useRoutineStore((s) => s.botsLoaded)
+  const botsError = useRoutineStore((s) => s.error)
   const [menuOpen, setMenuOpen] = useState(false)
   const [query, setQuery] = useState('')
 
@@ -212,7 +215,13 @@ export function StageSessions({
       </div>
 
       {/* 右侧定制台：这只 Bot 长什么样，改一眼就看见 */}
-      <StageBotStudio bot={studioBot} />
+      {!studioBot && !botsLoaded ? (
+        <div className="stage-studio stage-studio-empty">正在加载 Bot…</div>
+      ) : !studioBot && botsError ? (
+        <div className="stage-studio stage-studio-empty" title={botsError}>Bot 加载失败，请重试</div>
+      ) : (
+        <StageBotStudio bot={studioBot} />
+      )}
     </div>
   )
 }

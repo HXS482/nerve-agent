@@ -234,7 +234,7 @@ const api = {
   saveAutomationSettings: (patch: Partial<AutomationSettings>) =>
     ipcRenderer.invoke(IPC_CHANNELS.ROUTINE_SETTINGS_SAVE, patch),
   botList: () => ipcRenderer.invoke(IPC_CHANNELS.BOT_LIST),
-  botUpdate: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'fluffy'; avatarMood?: 'neutral' | 'happy'; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; boundSkills?: string[]; boundMcp?: string[] }) =>
+  botUpdate: (id: string, patch: { name?: string; group?: string; emoji?: string; avatarColor?: string; avatarShape?: string; avatarMaterial?: 'flat' | 'plush' | 'sticker' | 'matrix' | 'fluffy'; avatarMood?: string; avatarOrb?: boolean; instructions?: string; homeSessionId?: string; boundSkills?: string[]; boundMcp?: string[] }) =>
     ipcRenderer.invoke(IPC_CHANNELS.BOT_UPDATE, id, patch),
   // MCP Bridge
   mcpBridgeStatus: () => ipcRenderer.invoke(IPC_CHANNELS.MCP_BRIDGE_STATUS),

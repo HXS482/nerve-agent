@@ -6,13 +6,13 @@
  */
 
 /**
- * 头像的状态。渲染层把它映射成 open-bot-avatar 的 AvatarState：
+ * 头像的状态。渲染层把它映射成 Bloub 的 StateId / ExpressionId：
  *
  *   idle     → idle
- *   thinking → thinking   （三点脉动）
- *   busy     → working    （环带扫过身体）
- *   done     → done       （转几圈、丝带飞一下）
- *   error    → blocked    （身体换成感叹号）
+ *   thinking → think      （抬眼思考）
+ *   busy     → work       （低头扫视任务）
+ *   done     → smile + laugh 动作
+ *   error    → concern + shake 动作
  */
 export type BotStatus = 'idle' | 'thinking' | 'busy' | 'done' | 'error'
 

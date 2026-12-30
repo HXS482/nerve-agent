@@ -1,29 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import type { AvatarState } from 'open-bot-avatar'
+import type { MaterialId, StateId } from '@meowsora/bloub-react'
 import { BotAvatar } from '../BotList'
 import { MaterialPicker, MoodPicker } from '../AvatarPickers'
 import { ColorRow, ShapeGrid } from '../BotLookPicker'
 import { useRoutineStore, type Bot } from '../../stores/routineStore'
 import { SHAPES_BY_ID } from '../../lib/bot-shapes'
-import { botInk, normalizeMaterial } from '../../lib/bot-avatar'
+import { botInk, normalizeMaterial, normalizeMood, type AvatarExpression } from '../../lib/bot-avatar'
 
 /**
  * Stage 抽屉右侧的 Bot 定制台。
  *
- * 布局照 open-bot-avatar 的 Studio：头像占满中间，材质/表情在左上角，
+ * 布局照头像 Studio：头像占满中间，材质/表情在左上角，
  * 形状/颜色/名称在右上角，六种运行状态是一排标签。设置不再铺成半屏表单，
  * 默认只留「看这只 Bot」这一件事，需要改哪一项再把对应浮层叫出来。
  *
  * 保存仍然保持原来的显式语义：所有改动先在 preview 上生效，点保存才落盘。
  */
 
-const PREVIEW_STATES: readonly { value: AvatarState; label: string }[] = [
+const PREVIEW_STATES: readonly { value: StateId; label: string }[] = [
   { value: 'idle', label: '待机' },
-  { value: 'thinking', label: '思考' },
-  { value: 'working', label: '工作' },
-  { value: 'waiting', label: '等待' },
-  { value: 'blocked', label: '阻塞' },
-  { value: 'done', label: '完成' },
+  { value: 'think', label: '思考' },
+  { value: 'work', label: '工作' },
+  { value: 'listen', label: '倾听' },
+  { value: 'sleep', label: '休眠' },
+  { value: 'speak', label: '说话' },
 ]
 
 type Editor = 'name' | 'shape' | 'color' | null
@@ -71,9 +71,9 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
   const [name, setName] = useState('')
   const [color, setColor] = useState('')
   const [shape, setShape] = useState('')
-  const [material, setMaterial] = useState<'flat' | 'fluffy'>('flat')
-  const [mood, setMood] = useState<'neutral' | 'happy'>('neutral')
-  const [previewState, setPreviewState] = useState<AvatarState>('idle')
+  const [material, setMaterial] = useState<MaterialId>('flat')
+  const [mood, setMood] = useState<AvatarExpression>('natural')
+  const [previewState, setPreviewState] = useState<StateId>('idle')
   const [editor, setEditor] = useState<Editor>(null)
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState(0)
@@ -111,7 +111,7 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
         bot.avatarColor ?? '',
         bot.avatarShape ?? '',
         normalizeMaterial(bot.avatarMaterial),
-        bot.avatarMood ?? 'neutral',
+        normalizeMood(bot.avatarMood),
       ])
     : ''
 
@@ -121,7 +121,7 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
     setColor(bot.avatarColor ?? '')
     setShape(bot.avatarShape ?? '')
     setMaterial(normalizeMaterial(bot.avatarMaterial))
-    setMood(bot.avatarMood === 'happy' ? 'happy' : 'neutral')
+    setMood(normalizeMood(bot.avatarMood))
     setPreviewState('idle')
     setEditor(null)
     setSavedAt(0)
@@ -156,14 +156,14 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
       color !== (bot.avatarColor ?? '') ||
       shape !== (bot.avatarShape ?? '') ||
       material !== normalizeMaterial(bot.avatarMaterial) ||
-      mood !== (bot.avatarMood === 'happy' ? 'happy' : 'neutral')
+      mood !== normalizeMood(bot.avatarMood)
     )
   }, [bot, name, color, shape, material, mood])
 
   if (!bot) {
     return (
       <div className="stage-studio stage-studio-empty">
-        <span>左边选一只 Bot，这里就是它的样子</span>
+        <span>正在加载 Bot…</span>
       </div>
     )
   }
@@ -177,7 +177,7 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
     avatarMood: mood,
   }
   const ink = botInk(preview) ?? '#f4f4f4'
-  const shapeLabel = shape ? (SHAPES_BY_ID[shape]?.name ?? shape) : '自动'
+  const shapeLabel = shape ? (SHAPES_BY_ID[shape]?.name ?? '旧版形状（自动替换）') : '自动'
 
   const save = async () => {
     setSaving(true)
@@ -198,7 +198,7 @@ export function StageBotStudio({ bot }: { bot: Bot | null }) {
     setColor(bot.avatarColor ?? '')
     setShape(bot.avatarShape ?? '')
     setMaterial(normalizeMaterial(bot.avatarMaterial))
-    setMood(bot.avatarMood === 'happy' ? 'happy' : 'neutral')
+    setMood(normalizeMood(bot.avatarMood))
     setPreviewState('idle')
   }
 

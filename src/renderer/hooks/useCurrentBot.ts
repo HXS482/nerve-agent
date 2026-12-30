@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useChatStore } from '../stores/chatStore'
 import { useRoutineStore } from '../stores/routineStore'
 import { botInk } from '../lib/bot-avatar'
-import { SHAPES_BY_ID, shapeForBot } from '../lib/bot-shapes'
+import { normalizeShape, shapeForBot } from '../lib/bot-shapes'
 import { useBotStatus } from './useBotStatus'
 import type { BotStatus } from '../lib/botStatus'
 
@@ -34,7 +34,7 @@ export function useCurrentBot() {
 
   const shape = useMemo(() => {
     if (!bot) return shapeForBot('nerve')
-    return (bot.avatarShape && SHAPES_BY_ID[bot.avatarShape]) || shapeForBot(bot.id)
+    return normalizeShape(bot.avatarShape, bot.id)
   }, [bot])
 
   const ink = botInk(bot)
@@ -47,6 +47,6 @@ export function useCurrentBot() {
     shape,
     ink,
     status,
-    material: (bot?.avatarMaterial === 'fluffy' ? 'fluffy' : 'flat') as 'flat' | 'fluffy',
+    material: bot?.avatarMaterial ?? 'flat',
   }
 }

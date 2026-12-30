@@ -51,8 +51,8 @@ describe('BotRegistry 字段归一化', () => {
     // 真实的老板本文件里**根本没有** avatarMaterial 这个键，所以要把它删掉，
     // 而不是留着 create() 写进去的 'flat'（那会让「显式优先」这条规则先命中）
     patchRaw(bot.id, { avatarOrb: false, avatarMaterial: undefined })
-    expect((await reg.get(bot.id))!.avatarMaterial).toBe('fluffy')
-    expect((await reg.list()).find((b) => b.id === bot.id)!.avatarMaterial).toBe('fluffy')
+    expect((await reg.get(bot.id))!.avatarMaterial).toBe('plush')
+    expect((await reg.list()).find((b) => b.id === bot.id)!.avatarMaterial).toBe('plush')
   })
 
   it('avatarOrb=true / 缺省 的老 Bot 落到平涂', async () => {
@@ -85,5 +85,46 @@ describe('BotRegistry 字段归一化', () => {
     const bot = await reg.create({ name: 'x' })
     patchRaw(bot.id, { avatarMaterial: 'hairy' })
     expect((await reg.get(bot.id))!.avatarMaterial).toBe('flat')
+  })
+
+  it('旧版 fluffy 材质读取时迁移为 plush', async () => {
+    const bot = await reg.create({ name: 'x' })
+    patchRaw(bot.id, { avatarMaterial: 'fluffy' })
+    expect((await reg.get(bot.id))!.avatarMaterial).toBe('plush')
+  })
+
+  it('Bloub 的四种材质都能写入并保留', async () => {
+    for (const material of ['flat', 'plush', 'sticker', 'matrix'] as const) {
+      const bot = await reg.create({ name: material })
+      await reg.update(bot.id, { avatarMaterial: material })
+      expect((await reg.get(bot.id))!.avatarMaterial).toBe(material)
+    }
+  })
+
+  it('旧表情键迁移到 Bloub 表达式，非法值回退 natural', async () => {
+    const neutral = await reg.create({ name: 'neutral' })
+    patchRaw(neutral.id, { avatarMood: 'neutral' })
+    expect((await reg.get(neutral.id))!.avatarMood).toBe('natural')
+
+    const happy = await reg.create({ name: 'happy' })
+    patchRaw(happy.id, { avatarMood: 'happy' })
+    expect((await reg.get(happy.id))!.avatarMood).toBe('smile')
+
+    const invalid = await reg.create({ name: 'invalid' })
+    patchRaw(invalid.id, { avatarMood: 'angry' })
+    expect((await reg.get(invalid.id))!.avatarMood).toBe('natural')
+  })
+
+  it('update 写入旧材质/表情时返回值和落盘内容都已规范化', async () => {
+    const bot = await reg.create({ name: 'x' })
+    const updated = await reg.update(bot.id, {
+      avatarMaterial: 'fluffy',
+      avatarMood: 'happy',
+    })
+    expect(updated.avatarMaterial).toBe('plush')
+    expect(updated.avatarMood).toBe('smile')
+    const raw = JSON.parse(readFileSync(join(dir, 'bots', bot.id + '.json'), 'utf-8'))
+    expect(raw.avatarMaterial).toBe('plush')
+    expect(raw.avatarMood).toBe('smile')
   })
 })

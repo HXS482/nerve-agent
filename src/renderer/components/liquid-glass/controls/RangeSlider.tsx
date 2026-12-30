@@ -33,6 +33,10 @@ export type RangeSliderProps = {
   startIcon?: IconName | 'none'
   endIcon?: IconName | 'none'
   showValue?: boolean
+  /** Hide the built-in label/value header when the host supplies its own. */
+  hideHeader?: boolean
+  disabled?: boolean
+  ariaLabel?: string
   /** At rest: 1 (default) = a flat white pill, 0 = clear glass. Held, it is always clear glass. */
   restFrost?: number
   /** Size of the lens while held: 1 (default) is the full lens, down to 0.57, where it is no taller than the thumb at rest. Its optics shrink with it. */
@@ -71,6 +75,9 @@ export function RangeSlider({
   startIcon = 'none',
   endIcon = 'none',
   showValue = true,
+  hideHeader = false,
+  disabled = false,
+  ariaLabel,
   restFrost = 1,
   lensScale = 1,
   refraction = 37,
@@ -165,7 +172,7 @@ export function RangeSlider({
   const localX = (e: PointerEvent<HTMLDivElement>) => e.clientX - e.currentTarget.getBoundingClientRect().left
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || drag.current) return
+    if (disabled || e.button !== 0 || drag.current) return
     e.currentTarget.setPointerCapture(e.pointerId)
     sim.current.pressed = true
     const x = localX(e)
@@ -181,7 +188,7 @@ export function RangeSlider({
   }
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
-    if (!d || e.pointerId !== d.id) return
+    if (disabled || !d || e.pointerId !== d.id) return
     const dx = localX(e) - d.startX
     if (Math.abs(dx) > 3) d.moved = true
     setFraction(d.startFraction + dx / areaW)
@@ -196,8 +203,8 @@ export function RangeSlider({
   }
 
   return (
-    <Field data-theme={theme} className="flex w-full max-w-md flex-col gap-2">
-      {(label || showValue) && (
+    <Field data-theme={theme} data-disabled={disabled ? '' : undefined} className="flex w-full max-w-md flex-col gap-2">
+      {!hideHeader && (label || showValue) && (
         <div className="flex items-center justify-between px-1 text-[13px] font-medium">
           <FieldLabel className="text-neutral-900 dark:text-white">{label}</FieldLabel>
           {showValue && <GlassCounter value={current} format={{ maximumFractionDigits: 20 }} follow className="text-neutral-500" />}
@@ -211,7 +218,9 @@ export function RangeSlider({
         step={step}
         largeStep={(max - min) / 10}
         name={name}
-        className="flex items-center gap-4 text-neutral-500"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        className="flex items-center gap-3 text-neutral-500"
       >
         {startIcon !== 'none' && <Icon name={startIcon} size={Math.max(14, trackHeights[size] + 4)} className="relative z-10" />}
         <SliderTrack
@@ -220,7 +229,7 @@ export function RangeSlider({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          className="relative flex-1 cursor-grab touch-pan-y [-webkit-tap-highlight-color:transparent] rounded-full select-none active:cursor-grabbing has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-[#3291FF]"
+          className="relative flex-1 cursor-grab touch-pan-y [-webkit-tap-highlight-color:transparent] rounded-full select-none active:cursor-grabbing has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-[#3291FF] data-[disabled]:cursor-default"
           style={{ height: areaH }}
         >
           <canvas
@@ -248,7 +257,7 @@ export function RangeSlider({
             </span>
           )}
           {/* The thumb carries the input that takes focus; the canvas draws the glass. */}
-          <SliderThumb className="pointer-events-none size-px" />
+          <SliderThumb aria-label={ariaLabel ?? label} className="pointer-events-none size-px" />
         </SliderTrack>
         {endIcon !== 'none' && <Icon name={endIcon} size={Math.max(14, trackHeights[size] + 4)} className="relative z-10" />}
       </Slider>

@@ -8,6 +8,23 @@ export const CONVERSATION_WIDTH_MIN = 480
 export const CONVERSATION_WIDTH_MAX = 1280
 /** Stage 壁纸模糊量程（px）：再高壁纸就只剩一团色块，认不出是什么图了 */
 export const STAGE_BG_BLUR_MAX = 40
+/** 会话正文字号量程（px） */
+export const CONVERSATION_FONT_SIZE_MIN = 12
+export const CONVERSATION_FONT_SIZE_MAX = 20
+export const CONVERSATION_FONT_SIZE_DEFAULT = 15
+/** 会话正文段落/块间距倍率 */
+export const CONVERSATION_SPACING_MIN = 0.75
+export const CONVERSATION_SPACING_MAX = 1.5
+export const CONVERSATION_SPACING_DEFAULT = 1
+
+export function clampConversationFontSize(value: number): number {
+  return Math.min(CONVERSATION_FONT_SIZE_MAX, Math.max(CONVERSATION_FONT_SIZE_MIN, Math.round(value)))
+}
+
+export function clampConversationSpacing(value: number): number {
+  const clamped = Math.min(CONVERSATION_SPACING_MAX, Math.max(CONVERSATION_SPACING_MIN, value))
+  return Math.round(clamped * 20) / 20
+}
 
 export interface Session {
   id: string
@@ -65,6 +82,10 @@ interface ChatState {
 
   /** 会话内容宽度上限（px）：消息正文与底部输入栏共享同一个上限；0 = 不限制，跟随窗口 */
   conversationWidth: number
+  /** 会话正文字号（px） */
+  conversationFontSize: number
+  /** 会话正文段落与块间距倍率 */
+  conversationSpacing: number
 
   // Sessions
   sessions: Session[]
@@ -120,6 +141,8 @@ interface ChatState {
   setProfileAvatar: (avatar: string | null) => void
   /** 设置会话内容宽度上限（px，0 = 不限制） */
   setConversationWidth: (width: number) => void
+  setConversationFontSize: (size: number) => void
+  setConversationSpacing: (spacing: number) => void
 
   // Session actions
   addSession: (session: Session) => void
@@ -164,6 +187,8 @@ export const useChatStore = create<ChatState>()(
       profileName: '',
       profileAvatar: null,
       conversationWidth: 0,
+      conversationFontSize: CONVERSATION_FONT_SIZE_DEFAULT,
+      conversationSpacing: CONVERSATION_SPACING_DEFAULT,
 
       // Sessions state
       sessions: [],
@@ -254,6 +279,8 @@ export const useChatStore = create<ChatState>()(
       setProfileAvatar: (avatar) => set({ profileAvatar: avatar }),
       setConversationWidth: (width) =>
         set({ conversationWidth: Math.min(CONVERSATION_WIDTH_MAX, Math.max(0, Math.round(width))) }),
+      setConversationFontSize: (size) => set({ conversationFontSize: clampConversationFontSize(size) }),
+      setConversationSpacing: (spacing) => set({ conversationSpacing: clampConversationSpacing(spacing) }),
 
       // Session actions
       addSession: (session) =>
@@ -307,6 +334,8 @@ export const useChatStore = create<ChatState>()(
         profileName: state.profileName,
         profileAvatar: state.profileAvatar,
         conversationWidth: state.conversationWidth,
+        conversationFontSize: state.conversationFontSize,
+        conversationSpacing: state.conversationSpacing,
         sessions: state.sessions,
         sessionModes: state.sessionModes,
         config: state.config,
@@ -320,6 +349,14 @@ export const useChatStore = create<ChatState>()(
             const t = state.theme === 'light' ? 'light' : 'dark'
             state.theme = t
             document.documentElement.setAttribute('data-theme', t)
+          }
+          if (state) {
+            state.conversationFontSize = clampConversationFontSize(
+              state.conversationFontSize ?? CONVERSATION_FONT_SIZE_DEFAULT,
+            )
+            state.conversationSpacing = clampConversationSpacing(
+              state.conversationSpacing ?? CONVERSATION_SPACING_DEFAULT,
+            )
           }
         }
       },
