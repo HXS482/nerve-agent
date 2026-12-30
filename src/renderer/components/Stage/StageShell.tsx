@@ -141,7 +141,7 @@ export function StageShell({ claude, onOpenSettings }: Props) {
       <div className="stage-topbar" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
         <div className="stage-topbar-left" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           {/* 交通灯。模型岛已移到底部输入胶囊内 */}
-          <TrafficLights style={{ marginRight: '8px' }} />
+          <TrafficLights style={{ marginRight: '-4px' }} />
           {/* 会话入口：紧贴交通灯右侧（与参考分支 .stage-window-controls 的排布一致） */}
           <button
             className="stage-icon-btn"

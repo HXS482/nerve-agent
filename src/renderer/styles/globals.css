@@ -894,7 +894,7 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
    亮色是实一档的白玻璃 + 深色发丝线压亮纸面，换主题整套跟随 */
 :root {
   --stage-paper: #030303;
-  --stage-sidebar-surface: #0b0c0f;
+  --stage-sidebar-surface: #1f1f1f;
   --stage-frame: #0a0a0a;
   --stage-frost: rgba(255, 255, 255, 0.03);
   --stage-ring: rgba(255, 255, 255, 0.22);
@@ -1326,15 +1326,23 @@ html[data-theme="dark"] .stage-bot-badge[data-glass-host] {
   margin: calc(1.8em * var(--stage-space)) 0;
 }
 .stage-canvas-stack .prose.stage-section-text :not(pre) > code {
-  padding: 0.12em 0.38em;
-  border: 1px solid var(--stage-border-faint);
-  border-radius: 5px;
-  background: var(--stage-glass-strong);
+  padding: 0.08em 0.42em 0.12em;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text-on-surface) 11%, transparent);
   color: var(--text-on-surface);
   font-family: var(--font-mono);
-  font-size: 0.88em;
-  line-height: 1.5;
+  font-size: 0.94em;
+  font-weight: 500;
+  line-height: 1.35;
   overflow-wrap: anywhere;
+}
+[data-theme="light"] .stage-canvas-stack .prose.stage-section-text :not(pre) > code {
+  background: #e6e6e6;
+  color: #303134;
+}
+[data-theme="dark"] .stage-canvas-stack .prose.stage-section-text :not(pre) > code {
+  background: rgba(255, 255, 255, 0.11);
 }
 .stage-canvas-stack .prose.stage-section-text pre {
   margin: calc(0.95em * var(--stage-space)) 0;
@@ -5532,248 +5540,6 @@ html[data-window-maximized='true'] .result-output-panel {
   0%, 100% { opacity: 0.45; }
   50% { opacity: 1; }
 }
-/* ===== 派工回执（目标 Bot 自己的窗口）：只有一条「已完成来自谁的委派」 =====
-   这一屏本来就该是空的：B 只是被派去干活，没跟用户说话。给它一段正文反而像自言自语。 */
-.stage-receipts {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-  z-index: 20;
-}
-.stage-receipt {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--stage-glass-strong, rgba(24, 24, 28, 0.72));
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  border: 1px solid var(--stage-border);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
-  pointer-events: auto;
-}
-.stage-receipt-ico {
-  flex: 0 0 16px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #06231a;
-  background: #34d399;
-}
-.stage-receipt-text {
-  font-size: 12px;
-  color: var(--text-on-surface-variant);
-  white-space: nowrap;
-}
-.stage-receipt-text b {
-  font-weight: 600;
-  color: var(--text-on-surface);
-}
-
-/* ===== 派工栏（Stage 右缘）：我派出去的 Bot 正在/已经干完的活 =====
-   与左侧 .stage-actbar 对称：左=这一轮在做什么动作，右=这一轮请谁干活。
-   刻意避开右上角 todo 卡（top:46 / right:20）和右下角时间轴（right:40），
-   垂直居中，所以定在 top:46% 而不是贴边。 */
-/* 右缘是一条竖轨道：导航轨贴右 20–48px，派工栏让到它左边，避免遮挡与点击抢占 */
-.stage-delegations {
-  position: absolute;
-  right: 58px;
-  top: 46%;
-  transform: translateY(-50%);
-  z-index: 25;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: center;
-  pointer-events: none;
-}
-.stage-deleg-item {
-  position: relative;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  cursor: pointer;
-  pointer-events: auto;
-  background: none;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.26));
-  transition: transform 0.15s, filter 0.2s;
-}
-.stage-deleg-item:hover {
-  transform: translateX(-2px);
-  filter: drop-shadow(0 3px 9px rgba(0, 0, 0, 0.34));
-}
-.stage-deleg-face {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.18s ease;
-}
-.stage-deleg-item:hover .stage-deleg-face {
-  transform: scale(1.06);
-}
-.stage-deleg-fallback {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-on-surface-variant);
-}
-/* 正在跑：不套圆底，直接让头像自己发光呼吸（阴影跟着头像轮廓走）。
-   发光挂在 face 上而不是 item 上，这样 hover 的投影不会被动画覆盖掉。 */
-.stage-deleg-item[data-status="running"] .stage-deleg-face {
-  animation: deleg-breathe 2s ease-in-out infinite;
-}
-@keyframes deleg-breathe {
-  0%, 100% {
-    filter: drop-shadow(0 0 0 rgba(96, 165, 250, 0));
-  }
-  50% {
-    filter: drop-shadow(0 0 7px rgba(96, 165, 250, 0.9));
-  }
-}
-/* 完成 / 失败：状态只由右上角徽标表达，头像本身不加圈不加框 */
-/* 右上角完成徽标：emoji 优先（Bot 自己挑的那个），没有就是一只对勾 */
-.stage-deleg-badge {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  color: #06231a;
-  background: #34d399;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.28), 0 1px 4px rgba(0, 0, 0, 0.3);
-  pointer-events: none;
-}
-.stage-deleg-badge[data-outcome="error"] {
-  color: #2a0708;
-  background: #ff8b8b;
-}
-.stage-deleg-badge[data-kind="emoji"] {
-  /* Bot 自带 emoji：直接当贴纸压在头像角上，不套色块 —— 再套一层就等于
-     又把「完成」画成了另一颗圆形容器。描边影子保证浅色背景上也不糊。 */
-  min-width: 0;
-  height: auto;
-  padding: 0;
-  font-size: 13px;
-  background: none;
-  box-shadow: none;
-  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.75)) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
-}
-/* 未读：徽标外再点一颗小绿点，切回 Stage 时一眼看到「有新结果」 */
-.stage-deleg-item[data-unseen="true"]::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  left: -1px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent-primary);
-  box-shadow: 0 0 6px var(--accent-primary);
-}
-.stage-deleg-more {
-  min-width: 26px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  border: 0;
-  background: none;
-  color: var(--text-outline);
-  font-size: 10px;
-  font-weight: 600;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: color 0.15s;
-}
-.stage-deleg-more:hover {
-  color: var(--text-on-surface);
-}
-
-/* ===== 交接完成的短提示（底部居中，输入胶囊之上） ===== */
-.stage-whisper {
-  position: absolute;
-  /* 居中用 left/right 0 + margin auto，不用 translateX：
-     motion 动画会写 transform 做 y/scale，两者抢同一个属性会把居中甩掉。 */
-  left: 0;
-  right: 0;
-  margin: 0 auto;
-  width: fit-content;
-  z-index: 36;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(560px, 74vw);
-  padding: 7px 12px;
-  border-radius: 999px;
-  cursor: pointer;
-  /* 容器本身就是 glisse 的 <Glass>，材质全部由它负责。这里只留几何 ——
-     千万别再写 background / border / box-shadow：任一属性都会盖掉
-     组件自己画的底色、发丝边和投影。 */
-  text-align: left;
-}
-.stage-whisper-ico {
-  flex: 0 0 16px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  font-weight: 700;
-  color: #06231a;
-  background: #34d399;
-}
-.stage-whisper[data-outcome="error"] .stage-whisper-ico {
-  color: #2a0708;
-  background: #ff8b8b;
-}
-.stage-whisper-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  color: var(--text-on-surface-variant);
-}
-.stage-whisper-text b {
-  color: var(--text-on-surface);
-  font-weight: 600;
-}
-.stage-whisper-preview {
-  color: var(--text-outline);
-}
-.stage-whisper-action {
-  flex: 0 0 auto;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--accent-primary);
-}
-
 /* ===== Chat scroll: 顶部渐隐（多段缓动，避免线性渐变的生硬感） ===== */
 [data-chat-scroll] {
   -webkit-mask-image: linear-gradient(to bottom,

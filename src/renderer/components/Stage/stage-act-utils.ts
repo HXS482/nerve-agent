@@ -85,26 +85,3 @@ export function listActs(
     }
   })
 }
-
-/**
- * 现在该重点展示哪一条。
- *
- * 优先未完成的最后一条（正在跑 / 等人）；全部结束就退回最后一条，
- * 让动作条在收尾时仍能说一句「刚做完什么」而不是瞬间消失。
- */
-export function currentAct(acts: StageAct[]): StageAct | null {
-  for (let i = acts.length - 1; i >= 0; i--) {
-    if (acts[i].status === 'running' || acts[i].status === 'pending') return acts[i]
-  }
-  return acts.length > 0 ? acts[acts.length - 1] : null
-}
-
-/**
- * 动作条上方的历史轨迹：按发生顺序排，最多 count 条，不含当前这条。
- * 最新的紧贴「现在」那一行 —— 像终端的输出，越往下越新，眼睛不用逆着读。
- */
-export function trailActs(acts: StageAct[], count = 3): StageAct[] {
-  const cur = currentAct(acts)
-  const rest = cur ? acts.filter((a) => a.id !== cur.id) : acts.slice()
-  return rest.slice(-count)
-}

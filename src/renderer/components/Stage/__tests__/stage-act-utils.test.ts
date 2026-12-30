@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ContentBlock } from '../../../../shared/types'
-import { listActs, currentAct, trailActs, toolVerb } from '../stage-act-utils'
+import { listActs, toolVerb } from '../stage-act-utils'
 
 const think = (t: string): ContentBlock => ({ type: 'thinking', thinking: t })
 const tuse = (name: string, id: string, input?: Record<string, unknown>): ContentBlock =>
@@ -60,45 +60,5 @@ describe('listActs', () => {
   it('ignores thinking and reasoning when listing actions', () => {
     const acts = listActs([think('hmm'), tuse('Read', '1'), tres('1')])
     expect(acts).toHaveLength(1)
-  })
-})
-
-describe('currentAct', () => {
-  it('prefers the last unfinished action', () => {
-    const acts = listActs([
-      tuse('Read', '1'), tres('1'),
-      tuse('Bash', '2', { command: 'ls' }),
-    ])
-    expect(currentAct(acts)?.id).toBe('2')
-  })
-
-  it('falls back to the last action once everything finished', () => {
-    const acts = listActs([tuse('Read', '1'), tres('1'), tuse('Bash', '2'), tres('2')])
-    expect(currentAct(acts)?.id).toBe('2')
-  })
-
-  it('returns null for an empty list', () => {
-    expect(currentAct([])).toBeNull()
-  })
-})
-
-describe('trailActs', () => {
-  it('excludes the current action and keeps chronological order', () => {
-    const acts = listActs([
-      tuse('Read', '1'), tres('1'),
-      tuse('Bash', '2'), tres('2'),
-      tuse('Edit', '3', { file_path: 'x.ts' }),
-    ])
-    expect(trailActs(acts, 3).map((a) => a.id)).toEqual(['1', '2'])
-  })
-
-  it('caps the number of trail rows', () => {
-    const acts = listActs([
-      tuse('Read', '1'), tres('1'),
-      tuse('Bash', '2'), tres('2'),
-      tuse('Edit', '3'), tres('3'),
-      tuse('Grep', '4'), tres('4'),
-    ])
-    expect(trailActs(acts, 2)).toHaveLength(2)
   })
 })

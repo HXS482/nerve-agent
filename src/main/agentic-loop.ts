@@ -82,7 +82,7 @@ const THINKING_BUDGET_BY_EFFORT: Record<string, number> = {
  * 显式请求思考。
  *
  * 推理模型（DeepSeek V4.1 这类）只有请求里带 thinking 才吐 reasoning；不请求时
- * 网关返回纯文本，前端 ThinkSpot 拿不到任何思考内容。output_config.effort 是
+ * 网关返回纯文本，前端拿不到任何思考内容。output_config.effort 是
  * 深度旋钮，thinking 只负责开关。
  */
 function thinkingParams(effort: string | undefined, maxTokens: number): Record<string, unknown> | null {
