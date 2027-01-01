@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync } from 'fs'
+import { mkdtempSync, mkdirSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { RoutineStore } from '../store/routine-store'
@@ -16,6 +16,7 @@ describe('routine tools', () => {
       getSession: () => ({ sessionId: 'sess-1', botId: 'bot_1' }),
       // 测试里不接真实会话存储：请求什么就返回什么（空串 → 空，触发"没有可投递会话"分支）
       resolveSession: async (requested: string) => requested,
+      getCwd: () => dir,
     })
   })
   afterEach(() => { store.close(); rmSync(dir, { recursive: true, force: true }) })
@@ -89,5 +90,46 @@ describe('routine tools', () => {
     expect(changed.error).toBeUndefined()
     expect(store.get(r.id)!.nextRunAt).toBe(Date.parse(next))
     expect((await tools['update_routine'].execute({ id: r.id, schedule: 'daily:09:00' })).error).toBeTruthy()
+  })
+
+  it('create_watch 成功并落 triggerType=file', async () => {
+    const sub = join(dir, 'watched')
+    mkdirSync(sub)
+    const r = await tools['create_watch'].execute({ path: sub, instruction: '文件改了就跑测试', events: ['change', 'create'] })
+    expect(r.error).toBeUndefined()
+    expect(r.triggerType).toBe('file')
+    expect(r.path).toBe(sub)
+    expect(r.events).toEqual(['change', 'create'])
+    const row = store.get(r.id)!
+    expect(row.triggerType).toBe('file')
+    expect(store.listByTrigger('file')).toHaveLength(1)
+  })
+
+  it('create_watch 拒绝非法路径与重复路径', async () => {
+    const sub = join(dir, 'watched')
+    mkdirSync(sub)
+    const bad = await tools['create_watch'].execute({ path: join(dir, 'missing'), instruction: 'x' })
+    expect(typeof bad.error).toBe('string')
+    const ok1 = await tools['create_watch'].execute({ path: sub, instruction: 'x' })
+    expect(ok1.error).toBeUndefined()
+    const dup = await tools['create_watch'].execute({ path: sub, instruction: 'y' })
+    expect(dup.error).toContain('已有监听')
+  })
+
+  it('list_routines 返回文件监听的 watch 配置', async () => {
+    const sub = join(dir, 'watched')
+    mkdirSync(sub)
+    await tools['create_watch'].execute({ path: sub, instruction: 'x' })
+    const listed = await tools['list_routines'].execute({})
+    const row = listed.routines.find((r: any) => r.triggerType === 'file')
+    expect(row.watch.path).toBe(sub)
+  })
+
+  it('update_routine 不允许改监听任务的 schedule', async () => {
+    const sub = join(dir, 'watched')
+    mkdirSync(sub)
+    const r = await tools['create_watch'].execute({ path: sub, instruction: 'x' })
+    const upd = await tools['update_routine'].execute({ id: r.id, schedule: 'daily:09:00' })
+    expect(upd.error).toContain('不支持改时刻表')
   })
 })

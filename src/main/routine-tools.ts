@@ -6,6 +6,7 @@
  */
 import type { RoutineStore } from './store/routine-store'
 import { parseSchedule } from './core/schedule-time'
+import { validateWatchPath } from './core/watch-path'
 
 function reminderTimestamp(value: unknown, now: number): { at: number } | { error: string } {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -32,6 +33,8 @@ export interface RoutineToolCtx {
   getSession: () => { sessionId: string; botId: string }
   /** 解析投递会话：空串或已失效的 id → 该 Bot 的 home 会话；解析不出返回空串。 */
   resolveSession: (requested: string) => Promise<string>
+  /** 当前会话工作目录：用于解析监听里的相对路径。缺省 process.cwd() */
+  getCwd?: () => string
 }
 
 type ToolDef = {
@@ -113,17 +116,79 @@ export function buildRoutineTools(ctx: RoutineToolCtx): Record<string, ToolDef> 
       },
     },
 
+    create_watch: {
+      description:
+        '创建一个文件监听任务：当指定路径下的文件发生变更（change/create/delete）时，你会收到一条 [Watch 触发] 消息并执行 instruction。' +
+        'path 传绝对路径，或相对当前工作目录的路径；不允许监听磁盘根目录、系统目录、整个家目录和 .ssh/.aws 等敏感目录。' +
+        'events 可选 change / create / delete，缺省 change。同一路径同一时刻只会保留一个监听。',
+      input_schema: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: '要监听的目录或文件路径' },
+          events: {
+            type: 'array',
+            items: { type: 'string', enum: ['change', 'create', 'delete'] },
+            description: '触发事件类型，缺省 [change]',
+          },
+          instruction: { type: 'string', description: '触发后要做的事，用用户原话或展开的指令' },
+          debounce_ms: { type: 'number', description: '同一路径事件合并窗口（毫秒），缺省 2000' },
+          session_hint: { type: 'string', description: '结果投递的会话 id；缺省为当前会话' },
+        },
+        required: ['path', 'instruction'],
+      },
+      execute: async (args: any) => {
+        try {
+          const cwd = ctx.getCwd?.() ?? process.cwd()
+          const checked = validateWatchPath(String(args.path ?? ''), cwd)
+          if (!checked.ok || !checked.path) return { error: checked.error ?? '路径非法' }
+          const instruction = String(args.instruction ?? '').trim()
+          if (!instruction) return { error: 'instruction 不能为空' }
+          const rawEvents = Array.isArray(args.events) ? args.events : ['change']
+          const allowed = new Set(['change', 'create', 'delete'])
+          const events = rawEvents.map((e: any) => String(e)).filter((e: string) => allowed.has(e))
+          if (events.length === 0) return { error: 'events 只能是 change / create / delete' }
+          const rawDebounce = Number(args.debounce_ms)
+          const debounceMs = Number.isFinite(rawDebounce) && rawDebounce >= 500
+            ? Math.min(rawDebounce, 60_000) : undefined
+          const sessionId = await ctx.resolveSession(String(args.session_hint || ctx.getSession().sessionId))
+          if (!sessionId) return { error: '找不到可投递的会话，无法创建监听任务' }
+          const botId = ctx.getSession().botId
+          // 同一路径只保留一个监听，避免重复触发
+          const clash = store.listByTrigger('file', { includeDisabled: true }).find((r) => {
+            if (r.botId !== botId || !r.enabled || !r.triggerConfig) return false
+            try { return JSON.parse(r.triggerConfig).path === checked.path } catch { return false }
+          })
+          if (clash) return { error: `该路径已有监听任务：${clash.id}` }
+          const row = store.createWatch({
+            botId, sessionId, instruction,
+            path: checked.path, events,
+            ...(debounceMs ? { debounceMs } : {}),
+            createdBy: 'model',
+          })
+          return { id: row.id, path: checked.path, events, triggerType: 'file' }
+        } catch (err: any) {
+          return { error: err?.message || String(err) }
+        }
+      },
+    },
+
     list_routines: {
       description: '列出个人代理的全部定时任务与单次提醒（含停用项）。',
       input_schema: { type: 'object', properties: {} },
       execute: async () => {
-        const routines = store.listByBot(ctx.getSession().botId, { includeDisabled: true }).map((row) => ({
-          ...row,
-          kind: row.kind ?? 'routine',
-          ...(row.kind === 'reminder'
-            ? { reminderAt: row.nextRunAt, pending: row.enabled }
-            : {}),
-        }))
+        const routines = store.listByBot(ctx.getSession().botId, { includeDisabled: true }).map((row) => {
+          const trigger = row.triggerType === 'file' && row.triggerConfig
+            ? (() => { try { return JSON.parse(row.triggerConfig) } catch { return null } })()
+            : null
+          return {
+            ...row,
+            kind: row.kind ?? 'routine',
+            ...(row.kind === 'reminder'
+              ? { reminderAt: row.nextRunAt, pending: row.enabled }
+              : {}),
+            ...(trigger ? { watch: trigger } : {}),
+          }
+        })
         return { routines }
       },
     },
@@ -147,6 +212,7 @@ export function buildRoutineTools(ctx: RoutineToolCtx): Record<string, ToolDef> 
           const patch: { instruction?: string; schedule?: string; enabled?: boolean } = {}
           if (args.instruction !== undefined) patch.instruction = String(args.instruction)
           if (args.schedule !== undefined) {
+            if (cur.triggerType === 'file') return { error: '文件监听任务不支持改时刻表，请删除后重建' }
             if (cur.kind === 'reminder') {
               const rawSchedule = String(args.schedule).trim()
               if (rawSchedule.startsWith('at:') && /^\d{12,}$/.test(rawSchedule.slice(3).trim())) {

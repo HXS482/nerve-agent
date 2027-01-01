@@ -999,6 +999,7 @@ export class AgentCore {
         } catch { /* registry 不可用：按空处理 */ }
         return requested === '' ? '' : requested
       },
+      getCwd: () => this.projectDir,
     }
   }
 

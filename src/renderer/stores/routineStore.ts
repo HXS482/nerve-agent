@@ -13,6 +13,10 @@ export interface Routine {
   sessionId: string
   instruction: string
   schedule: string
+  /** schedule=到点触发（默认）；file=文件监听触发 */
+  triggerType?: 'schedule' | 'file'
+  /** file 触发配置 JSON：{ path, events, debounceMs } */
+  triggerConfig?: string
   nextRunAt: number
   enabled: boolean
   consecutiveFailures: number

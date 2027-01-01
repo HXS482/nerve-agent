@@ -60,6 +60,8 @@ export function UpcomingRuns({ routines, botId, isolateStore = false, onRoutines
     const out: Row[] = []
     for (const r of routines) {
       if (!r.enabled) continue
+      // 文件监听没有时间点，不进「即将运行」时间线
+      if (r.triggerType === 'file') continue
       // 按粒度截取窗口内的触发；单任务取几次有上限，避免高频任务淹没其他任务
       let taken = 0
       for (const at of upcomingRuns(r.schedule, now, limit.perRoutine)) {
@@ -72,7 +74,9 @@ export function UpcomingRuns({ routines, botId, isolateStore = false, onRoutines
     return out.slice(0, limit.total)
   }, [routines, range])
 
-  const disabled = useMemo(() => routines.filter((r) => !r.enabled), [routines])
+  const disabled = useMemo(() => routines.filter((r) => !r.enabled && r.triggerType !== 'file'), [routines])
+  // 文件监听任务没有时间点，单独列在「即将运行」下方
+  const watches = useMemo(() => routines.filter((r) => r.triggerType === 'file'), [routines])
 
   return (
     <div
@@ -209,6 +213,70 @@ export function UpcomingRuns({ routines, botId, isolateStore = false, onRoutines
           </div>
         </div>
       ))}
+
+      {/* 文件监听任务：没有时间点，单独列出 */}
+      {watches.length > 0 && (
+        <div style={{ borderTop: '1px solid var(--border-subtle)', padding: '7px 12px 9px' }}>
+          <div className="text-[10px]" style={{ color: 'var(--text-on-surface-variant)', fontWeight: 500, marginBottom: 4 }}>
+            文件监听
+          </div>
+          {watches.map((r) => {
+            let pathText = r.schedule
+            let eventsText = 'change'
+            try {
+              const cfg = JSON.parse(r.triggerConfig || '{}')
+              if (cfg.path) pathText = cfg.path
+              if (Array.isArray(cfg.events) && cfg.events.length) eventsText = cfg.events.join('/')
+            } catch { /* 配置损坏时退回展示 schedule */ }
+            return (
+              <div key={r.id} className="flex items-center gap-2" style={{ padding: '3px 0' }}>
+                <span
+                  style={{
+                    width: 4,
+                    height: 4,
+                    borderRadius: '50%',
+                    flexShrink: 0,
+                    marginTop: 5,
+                    background: r.enabled ? 'var(--text-on-surface)' : 'var(--text-outline-variant)',
+                  }}
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] truncate" style={{ color: r.enabled ? 'var(--text-on-surface)' : 'var(--text-outline-variant)' }}>
+                    {r.instruction}
+                  </div>
+                  <div className="text-[9px] truncate" style={{ color: 'var(--text-outline-variant)' }} title={pathText}>
+                    {pathText} · {eventsText}
+                  </div>
+                </div>
+                {r.enabled ? (
+                  <button
+                    onClick={() => void updateEnabled(r.id, false)}
+                    className="text-[9px] shrink-0"
+                    style={{ color: 'var(--text-on-surface-variant)' }}
+                  >
+                    停用
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => void updateEnabled(r.id, true)}
+                    className="text-[9px] shrink-0"
+                    style={{ color: 'var(--text-on-surface-variant)' }}
+                  >
+                    启用
+                  </button>
+                )}
+                <button
+                  onClick={() => void removeRoutine(r.id)}
+                  className="text-[9px] shrink-0"
+                  style={{ color: 'var(--error)' }}
+                >
+                  删除
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       {/* 停用中的任务不占时间线，但必须能看到 —— 否则用户以为它消失了 */}
       {disabled.length > 0 && (

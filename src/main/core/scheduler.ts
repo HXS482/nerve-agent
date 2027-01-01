@@ -189,6 +189,33 @@ export class Scheduler {
     return fired
   }
 
+  /**
+   * 事件触发（文件监听）入口：不等定时点，立刻为这条 routine 认领一次运行。
+   * 认领用当前时间戳作为 scheduledFor，保证同一毫秒内的重复事件只跑一次。
+   */
+  async triggerExternal(routineId: string): Promise<boolean> {
+    if (this.stopped) return false
+    const r = this.deps.store.get(routineId)
+    if (!r || !r.enabled) return false
+    const now = Date.now()
+    const claim = this.deps.store.claimRun({
+      routineId: r.id,
+      botId: r.botId,
+      kind: r.kind ?? 'routine',
+      scheduledFor: now,
+      instruction: r.instruction,
+      schedule: r.schedule,
+      originSessionId: r.sessionId,
+    })
+    if (!claim.claimed) return false
+    try { this.deps.store.touchLastRun(r.id, now) } catch { /* store closed */ }
+    const task = this.runClaimed(r, now, claim.run)
+      .catch((err) => console.error(`[Scheduler] routine ${r.id} 事件触发执行结果回写失败:`, err))
+    this.inFlight.add(task)
+    void task.finally(() => this.inFlight.delete(task))
+    return true
+  }
+
   private async runClaimed(r: RoutineRow, scheduledFor: number, run: RoutineRunRow): Promise<void> {
     // Every runtime path follows the single canonical identity resolved by
     // BotRegistry.getDefault(); routine rows can still hold a retired botId

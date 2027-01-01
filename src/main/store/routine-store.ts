@@ -8,10 +8,16 @@ import { dirname } from 'path'
 import { randomUUID } from 'crypto'
 import { parseSchedule, nextRunAt } from '../core/schedule-time'
 
+export type RoutineTriggerType = 'schedule' | 'file'
+
 export interface RoutineRow {
   id: string
   botId: string
   kind?: 'routine' | 'reminder'
+  /** 触发方式：schedule=到点触发（默认），file=文件变化触发 */
+  triggerType?: RoutineTriggerType
+  /** file 触发的配置 JSON：{ path, events, debounceMs } */
+  triggerConfig?: string
   sessionId: string
   instruction: string
   schedule: string
@@ -95,6 +101,12 @@ export class RoutineStore {
     if (!routineColumns.some((column) => column.name === 'kind')) {
       db.exec("ALTER TABLE routines ADD COLUMN kind TEXT NOT NULL DEFAULT 'routine'")
     }
+    if (!routineColumns.some((column) => column.name === 'trigger_type')) {
+      db.exec("ALTER TABLE routines ADD COLUMN trigger_type TEXT NOT NULL DEFAULT 'schedule'")
+    }
+    if (!routineColumns.some((column) => column.name === 'trigger_config')) {
+      db.exec('ALTER TABLE routines ADD COLUMN trigger_config TEXT')
+    }
     return new RoutineStore(db)
   }
 
@@ -106,6 +118,8 @@ export class RoutineStore {
     return {
       id: r.id, botId: r.bot_id, sessionId: r.session_id,
       kind: r.kind === 'reminder' ? 'reminder' : 'routine',
+      triggerType: r.trigger_type === 'file' ? 'file' : 'schedule',
+      ...(r.trigger_config ? { triggerConfig: r.trigger_config } : {}),
       instruction: r.instruction, schedule: r.schedule,
       nextRunAt: r.next_run_at, enabled: !!r.enabled,
       consecutiveFailures: r.consecutive_failures, failureNotified: !!r.failure_notified,
@@ -152,6 +166,47 @@ export class RoutineStore {
     return this.rowToRoutine(row)
   }
 
+  /**
+   * 创建文件监听触发（trigger_type=file）。不做 schedule 解析：
+   * schedule 字段保留为 'watch' 仅作展示兼容，真正配置在 trigger_config。
+   */
+  createWatch(input: {
+    botId: string
+    sessionId: string
+    instruction: string
+    path: string
+    events: string[]
+    debounceMs?: number
+    createdBy: 'user' | 'model'
+  }): RoutineRow {
+    if (!input.sessionId) throw new Error('监听任务必须绑定一个投递会话')
+    if (!input.path) throw new Error('监听路径不能为空')
+    if (!input.instruction?.trim()) throw new Error('监听任务的 instruction 不能为空')
+    if (this.countEnabledAll() >= MAX_ENABLED_PER_BOT) {
+      throw new Error(`启用中的提醒/定时任务已达上限 ${MAX_ENABLED_PER_BOT} 个`)
+    }
+    const now = Date.now()
+    const row = {
+      id: `rt_${randomUUID()}`,
+      bot_id: input.botId, kind: 'routine', trigger_type: 'file',
+      trigger_config: JSON.stringify({
+        path: input.path,
+        events: input.events,
+        ...(input.debounceMs ? { debounceMs: input.debounceMs } : {}),
+      }),
+      session_id: input.sessionId,
+      instruction: input.instruction, schedule: 'watch',
+      next_run_at: 0,
+      enabled: 1, consecutive_failures: 0, failure_notified: 0,
+      last_run_at: null, created_by: input.createdBy,
+      created_at: now, updated_at: now,
+    }
+    this.db.prepare(`INSERT INTO routines
+      (id, bot_id, kind, trigger_type, trigger_config, session_id, instruction, schedule, next_run_at, enabled, consecutive_failures, failure_notified, last_run_at, created_by, created_at, updated_at)
+      VALUES (@id, @bot_id, @kind, @trigger_type, @trigger_config, @session_id, @instruction, @schedule, @next_run_at, @enabled, @consecutive_failures, @failure_notified, @last_run_at, @created_by, @created_at, @updated_at)`).run(row)
+    return this.rowToRoutine(row)
+  }
+
   get(id: string): RoutineRow | null {
     const r = this.db.prepare('SELECT * FROM routines WHERE id = ?').get(id)
     return r ? this.rowToRoutine(r) : null
@@ -169,7 +224,14 @@ export class RoutineStore {
   }
 
   due(now: number): RoutineRow[] {
-    return (this.db.prepare('SELECT * FROM routines WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at').all(now) as any[]).map((r) => this.rowToRoutine(r))
+    return (this.db.prepare("SELECT * FROM routines WHERE enabled = 1 AND trigger_type <> 'file' AND next_run_at <= ? ORDER BY next_run_at").all(now) as any[]).map((r) => this.rowToRoutine(r))
+  }
+
+  listByTrigger(triggerType: RoutineTriggerType, opts: { includeDisabled?: boolean } = {}): RoutineRow[] {
+    const sql = opts.includeDisabled
+      ? 'SELECT * FROM routines WHERE trigger_type = ? ORDER BY created_at'
+      : 'SELECT * FROM routines WHERE trigger_type = ? AND enabled = 1 ORDER BY created_at'
+    return (this.db.prepare(sql).all(triggerType) as any[]).map((r) => this.rowToRoutine(r))
   }
 
   update(id: string, patch: { instruction?: string; schedule?: string; enabled?: boolean }): RoutineRow {
@@ -223,6 +285,12 @@ export class RoutineStore {
       this.db.prepare('UPDATE routines SET next_run_at = ?, last_run_at = ?, updated_at = ? WHERE id = ?')
         .run(nextRunAt(parsed.value, now), now, Date.now(), id)
     }
+  }
+
+  /** 记录一次事件触发（文件监听）：只更新 last_run_at，不动 next_run_at。 */
+  touchLastRun(id: string, now = Date.now()): void {
+    this.db.prepare('UPDATE routines SET last_run_at = ?, updated_at = ? WHERE id = ?')
+      .run(now, now, id)
   }
 
   recordSuccess(id: string): void {

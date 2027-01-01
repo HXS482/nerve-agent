@@ -19,6 +19,7 @@ import { McpBridgeServer } from './mcp-bridge'
 import { RoutineStore } from './store/routine-store'
 import { BotRegistry } from './core/bot-registry'
 import { Scheduler } from './core/scheduler'
+import { FileWatchService } from './core/file-watch-service'
 import { injectSettingsEnv, getChannels, getProxy, getGatewayPublicAccess, getGatewayToken, loadMcpBridgeConfig, NERVE_DIR, getAutomationSettings } from './settings'
 import { createNativeNotifier, focusMainWindow } from './core/notifications'
 import { isWithinQuietHours } from './core/quiet-hours'
@@ -542,6 +543,15 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
   scheduler?.recoverInterruptedRuns()
   scheduler?.start()
 
+  // 文件监听触发：复用 scheduler 的认领/执行/通知管道
+  const fileWatch = routineStore && scheduler
+    ? new FileWatchService({
+        store: routineStore,
+        trigger: (routineId) => scheduler.triggerExternal(routineId),
+      })
+    : null
+  fileWatch?.start()
+
   // MCP Bridge
   const mcpBridgeConfig = await loadMcpBridgeConfig()
   mcpBridgeConfig.cwd = app.getPath('home')
@@ -624,6 +634,7 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
     quit: () => app.quit(),
     teardown: async () => {
       scheduler?.stop()
+      void fileWatch?.stop().catch(() => {})
       // A claimed reminder/routine must finish (or be recorded by an explicit
       // synchronous shutdown) before closing the DB. If a model call exceeds
       // the quit budget, leave the WAL handle open: the process is exiting and

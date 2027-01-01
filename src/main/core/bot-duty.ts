@@ -101,6 +101,18 @@ export function autonomyContext(routineTurn = false): string {
   return base.join('\n')
 }
 
+/** 文件监听的描述：`监听 <path> 的 change/create` */
+export function describeWatchConfig(triggerConfig: string | undefined): string {
+  try {
+    const cfg = JSON.parse(triggerConfig ?? '')
+    if (!cfg || typeof cfg.path !== 'string') return '文件监听'
+    const events = Array.isArray(cfg.events) && cfg.events.length ? cfg.events.join('/') : 'change'
+    return `监听 ${cfg.path} 的 ${events}`
+  } catch {
+    return '文件监听'
+  }
+}
+
 /** `daily:12:00` → `每天 12:00`；`weekly:1-5:18:00` → `每周一至周五 18:00` */
 export function describeSchedule(schedule: string): string {
   const s = (schedule ?? '').trim()
@@ -137,6 +149,14 @@ export function describeSchedule(schedule: string): string {
  */
 export function describeRoutineState(r: RoutineRow, now: number): string {
   const parts: string[] = []
+
+  if (r.triggerType === 'file') {
+    // 文件监听没有「到点」，状态只看有没有跑过
+    if (r.lastRunAt) parts.push(`上次触发 ${formatShortDateTime(r.lastRunAt)}`)
+    else parts.push('还没有触发记录')
+    if (r.consecutiveFailures > 0) parts.push(`连续失败 ${r.consecutiveFailures} 次`)
+    return parts.join('；')
+  }
 
   if (r.nextRunAt && r.nextRunAt <= now) {
     parts.push(`已到点（${formatShortDateTime(r.nextRunAt)}）但还没执行`)
@@ -188,7 +208,7 @@ export function dutyContext(botName: string, routines: readonly RoutineRow[], no
     const bySort = [...active].sort((a, b) => (a.nextRunAt || 0) - (b.nextRunAt || 0))
     lines.push('登记在你名下、归你负责的例行任务：')
     for (const r of bySort) {
-      const when = describeSchedule(r.schedule)
+      const when = r.triggerType === 'file' ? describeWatchConfig(r.triggerConfig) : describeSchedule(r.schedule)
       const state = describeRoutineState(r, now)
       lines.push(`- ${when} · ${clipInstruction(r.instruction)} · ${state}`)
     }
