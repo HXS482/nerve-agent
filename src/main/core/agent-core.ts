@@ -808,10 +808,9 @@ export class AgentCore {
     let systemPrompt = composeSystemPrompt({
       now: nowContext(now),
       soul: this.settings.soul,
-      bot: bot.instructions || undefined,
-      // Soul is the user's identity contract. Don't inject the retired Bot name
-      // as a stronger identity note that contradicts what the user wrote there.
-      botName: this.settings.soul ? undefined : (bot.name || undefined),
+      // 旧 Bot 记录里的 instructions 作为兼容补充保留；身份只认 Soul，
+      // 不再用旧 Bot 名去补位（单代理没有第二个名字）
+      instructions: bot.instructions || undefined,
       duty: dutyContext('你这个个人代理', botRoutines, now),
       persona: recalledPersona,
       memoryContext,

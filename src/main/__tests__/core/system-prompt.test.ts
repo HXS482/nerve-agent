@@ -17,64 +17,30 @@ describe('composeSystemPrompt', () => {
   })
 })
 
-describe('bot 层', () => {
-  it('bot instructions 拼在 soul 之后 persona 之前', () => {
-    const p = composeSystemPrompt({ soul: 'S', bot: 'B', persona: 'P', memoryContext: 'M' })
-    const si = p.indexOf('S'), bi = p.indexOf('B'), pi = p.indexOf('P'), mi = p.indexOf('M')
-    expect(si).toBeLessThan(bi)
-    expect(bi).toBeLessThan(pi)
+describe('instructions 层（旧版兼容）', () => {
+  it('instructions 拼在 soul 之后 persona 之前', () => {
+    const p = composeSystemPrompt({ soul: 'SOUL', instructions: 'INSTR', persona: 'PERSONA', memoryContext: 'MEM' })
+    const si = p.indexOf('SOUL'), ii = p.indexOf('INSTR'), pi = p.indexOf('PERSONA'), mi = p.indexOf('MEM')
+    expect(si).toBeLessThan(ii)
+    expect(ii).toBeLessThan(pi)
     expect(pi).toBeLessThan(mi)
   })
-  it('bot 为空时不产生空层', () => {
+
+  it('instructions 为空时不产生空层', () => {
     const p = composeSystemPrompt({ soul: 'S', persona: 'P' })
+    expect(p).not.toContain('<instructions>')
+  })
+
+  it('系统提示不再有 <bot> 层，也不注入旧 Bot 名字', () => {
+    const p = composeSystemPrompt({ soul: 'SOUL', instructions: 'INSTR' })
     expect(p).not.toContain('<bot>')
+    expect(p).not.toContain('你的名字是')
   })
 })
-
-describe('botName 自我认知', () => {
-  it('botName 出现在 <bot> 层里，且排在 instructions 之前', () => {
-    const p = composeSystemPrompt({ botName: 'nerve', bot: '你负责工程' })
-    const nameIdx = p.indexOf('你的名字是「nerve」')
-    const roleIdx = p.indexOf('你负责工程')
-    expect(nameIdx).toBeGreaterThan(0)
-    expect(roleIdx).toBeGreaterThan(0)
-    // 名字比职责更基础：它得先出现
-    expect(nameIdx).toBeLessThan(roleIdx)
-  })
-
-  it('只有 botName 没有 instructions 时也会产生 bot 层', () => {
-    const p = composeSystemPrompt({ botName: 'nerve' })
-    expect(p).toContain('<bot>')
-    expect(p).toContain('nerve')
-  })
-
-  it('botName 和 bot 都为空时不产生 bot 层', () => {
-    const p = composeSystemPrompt({ soul: 'S' })
-    expect(p).not.toContain('<bot>')
-  })
-
-  it('soul 里的名字是最高优先级，不再被 bot 名字改写', () => {
-    const p = composeSystemPrompt({ soul: 'S', botName: 'nerve' })
-    expect(p).toContain('以 Soul 为准')
-    expect(p).not.toContain('工作台')
-  })
-})
-
-  it('soul 已定义身份时不注入旧 Bot 名字纠正', () => {
-    const p = composeSystemPrompt({ soul: '你叫咕嘎', botName: 'nerve' })
-    expect(p).not.toContain('<soul-name-note>')
-    expect(p).not.toContain('你的名字是「nerve」')
-    expect(p).toContain('你叫咕嘎')
-  })
-
-  it('没有 botName 时不产生 soul-name-note（避免无意义噪音）', () => {
-    const p = composeSystemPrompt({ soul: '你叫咕嘎' })
-    expect(p).not.toContain('<soul-name-note>')
-  })
 
 describe('now 层（时钟）', () => {
   it('排在所有层最前面：它错了后面全错', () => {
-    const p = composeSystemPrompt({ now: '<now>16:30</now>', soul: 'SOUL', botName: 'nerve' })
+    const p = composeSystemPrompt({ now: '<now>16:30</now>', soul: 'SOUL', instructions: 'INSTR' })
     expect(p.indexOf('<now>')).toBe(0)
     expect(p.indexOf('<now>')).toBeLessThan(p.indexOf('<soul>'))
   })
@@ -92,14 +58,14 @@ describe('now 层（时钟）', () => {
 })
 
 describe('duty 层（岗位卡）', () => {
-  it('排在 bot 之后、persona 之前：先知道我是谁，再知道我要干什么', () => {
-    const p = composeSystemPrompt({ botName: 'nerve', duty: '<duty>DUTY</duty>', persona: 'PERSONA' })
-    expect(p.indexOf('<bot>')).toBeLessThan(p.indexOf('<duty>'))
+  it('排在 instructions 之后、persona 之前：先知道我是谁，再知道我要干什么', () => {
+    const p = composeSystemPrompt({ instructions: 'INSTR', duty: '<duty>DUTY</duty>', persona: 'PERSONA' })
+    expect(p.indexOf('<instructions>')).toBeLessThan(p.indexOf('<duty>'))
     expect(p.indexOf('<duty>')).toBeLessThan(p.indexOf('<user-persona>'))
   })
 
   it('没有 duty 时不产生空层', () => {
-    const p = composeSystemPrompt({ soul: 'S', botName: 'nerve' })
+    const p = composeSystemPrompt({ soul: 'S', instructions: 'INSTR' })
     expect(p).not.toContain('<duty>')
   })
 
