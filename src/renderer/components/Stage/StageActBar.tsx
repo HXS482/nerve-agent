@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { ChatMessage, ContentBlock } from '../../../shared/types'
 import { useChatStore } from '../../stores/chatStore'
 import { ToolIcon } from './ToolIcon'
-import { listActs } from './stage-act-utils'
+import { actsSettled, listActs } from './stage-act-utils'
 import { DONE_HOLD } from '../../lib/botStatus'
 
 /**
@@ -66,7 +66,7 @@ export const StageActBar = memo(function StageActBar({ messages }: { messages: C
 
   // 收尾停留：这一轮动作全部结束、模型也不在跑了，才允许收起。
   const anyRunning = !!(currentSessionId && loadingSessionIds[currentSessionId])
-  const settled = !!cur && !anyRunning && cur.status !== 'running' && cur.status !== 'pending'
+  const settled = !anyRunning && actsSettled(acts)
   const [holding, setHolding] = useState(false)
   const prevSettled = useRef(false)
   useLayoutEffect(() => {

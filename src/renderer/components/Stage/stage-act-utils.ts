@@ -85,3 +85,12 @@ export function listActs(
     }
   })
 }
+
+/**
+ * 这一轮动作是否全部收尾：任一还在 running 或等审批（pending）都不算。
+ * 只看最后一个动作会漏掉并行调用里先挂起、后完成的组合——
+ * 动作条收起后，待批准的那个就被藏掉了。
+ */
+export function actsSettled(acts: readonly StageAct[]): boolean {
+  return acts.length > 0 && acts.every((a) => a.status !== 'running' && a.status !== 'pending')
+}

@@ -5536,6 +5536,16 @@ html[data-window-maximized='true'] .result-output-panel {
 .stage-actbar-icon[data-status="running"] svg {
   animation: actbar-icon-pulse 1.1s ease-in-out infinite;
 }
+/* 等审批和出错不能和已完成同色：pending 用强调色慢脉冲，error 用错误色。 */
+.stage-actbar-icon[data-status="pending"] {
+  color: var(--accent-primary);
+}
+.stage-actbar-icon[data-status="pending"] svg {
+  animation: actbar-icon-pulse 1.8s ease-in-out infinite;
+}
+.stage-actbar-icon[data-status="error"] {
+  color: var(--error);
+}
 @keyframes actbar-icon-pulse {
   0%, 100% { opacity: 0.45; }
   50% { opacity: 1; }

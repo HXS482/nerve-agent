@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ContentBlock } from '../../../../shared/types'
-import { listActs, toolVerb } from '../stage-act-utils'
+import { actsSettled, listActs, toolVerb } from '../stage-act-utils'
 
 const think = (t: string): ContentBlock => ({ type: 'thinking', thinking: t })
 const tuse = (name: string, id: string, input?: Record<string, unknown>): ContentBlock =>
@@ -60,5 +60,22 @@ describe('listActs', () => {
   it('ignores thinking and reasoning when listing actions', () => {
     const acts = listActs([think('hmm'), tuse('Read', '1'), tres('1')])
     expect(acts).toHaveLength(1)
+  })
+})
+
+describe('actsSettled', () => {
+  it('is false when an earlier parallel call is still pending approval', () => {
+    const acts = listActs(
+      [tuse('Bash', '1', { command: 'rm -rf x' }), tuse('Read', '2'), tres('2')],
+      new Set(['1']),
+    )
+    expect(acts.map((a) => a.status)).toEqual(['pending', 'done'])
+    expect(actsSettled(acts)).toBe(false)
+  })
+
+  it('is false while any call is running, true once all are done or errored', () => {
+    expect(actsSettled(listActs([tuse('Bash', '1')]))).toBe(false)
+    expect(actsSettled(listActs([tuse('Read', '1'), tres('1'), tuse('Write', '2'), tres('2', true)]))).toBe(true)
+    expect(actsSettled([])).toBe(false)
   })
 })
