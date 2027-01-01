@@ -349,6 +349,13 @@ export class RoutineStore {
       .map((row) => this.rowToRun(row))
   }
 
+  /** 已结束但还没弹出通知的运行（静默时段结束后补发的来源）。 */
+  listUnnotified(limit = 50): RoutineRunRow[] {
+    return (this.db.prepare(
+      "SELECT * FROM routine_runs WHERE notified_at IS NULL AND status IN ('completed', 'failed') AND finished_at IS NOT NULL ORDER BY finished_at ASC LIMIT ?",
+    ).all(limit) as any[]).map((row) => this.rowToRun(row))
+  }
+
   /** For tests and recovery tooling: remove one run row by id. */
   deleteRun(id: string): boolean {
     return this.db.prepare('DELETE FROM routine_runs WHERE id = ?').run(id).changes > 0

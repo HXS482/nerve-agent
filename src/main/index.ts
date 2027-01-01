@@ -21,6 +21,7 @@ import { BotRegistry } from './core/bot-registry'
 import { Scheduler } from './core/scheduler'
 import { injectSettingsEnv, getChannels, getProxy, getGatewayPublicAccess, getGatewayToken, loadMcpBridgeConfig, NERVE_DIR, getAutomationSettings } from './settings'
 import { createNativeNotifier, focusMainWindow } from './core/notifications'
+import { isWithinQuietHours } from './core/quiet-hours'
 import { FileSessionStore } from './session-store'
 import { MemoryTdaiCore } from './memory-tdai'
 import { OffloadBridge } from './offload-bridge'
@@ -437,6 +438,61 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
     },
     isSupported: () => Notification.isSupported(),
   })
+  /**
+   * 静默时段：到点通知不弹，改为结束后补发一条汇总。
+   * 返回从静默时段结束算起的毫秒数（用于定时唤醒），或 null 表示无需等待。
+   */
+  const quietUntil = (settings: { quietHours?: { enabled: boolean; start: string; end: string } }): number | null => {
+    const q = settings.quietHours
+    if (!q || !isWithinQuietHours(q, Date.now())) return null
+    // 计算下一次静默结束的绝对时间（只在跨夜/当日区间内走一次）
+    const [eh, em] = q.end.split(':').map(Number)
+    const now = new Date()
+    const end = new Date(now)
+    end.setHours(eh, em || 0, 0, 0)
+    if (end.getTime() <= now.getTime()) end.setDate(end.getDate() + 1)
+    return end.getTime() - now.getTime()
+  }
+
+  /** 静默时段结束后，把攒下的未通知运行合并成一条汇总弹出来，并逐个标记已通知。 */
+  let quietFlushTimer: ReturnType<typeof setTimeout> | null = null
+  const scheduleQuietFlush = (waitMs: number) => {
+    if (quietFlushTimer) return
+    quietFlushTimer = setTimeout(() => {
+      quietFlushTimer = null
+      void (async () => {
+        try {
+          if (!routineStore) return
+          const settings = await getAutomationSettings()
+          if (isWithinQuietHours(settings.quietHours, Date.now())) {
+            // 还没出静默时段（比如刚跨了一天），继续等
+            const wait = quietUntil(settings)
+            if (wait !== null) scheduleQuietFlush(wait)
+            return
+          }
+          if (!settings.nativeNotifications) return
+          const pending = routineStore.listUnnotified(50)
+          if (pending.length === 0) return
+          const single = pending.length === 1 ? pending[0] : null
+          if (single) {
+            if (notifier.notify(single)) routineStore.markRunNotified(single.id)
+            return
+          }
+          // 多条合并成一条：不逐条轰炸，提示多少条已完成/失败即可
+          const ok = pending.filter((r) => r.status === 'completed').length
+          const failed = pending.length - ok
+          const summary = `静默期间完成 ${ok} 条${failed ? `，失败 ${failed} 条` : ''}。点开查看详情。`
+          // 用一条临时 run 走通知，但不落库；onOpen 指向必然存在的一条
+          notifier.notify({ ...pending[0], summaryText: summary, instruction: summary, kind: 'routine' })
+          for (const r of pending) routineStore.markRunNotified(r.id)
+        } catch (err) {
+          console.warn('[Nerve] quiet-hours flush failed:', err)
+        }
+      })()
+    }, Math.max(1000, waitMs))
+    quietFlushTimer.unref?.()
+  }
+
   const scheduler = routineStore && schedulerBots
     ? new Scheduler({
         store: routineStore,
@@ -451,8 +507,17 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
           if (event.phase === 'completed' || event.phase === 'failed') {
             const row = routineStore?.getRun(event.runId)
             if (!row || row.notifiedAt) return
+            const failure = event.phase === 'failed'
             void getAutomationSettings().then((settings) => {
               if (!settings.nativeNotifications) return
+              // 静默时段：不弹通知，留在未通知队列里等补发；失败告警不受静默限制
+              if (!failure) {
+                const wait = quietUntil(settings)
+                if (wait !== null) {
+                  scheduleQuietFlush(wait)
+                  return
+                }
+              }
               if (notifier.notify(row)) routineStore?.markRunNotified(row.id)
             }).catch((err) => console.warn('[Nerve] native notification failed:', err))
           }
@@ -463,7 +528,14 @@ if (hasSingleInstanceLock) app.whenReady().then(async () => {
           // same reminder twice; the retry still records completion below.
           if (run.notifiedAt) return
           const settings = await getAutomationSettings()
-          if (settings.nativeNotifications && notifier.notify(run)) routineStore?.markRunNotified(run.id)
+          if (!settings.nativeNotifications) return
+          const wait = quietUntil(settings)
+          if (wait !== null) {
+            // 静默时段里的提醒：不打扰，结束时一并补发（未标已通知，靠队列兜住）
+            scheduleQuietFlush(wait)
+            return
+          }
+          if (notifier.notify(run)) routineStore?.markRunNotified(run.id)
         },
       })
     : null

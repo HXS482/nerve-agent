@@ -363,11 +363,24 @@ const DEFAULT_AUTOMATION_SETTINGS: AutomationSettings = {
   launchAtLogin: false,
   nativeNotifications: true,
   startMinimized: false,
+  quietHours: { enabled: false, start: '22:00', end: '08:00' },
+}
+
+const QUIET_DEFAULT = { enabled: false, start: '22:00', end: '08:00' }
+
+function sanitizeQuietHours(value: unknown): { enabled: boolean; start: string; end: string } {
+  const v = (value && typeof value === 'object' ? value : {}) as any
+  const okTime = (s: unknown) => typeof s === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(s)
+  return {
+    enabled: v.enabled === true,
+    start: okTime(v.start) ? v.start : QUIET_DEFAULT.start,
+    end: okTime(v.end) ? v.end : QUIET_DEFAULT.end,
+  }
 }
 
 export async function getAutomationSettings(): Promise<AutomationSettings> {
   const nerveSettingsPath = join(NERVE_DIR, 'settings.json')
-  if (!existsSync(nerveSettingsPath)) return { ...DEFAULT_AUTOMATION_SETTINGS }
+  if (!existsSync(nerveSettingsPath)) return { ...DEFAULT_AUTOMATION_SETTINGS, quietHours: { ...QUIET_DEFAULT } }
   try {
     const data = JSON.parse(await readFile(nerveSettingsPath, 'utf-8'))
     const value = data.automation || {}
@@ -375,9 +388,10 @@ export async function getAutomationSettings(): Promise<AutomationSettings> {
       launchAtLogin: value.launchAtLogin === true,
       nativeNotifications: value.nativeNotifications !== false,
       startMinimized: value.startMinimized === true,
+      quietHours: sanitizeQuietHours(value.quietHours),
     }
   } catch {
-    return { ...DEFAULT_AUTOMATION_SETTINGS }
+    return { ...DEFAULT_AUTOMATION_SETTINGS, quietHours: { ...QUIET_DEFAULT } }
   }
 }
 
@@ -393,6 +407,9 @@ export async function saveAutomationSettings(patch: Partial<AutomationSettings>)
     launchAtLogin: patch.launchAtLogin ?? current.launchAtLogin,
     nativeNotifications: patch.nativeNotifications ?? current.nativeNotifications,
     startMinimized: patch.startMinimized ?? current.startMinimized,
+    quietHours: patch.quietHours !== undefined
+      ? sanitizeQuietHours(patch.quietHours)
+      : sanitizeQuietHours(current.quietHours),
   }
   existing.automation = automation
   await atomicWriteFile(nerveSettingsPath, JSON.stringify(existing, null, 2))

@@ -75,3 +75,16 @@ describe('duty 层（岗位卡）', () => {
     expect(p).toContain('没执行')
   })
 })
+
+describe('commitments 层（未兑现承诺）', () => {
+  it('排在 duty 之后、persona 之前', () => {
+    const p = composeSystemPrompt({ duty: '<duty>DUTY</duty>', commitments: '<commitments>C</commitments>', persona: 'PERSONA' })
+    expect(p.indexOf('<duty>')).toBeLessThan(p.indexOf('<commitments>'))
+    expect(p.indexOf('<commitments>')).toBeLessThan(p.indexOf('<user-persona>'))
+  })
+
+  it('没有承诺时不产生空层', () => {
+    const p = composeSystemPrompt({ soul: 'S' })
+    expect(p).not.toContain('<commitments>')
+  })
+})

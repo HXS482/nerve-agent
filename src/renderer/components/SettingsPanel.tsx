@@ -738,6 +738,29 @@ function AutomationControls() {
         <PillGroup options={['on', 'off']} value={settings.nativeNotifications ? 'on' : 'off'}
           onChange={(value) => void update({ nativeNotifications: value === 'on' })} />
       </Row>
+      <Row label="Quiet hours" hint="Silence notifications during this window; tasks still run and results are summarized afterwards.">
+        <PillGroup options={['on', 'off']} value={settings.quietHours?.enabled ? 'on' : 'off'}
+          onChange={(value) => void update({ quietHours: { ...(settings.quietHours ?? { enabled: false, start: '22:00', end: '08:00' }), enabled: value === 'on' } })} />
+      </Row>
+      {settings.quietHours?.enabled ? (
+        <Row label="Quiet window" hint="24h format, e.g. 22:00 → 08:00 (cross-midnight allowed).">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="time"
+              value={settings.quietHours.start}
+              onChange={(e) => void update({ quietHours: { ...settings.quietHours!, start: e.target.value || '22:00' } })}
+              className="settings-input"
+            />
+            <span style={{ opacity: 0.6 }}>→</span>
+            <input
+              type="time"
+              value={settings.quietHours.end}
+              onChange={(e) => void update({ quietHours: { ...settings.quietHours!, end: e.target.value || '08:00' } })}
+              className="settings-input"
+            />
+          </div>
+        </Row>
+      ) : null}
       {error ? <div style={{ padding: '0 14px 12px' }}><Hint>{error}</Hint></div> : null}
     </>
   )

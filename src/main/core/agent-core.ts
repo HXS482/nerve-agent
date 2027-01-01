@@ -42,6 +42,7 @@ import { SessionContext, SessionContextManager, createSessionContext } from './s
 import { mergeConfig, mergeConfigForSession } from './session-config'
 import { resolveCwd } from './session-cwd'
 import { composeSystemPrompt } from './system-prompt'
+import { CommitmentStore, looksLikeCommitment } from './commitment'
 import { needsApproval as needsToolApproval } from './tool-policy'
 import { COST_PER_TOKEN, FALLBACK_CONTEXT_WINDOW, lookupContextWindow } from './model-constants'
 
@@ -812,6 +813,7 @@ export class AgentCore {
       // 不再用旧 Bot 名去补位（单代理没有第二个名字）
       instructions: bot.instructions || undefined,
       duty: dutyContext('你这个个人代理', botRoutines, now),
+      commitments: this.commitmentContext(sessionId),
       persona: recalledPersona,
       memoryContext,
       // Routine turns are autonomous work of the same agent. They need the
@@ -1023,6 +1025,43 @@ export class AgentCore {
   /** 工具侧用的 RoutineStore（与 index.ts 的 Scheduler 共用同一个 db 文件）。 */
   private toolsRoutineStore: import('../store/routine-store').RoutineStore | null = null
   private toolsStoreBroken = false
+
+  /**
+   * 未兑现承诺的 `<commitments>` 层。
+   * 没有承诺时返回 undefined（不产生空层）。
+   */
+  private commitmentContext(sessionId: string | undefined): string | undefined {
+    if (!sessionId) return undefined
+    let items
+    try {
+      items = this.commitmentStoreForTools()?.listForSession(sessionId) ?? []
+    } catch {
+      return undefined
+    }
+    if (items.length === 0) return undefined
+    const lines = items.map((c) => `- ${c.text.slice(0, 200)}`)
+    return [
+      '<commitments>',
+      '你上一轮答应过用户要做下面这些事，但还没有落成提醒/定时任务：',
+      ...lines,
+      '如果用户当时明确要「提醒」或给了时间点，请在这一轮补调 create_reminder（或 create_routine）；',
+      '如果时间不明确，先简短问清楚再建。不要凭记忆宣称已经定了提醒。',
+      '</commitments>',
+    ].join('\n')
+  }
+
+  /** 承诺存储（NERVE_DIR/commitments.json），惰性创建；失败不阻断主流程 */
+  private toolsCommitmentStore: CommitmentStore | null = null
+  private commitmentStoreForTools(): CommitmentStore | null {
+    try {
+      if (!this.toolsCommitmentStore) {
+        this.toolsCommitmentStore = new CommitmentStore({ dir: NERVE_DIR })
+      }
+      return this.toolsCommitmentStore
+    } catch {
+      return null
+    }
+  }
   /**
    * 惰性打开；失败返回 null 并记住，不再重试。
    *
@@ -1436,6 +1475,22 @@ export class AgentCore {
         sessionKey: scopeKey ?? sessionId,
         sessionId,
       }).catch((err) => console.error('[TDAI] capture failed:', err))
+    }
+
+    // 承诺捕获兜底：用户说了「提醒我/记得…」但模型本轮没建任何提醒/任务 → 记一条，
+    // 下一轮系统提示里要求补建（不自动猜时间建提醒，见 commitment.ts）
+    try {
+      const createdScheduling = allToolCalls.some(
+        (t) => t.name === 'create_reminder' || t.name === 'create_routine',
+      )
+      if (!createdScheduling && looksLikeCommitment(payload.prompt)) {
+        this.commitmentStoreForTools()?.add({ sessionId, text: payload.prompt })
+      } else if (createdScheduling) {
+        // 本轮已落成提醒/任务，之前的待兑现承诺可以清掉
+        this.commitmentStoreForTools()?.resolveSession(sessionId)
+      }
+    } catch (err) {
+      console.warn('[AgentCore] commitment capture failed:', err)
     }
 
     const pricing = COST_PER_TOKEN[this.resolveModel(cfg.model)] || { input: 0.003, output: 0.015 }

@@ -36,6 +36,8 @@ export interface SystemPromptLayers {
    * persona 之前 —— 职责是硬事实，persona 只决定表达方式，不能把进度说成另一种说法。
    */
   duty?: string
+  /** 尚未兑现的承诺（用户说过「提醒我/记得…」但还没落成提醒） */
+  commitments?: string
   memoryContext?: string
   /** Personal-agent autonomy/scheduling rules, injected for chat and routine turns. */
   autonomy?: string
@@ -51,6 +53,7 @@ export function composeSystemPrompt({
   soul,
   instructions,
   duty,
+  commitments,
   persona,
   memoryContext,
   autonomy,
@@ -70,6 +73,10 @@ export function composeSystemPrompt({
 
   const dutyText = duty?.trim()
   if (dutyText) layers.push(dutyText)
+
+  // 未兑现的承诺：排在职责之后、persona 之前 —— 是待办事实，不是表达风格
+  const commitmentsText = commitments?.trim()
+  if (commitmentsText) layers.push(commitmentsText)
 
   const personaText = persona?.trim()
   if (personaText) layers.push(`<user-persona>\n${personaText}\n</user-persona>`)

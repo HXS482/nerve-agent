@@ -188,6 +188,8 @@ export interface AutomationSettings {
   launchAtLogin: boolean
   nativeNotifications: boolean
   startMinimized: boolean
+  /** 静默时段：该时段内不弹系统通知（任务仍照常执行，结束后补发汇总） */
+  quietHours?: { enabled: boolean; start: string; end: string }
 }
 
 /** 一轮 run 的结束原因：abort 收尾不能报成 complete，否则中断和跑完在 UI 上同形 */
