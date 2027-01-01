@@ -177,7 +177,7 @@ export const useChatStore = create<ChatState>()(
         model: 'sonnet',
         effort: 'medium',
         cwd: '',
-        permissionMode: 'bypassPermissions',
+        permissionMode: 'default',
       },
 
       // Theme state

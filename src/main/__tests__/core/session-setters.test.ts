@@ -59,7 +59,7 @@ describe('setModel / setProvider / setEffort / setPermissionMode — 会话级�
     const global = core.getConfig()
     expect(global.provider).toBeUndefined()
     expect(global.effort).toBe('medium')
-    expect(global.permissionMode).toBe('bypassPermissions')
+    expect(global.permissionMode).toBe('default')
     expect(saveRuntimeConfig).not.toHaveBeenCalled()
   })
 

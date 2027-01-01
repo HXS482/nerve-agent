@@ -42,6 +42,7 @@ import { SessionContext, SessionContextManager, createSessionContext } from './s
 import { mergeConfig, mergeConfigForSession } from './session-config'
 import { resolveCwd } from './session-cwd'
 import { composeSystemPrompt } from './system-prompt'
+import { needsApproval as needsToolApproval } from './tool-policy'
 import { COST_PER_TOKEN, FALLBACK_CONTEXT_WINDOW, lookupContextWindow } from './model-constants'
 
 // 前向声明，避免循环依赖
@@ -143,7 +144,7 @@ export class AgentCore {
     model: 'sonnet',
     effort: 'medium',
     cwd: process.cwd(),
-    permissionMode: 'bypassPermissions',
+    permissionMode: 'default',
   }
 
   private sessionStore: FileSessionStore | null = null
@@ -662,7 +663,10 @@ export class AgentCore {
         // 运行 Agent 循环
         const result = await this.runAgentLoop(
           client, resolvedModelId, providerType, messages, systemPrompt,
-          allToolDefs, allToolExecutors, ctx, channel, pendingToolCalls, pendingApprovals, routeImages, cfg
+          allToolDefs, allToolExecutors, ctx, channel, pendingToolCalls, pendingApprovals, routeImages,
+          // 本轮工作目录以 resolveCwd 结果为准（payload.cwd 可覆盖全局），
+          // 审批时判断「写操作是否越出工作目录」依赖它
+          { ...cfg, cwd },
         )
 
         // 处理结果
@@ -1285,11 +1289,21 @@ export class AgentCore {
       onToolApproval: cfg.permissionMode === 'bypassPermissions'
         ? undefined
         : async (id, name, input) => {
-            if (!this.needsApproval(name, cfg.permissionMode)) return true
+            // 风险判定按本轮实际工作目录（cfg.cwd 已由 resolveCwd 决定），
+            // 越界写入与危险命令据此判定
+            if (!this.needsApproval(name, input, cfg.permissionMode, cfg.cwd || this.projectDir)) return true
             const approvalId = `approve-${id}`
-            if (isElectronChannel(channel)) {
-              channel.sendToolApprovalRequest(approvalId, name, input, id, ctx.sessionId)
+
+            // 只有 Electron 渲染端能弹出审批条并回传响应。其他通道（Gateway WS /
+            // IM 适配器 / routine 的 NullOutputChannel）没有人可以点确认：
+            // 原来这里会挂起 5 分钟再超时拒绝，等于每次写操作白等 300 秒。
+            // 现在直接判拒并给出明确原因，让模型自己换一条不需要确认的路。
+            if (!isElectronChannel(channel)) {
+              console.warn('[AgentCore] tool approval unavailable on channel, denying:', name)
+              return false
             }
+
+            channel.sendToolApprovalRequest(approvalId, name, input, id, ctx.sessionId)
             return new Promise<boolean>((resolve) => {
               // 渲染层一直不响应（窗口卡住/人不在）时不能把整轮挂死：超时当拒绝，让模型自己决定下一步
               const timer = setTimeout(() => {
@@ -1474,14 +1488,13 @@ export class AgentCore {
   private static READ_ONLY_TOOLS = new Set(['Read', 'Glob', 'Grep'])
   private static WRITE_TOOLS = new Set(['Write', 'Edit', 'GitStageAll', 'GitCommit', 'GitPull', 'GitInit'])
 
-  private needsApproval(toolName: string, mode: ClaudeConfig['permissionMode'] = this.config.permissionMode): boolean {
-    if (mode === 'bypassPermissions') return false
-    if (AgentCore.READ_ONLY_TOOLS.has(toolName)) return false
-    if (mode === 'auto') return false
-    if (mode === 'acceptEdits') {
-      return !AgentCore.WRITE_TOOLS.has(toolName)
-    }
-    return true
+  private needsApproval(
+    toolName: string,
+    input: unknown = undefined,
+    mode: ClaudeConfig['permissionMode'] = this.config.permissionMode,
+    cwd: string = this.projectDir,
+  ): boolean {
+    return needsToolApproval(toolName, input, mode, cwd)
   }
 
   /**
